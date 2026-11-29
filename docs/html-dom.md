@@ -414,15 +414,31 @@ Moving a node adopts every descendant into the destination document.
 Fragments transfer their children and become empty. Removal preserves ownership
 but clears parent/sibling connectivity.
 
-`DomDocument.CreateTreeWalker` creates a native-only live traversal cursor
-with node-type masks and optional accept/skip/reject filtering. All seven
-navigation methods use current tree links, including changes made by filters.
-The root and current identities are retained; removing a node does not relocate
-the current node. Recursive filtering of the same walker reports InvalidState.
+`DomDocument.CreateTreeWalker` creates a live native traversal cursor with node
+type masks and optional accept/skip/reject filtering. All seven navigation
+methods use current tree links, including changes made by filters. The root
+and current identities are retained; removing a node does not relocate the
+current node. Recursive filtering of the same walker reports InvalidState.
 Internal bounded navigation counts traversal and sibling-search work and
-supports cancellation before publishing a new current node. This does not expose
-TreeWalker to scripts or provide NodeIterator, ranges or mutation observers.
-See the DOM Standard's [TreeWalker](../specs/cache/dom.html#interface-treewalker).
+supports cancellation before publishing a new current node.
+
+The current increment exposes a bounded script-facing `TreeWalker` over this native cursor.
+Its `root` must be a branded node owned by the bound document; detached nodes
+and fragments are valid roots, while adopted wrappers remain with their
+original owner. Returned nodes are live wrappers with normal identity, not a
+snapshot. The script `filter` is limited to null/undefined; a non-null value
+is explicitly rejected after conversions, and callable filtering is not
+implemented. All seven navigation methods are available; `root`, `whatToShow`
+and `filter` are readonly, while `currentNode` accepts only same-document
+branded nodes. Script traversal
+is bounded to 8,192 native work units per call and 65,536 shared per execution
+task, with 1,024 retained walkers per host. Shared callback/identity quotas,
+cancellation and failure latching apply (4,096 callbacks per task and 1,024
+node-wrapper identities per host). Cursor updates are atomic: a failed or
+cancelled call does not publish an intermediate current node.
+`NodeIterator`, `Range` and `MutationObserver` remain unsupported. See the
+cached DOM Standard [Traversal](../specs/cache/dom.html#traversal) and
+[TreeWalker](../specs/cache/dom.html#interface-treewalker) sections.
 
 `DomDocument.CreateElement("template")` returns a native
 `DomTemplateElement`. Its stable `Content` fragment is not a child or descendant

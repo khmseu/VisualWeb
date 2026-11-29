@@ -101,6 +101,17 @@ Phase 11v adds shallow/deep cloneNode on branded non-Document wrappers.
 It preflights the copied tree, per-element attributes, shared primitive text,
 identity and cancellation before detached native cloning. Parent links and
 listeners do not copy; cloning Document facades is explicitly unsupported.
+The current increment exposes a bounded script-facing TreeWalker over native DomTreeWalker:
+all seven navigation methods, readonly root/whatToShow/filter and settable
+currentNode, with live owner-checked node wrappers. Only null/undefined filters
+are accepted; non-null filters are rejected after conversions and callable
+filtering is not exposed. Limits are 1,024 retained walkers per host, 8,192
+native traversal work units per call and 65,536 shared per task, in addition to
+the shared 4,096 callbacks-per-task and 1,024 node-wrapper-identities-per-host
+quotas. Cancellation and limit failures latch task failure; cursor publication
+is atomic. NodeIterator, Range and MutationObserver remain deferred. See the
+cached DOM Standard [Traversal](../../../specs/cache/dom.html#traversal) and
+[TreeWalker](../../../specs/cache/dom.html#interface-treewalker) sections.
 WHATWG URL completion phase 5 adds branded native-JavaScript `URL` and
 `URLSearchParams` facades over the Core URL APIs, including live searchParams
 linkage, URL static methods, USVString conversion, mutable component attributes

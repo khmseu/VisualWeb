@@ -417,7 +417,7 @@ public sealed class V8ScriptHost : IDisposable
         executionStarted = Stopwatch.GetTimestamp();
         deadline.CancelAfter(timeout);
         urls.Begin(deadline.Token);
-        dom?.Begin(deadline.Token);
+        dom?.Begin(deadline.Token, executionStarted, timeout);
         try
         {
             T result;
@@ -474,6 +474,11 @@ public sealed class V8ScriptHost : IDisposable
 
     private void CheckExecutionDeadline()
     {
+        if (dom?.WalkerFailure is { } walkerFailure)
+        {
+            poisoned = true;
+            throw new ScriptLimitException(walkerFailure + "; isolate invalidated.");
+        }
         // Timer callbacks can be delayed; never accept an expired finite task at a checkpoint.
         if (Stopwatch.GetElapsedTime(executionStarted) < timeout) { return; }
         poisoned = true;

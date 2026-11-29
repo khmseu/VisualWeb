@@ -19518,3 +19518,42 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   Konfigurationsaenderungen sind uncommitted.
 - Quelle: Nutzeranfrage, lokale Markdownlint-/Trunk-Konfiguration und
   Lintausgaben.
+
+### KP-672 - TreeWalker-Fundament gepusht
+
+- Dokumentiert am: 2026-11-29, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Die staged native TreeWalker-Implementierung, Dokumentation und
+  Markdownlint-Konfiguration wurden als `20c34760` auf `origin/main` gepusht.
+  Der Commit-Hook meldete keine Probleme; anschliessend war der Arbeitsbaum
+  sauber.
+- Naechster Schritt: Die scriptseitige TreeWalker-Anbindung unter den
+  bestehenden Bridge-, Identitaets-, Cancellation- und Aufgabenbudgets
+  angehen; NodeIterator, Range und MutationObserver bleiben offen.
+- Umsetzungsentscheidung: Die native Traversal-Schnittstelle darf intern
+  erweitert werden, um tatsaechliche Arbeit ueber Aufrufe hinweg zu zaehlen
+  und die Script-Identitaet vor Cursor-Veroeffentlichung zu pruefen. Die
+  Alternative, bei jedem Aufruf das volle Limit zu berechnen, wurde wegen
+  unnoetig frueher Budgeterschoepfung nicht gewaehlt. Der oeffentliche native
+  API-Vertrag bleibt unveraendert.
+- Belegt: Die uncommitted Script-Facade unterstuetzt die sieben Methoden und
+  null/undefined-Filter; nicht-null Filter werden nach den Konvertierungen
+  explizit abgewiesen. Native Arbeit wird per Aufruf und aufgabenweit
+  begrenzt, Ergebnisse werden vor Cursor-Veroeffentlichung auf Identitaet,
+  Eigentuemerschaft, Deadline und Cancellation geprueft. Gefangene Limitfehler
+  invalidieren den Host. Der Review stellte die unveraenderten Ziele des
+  genehmigten Phase-3-Plans wieder her und ergaenzte die Freigabe nativer
+  Walker bei Host-Dispose.
+- Validierung: Solution-Build mit null Warnungen/Fehlern, 100 DOM-Tests,
+  430 Scripting-Tests, Formatpruefung und lokale sowie required-confined
+  V8Smoke-Laeufe bestanden. Die Smoke-Probes enthalten keinen speziellen
+  TreeWalker-Fall. Der Solution-Volltest bestand mit 18.032 gemeldeten
+  Tests; zwei CPU-Druck-Tests erzeugten Skip-Meldungen, obwohl der
+  Browser-Runner null Skips meldete.
+- Offen: Callable-Filter, NodeIterator, Range und MutationObserver sind nicht
+  implementiert.
+- Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3, [DOM-Bindings](../src/Engine/Engine.Scripting/DomBindings.cs),
+  [TreeWalker-Tests](../tests/Engine.Scripting.Tests/TreeWalkerTests.cs),
+  Testausgaben und aktuelle Nutzeranweisung.

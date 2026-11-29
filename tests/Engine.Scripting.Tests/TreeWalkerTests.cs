@@ -1,0 +1,286 @@
+using System.Reflection;
+using VisualWeb.Engine.Dom;
+using Xunit;
+
+namespace VisualWeb.Engine.Scripting.Tests;
+
+public sealed class TreeWalkerTests
+{
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void NavigationIsLiveAndPreservesNodeIdentity()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root = document.createElement('div'), a = document.createElement('a'),
+                    t = document.createTextNode('x'), b = document.createElement('b');
+                root.appendChild(a); a.appendChild(t); root.appendChild(b);
+                const w = document.createTreeWalker(root, 1);
+                if (w.root !== root || w.currentNode !== root || w.whatToShow !== 1 || w.filter !== null) return false;
+                if (w.firstChild() !== a || w.nextNode() !== b || w.previousNode() !== a) return false;
+                if (w.parentNode() !== root || w.lastChild() !== b || w.previousSibling() !== a ||
+                    w.nextSibling() !== b || w.nextSibling() !== null || w.currentNode !== b) return false;
+                root.removeChild(b); w.currentNode = root;
+                return w.lastChild() === a && w.nextNode() === null;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void FilterRejectionFollowsRequiredArgumentAndUnsignedConversions()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                let seen = 0, root = document.createElement('x');
+                try { document.createTreeWalker({}, {valueOf(){seen++;return 1}}, {}); return false; }
+                catch (e) { if (!(e instanceof TypeError) || seen) return false; }
+                try { document.createTreeWalker(root, {valueOf(){seen++;return -1}}, {}); return false; }
+                catch (e) { if (!(e instanceof TypeError) || seen !== 1) return false; }
+                try { document.createTreeWalker(root, 1n, {}); return false; }
+                catch (e) { if (!(e instanceof TypeError)) return false; }
+                const marker={};
+                try { document.createTreeWalker(root, {valueOf(){throw marker}}, {}); return false; }
+                catch (e) { if (e!==marker) return false; }
+                const filter={get acceptNode(){throw marker}};
+                try { document.createTreeWalker(root, 1, filter); return false; }
+                catch (e) { if (!(e instanceof TypeError)) return false; }
+                try { document.createTreeWalker.call({}, root, {valueOf(){seen++;return 1}}, null); return false; }
+                catch (e) { if (!(e instanceof TypeError) || seen!==1) return false; }
+                return document.createTreeWalker(root).whatToShow === 4294967295 &&
+                    document.createTreeWalker(root, undefined, undefined).whatToShow === 4294967295 &&
+                    document.createTreeWalker(root, -1, null).whatToShow === 4294967295 &&
+                    document.createTreeWalker(root, null).whatToShow === 0 &&
+                    document.createTreeWalker(root, 4294967298.75).whatToShow === 2 &&
+                    document.createTreeWalker(root, Infinity).whatToShow === 0;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void TreeWalkerReceiversAndCurrentNodeRequirePrivateNodeBrands()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root = document.createElement('x'), w = document.createTreeWalker(root);
+                const p = Object.getPrototypeOf(w);
+                for (const name of ['root','filter','whatToShow'])
+                    if (Object.getOwnPropertyDescriptor(p,name).set !== undefined) return false;
+                for (const name of ['root','filter','whatToShow','currentNode']) {
+                    try { Object.getOwnPropertyDescriptor(p, name).get.call({}); return false; }
+                    catch (e) { if (!(e instanceof TypeError)) return false; }
+                }
+                for (const bad of [null, undefined, {}, Object.create(root)]) {
+                    try { w.currentNode = bad; return false; }
+                    catch (e) { if (!(e instanceof TypeError)) return false; }
+                }
+                try { w.nextNode.call({}); return false; } catch (e) { if (!(e instanceof TypeError)) return false; }
+                try { document.createTreeWalker(); return false; } catch(e) { if (!(e instanceof TypeError)) return false; }
+                const detached = document.createTextNode('detached');
+                w.currentNode = detached;
+                return w.currentNode === detached && w.root === root;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void RetainedWalkersHaveExactHostLifetimeLimitAndCaughtLimitIsLatched()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        host.ExecuteClassic("let ws=[];for(let i=0;i<1024;i++)ws.push(document.createTreeWalker(document));", Cancellation);
+        Assert.True(host.Evaluate("ws.length===1024 && ws[0]!==ws[1] && ws[1023].root===document", Cancellation).Boolean);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic(
+            "try { document.createTreeWalker(document); } catch(e) {}", Cancellation));
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void DisposingHostClearsRetainedWalkers()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        host.ExecuteClassic("let w=document.createTreeWalker(document.createElement('root'));", Cancellation);
+        var bindings = typeof(V8ScriptHost).GetField("dom", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
+        var walkers = (System.Collections.IList)bindings.GetType()
+            .GetField("walkers", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(bindings)!;
+        Assert.Single(walkers);
+        host.Dispose();
+        Assert.Empty(walkers);
+    }
+
+    [Fact]
+    public void CaughtIdentityFailureDoesNotPublishNativeCursor()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var child = document.CreateElement("child");
+        root.AppendChild(child);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let root=document.documentElement, w=document.createTreeWalker(root);
+            for(let i=0;i<1023;i++) document.createElement('x');
+            """, Cancellation);
+        var bindings = typeof(V8ScriptHost).GetField("dom", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
+        var walkers = (System.Collections.IList)bindings.GetType()
+            .GetField("walkers", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(bindings)!;
+        var nativeWalker = Assert.IsType<DomTreeWalker>(walkers[0]);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("try { w.firstChild(); } catch(e) {}", Cancellation));
+        Assert.Same(root, nativeWalker.CurrentNode);
+    }
+
+    [Fact]
+    public void AdoptedRootAndCurrentAreRejectedAndDetachedNodesRemainUsable()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var child = document.CreateElement("child");
+        root.AppendChild(child); document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("let root=document.documentElement, child=root.firstChild, w=document.createTreeWalker(root); w.currentNode=child;", Cancellation);
+        root.RemoveChild(child);
+        Assert.True(host.Evaluate("w.currentNode===child && w.parentNode()===null", Cancellation).Boolean);
+        new DomDocument().AdoptNode(child);
+        Assert.True(host.Evaluate("""
+            (() => { for(const f of [()=>w.currentNode,()=>w.root,()=>w.nextNode(),()=>{w.currentNode=root}])
+                {try{f();return false}catch(e){if(!(e instanceof TypeError))return false}} return true; })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void RootAdoptionAndConversionSideEffectsAreValidatedAfterConversion()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("let root=document.documentElement, w=document.createTreeWalker(root);", Cancellation);
+        new DomDocument().AdoptNode(root);
+        Assert.True(host.Evaluate("""
+            (() => {
+                let converted=0;
+                try { document.createTreeWalker(root,{valueOf(){converted++;return 1}},null);return false; }
+                catch(e) { if (!(e instanceof TypeError) || converted!==1) return false; }
+                for(const f of [()=>w.root,()=>w.whatToShow,()=>w.filter,()=>w.nextNode()])
+                    {try{f();return false}catch(e){if(!(e instanceof TypeError))return false}}
+                return true;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void IntrinsicAndPrototypeTamperingCannotForgeWalkers()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const w=document.createTreeWalker(document), p=Object.getPrototypeOf(w), invoke=Reflect.apply;
+                WeakMap.prototype.get=()=>0; WeakMap.prototype.set=()=>{};
+                Map.prototype.get=()=>document; Function.prototype.call=()=>{};
+                try { invoke(p.nextNode,{},[]); return false; } catch(e) {if (!(e instanceof TypeError)) return false;}
+                return Object.isFrozen(p) && w.root===document && w.nextNode()===null;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void SharedWorkLimitIsExactAcrossWalkersAndBatchSources()
+    {
+        var (document, leaf) = Chain(1000);
+        leaf.SetAttribute("id", "leaf");
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassicBatch([
+            "let r=document.documentElement, a=document.createTreeWalker(r,0), b=document.createTreeWalker(r,0);",
+            "for(let i=0;i<6;i++)a.firstChild();",
+            "for(let i=0;i<7;i++)b.firstChild();",
+            "b.currentNode=document.getElementById('leaf');for(let i=0;i<523;i++)b.firstChild();"
+        ], Cancellation);
+        // A separate task gets a fresh budget: 13 * 5001 + 523 == 65536.
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassicBatch([
+            "b.currentNode=r;for(let i=0;i<13;i++)a.firstChild();",
+            "b.currentNode=document.getElementById('leaf');for(let i=0;i<523;i++)b.firstChild();",
+            "try { b.firstChild(); } catch(e) {}"
+        ], Cancellation));
+    }
+
+    [Fact]
+    public void PerCallTraversalWorkIsBounded()
+    {
+        var (document, _) = Chain(1639);
+        using var host = new V8ScriptHost(document: document);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+            let w=document.createTreeWalker(document.documentElement,0);
+            try { w.firstChild(); } catch(e) {}
+            """, Cancellation));
+    }
+
+    [Fact]
+    public void PerCallWorkAllowsExactly8192AndRejects8193WithoutAdvancing()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        document.AppendChild(root);
+        DomElement? last = null;
+        for (var i = 0; i < 8191; i++)
+        {
+            last = document.CreateElement("x");
+            if (i == 8189) { last.SetAttribute("id", "target"); }
+            root.AppendChild(last);
+        }
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let w=document.createTreeWalker(document.documentElement);
+            w.currentNode=document.getElementById('target');
+            let success=w.nextSibling()===w.currentNode;
+            """, Cancellation);
+        Assert.True(host.Evaluate("success", Cancellation).Boolean);
+        root.AppendChild(document.CreateElement("extra"));
+        var bindings = typeof(V8ScriptHost).GetField("dom", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
+        var walkers = (System.Collections.IList)bindings.GetType()
+            .GetField("walkers", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(bindings)!;
+        var nativeWalker = Assert.IsType<DomTreeWalker>(walkers[0]);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("try{w.nextSibling()}catch(e){}", Cancellation));
+        Assert.Same(last, nativeWalker.CurrentNode);
+    }
+
+    [Fact]
+    public void CallbackQuotaIsSharedWithWalkerOperationsAndLatched()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        host.ExecuteClassic("""
+            let w=document.createTreeWalker(document);
+            for(let i=0;i<4095;i++)w.parentNode();
+            """, Cancellation);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+            try { for(let i=0;i<4097;i++)w.parentNode(); } catch(e) {}
+            """, Cancellation));
+    }
+
+    [Fact]
+    public void PreCanceledExecutionNeverStartsTraversal()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        host.ExecuteClassic("let w=document.createTreeWalker(document);", Cancellation);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => host.ExecuteClassic("w.nextNode()", canceled.Token));
+        Assert.True(host.Evaluate("w.currentNode===document", Cancellation).Boolean);
+    }
+
+    private static (DomDocument Document, DomElement Leaf) Chain(int count)
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        document.AppendChild(root);
+        var parent = root;
+        for (var i = 0; i < count; i++)
+        {
+            var child = document.CreateElement("x");
+            parent.AppendChild(child);
+            parent = child;
+        }
+        return (document, parent);
+    }
+}

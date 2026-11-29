@@ -55,9 +55,10 @@ public sealed class DomDocument() : DomNode(null)
             : new DomElement(this, normalized);
     }
 
-    /// <summary>Creates a native-only TreeWalker rooted at the given node.</summary>
+    /// <summary>Creates a native TreeWalker rooted at the given node.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-document-createtreewalker">createTreeWalker()</see>.
-    /// The walker retains root identity and begins with that node as its current node. It is not script-exposed.</remarks>
+    /// The walker retains root identity and begins with that node as its current node. The scripting facade supports
+    /// only the null-filter subset.</remarks>
     public DomTreeWalker CreateTreeWalker(DomNode root, uint whatToShow = DomNodeFilter.ShowAll,
         Func<DomNode, DomFilterResult>? filter = null)
     {

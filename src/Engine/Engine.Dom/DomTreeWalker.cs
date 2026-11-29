@@ -31,7 +31,7 @@ public enum DomFilterResult : ushort
 /// <summary>A live, renderer-local DOM tree traversal cursor.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-treewalker">TreeWalker</see>
 /// and <see href="https://dom.spec.whatwg.org/#concept-node-filter">filtering</see>.
-/// This is a native-only API; no script binding is provided.</remarks>
+/// The script binding supports only the null-filter subset.</remarks>
 public sealed class DomTreeWalker
 {
     private readonly Func<DomNode, DomFilterResult>? filter;
@@ -72,19 +72,19 @@ public sealed class DomTreeWalker
 
     /// <summary>Returns the first accepted descendant child, traversing skipped nodes.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-treewalker-firstchild">firstChild</see>.</remarks>
-    public DomNode? FirstChild() => TraverseChildren(first: true, int.MaxValue, default);
+    public DomNode? FirstChild() => FirstChild(int.MaxValue, default);
 
     /// <summary>Returns the last accepted descendant child, traversing skipped nodes.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-treewalker-lastchild">lastChild</see>.</remarks>
-    public DomNode? LastChild() => TraverseChildren(first: false, int.MaxValue, default);
+    public DomNode? LastChild() => LastChild(int.MaxValue, default);
 
     /// <summary>Returns the nearest accepted preceding sibling or sibling descendant.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-treewalker-previoussibling">previousSibling</see>.</remarks>
-    public DomNode? PreviousSibling() => TraverseSiblings(next: false, int.MaxValue, default);
+    public DomNode? PreviousSibling() => PreviousSibling(int.MaxValue, default);
 
     /// <summary>Returns the nearest accepted following sibling or sibling descendant.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-treewalker-nextsibling">nextSibling</see>.</remarks>
-    public DomNode? NextSibling() => TraverseSiblings(next: true, int.MaxValue, default);
+    public DomNode? NextSibling() => NextSibling(int.MaxValue, default);
 
     /// <summary>Returns the preceding node in filtered tree order.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-treewalker-previousnode">previousNode</see>.</remarks>
@@ -95,8 +95,10 @@ public sealed class DomTreeWalker
     public DomNode? NextNode() => NextNode(int.MaxValue, default);
 
     internal DomNode? ParentNode(int maxWork, CancellationToken cancellationToken)
+        => ParentNode(new TraversalBudget(maxWork, cancellationToken));
+
+    private DomNode? ParentNode(TraversalBudget budget)
     {
-        var budget = new TraversalBudget(maxWork, cancellationToken);
         var node = CurrentNode;
         while (node is not null && !ReferenceEquals(node, Root))
         {
@@ -112,20 +114,22 @@ public sealed class DomTreeWalker
     }
 
     internal DomNode? FirstChild(int maxWork, CancellationToken cancellationToken)
-        => TraverseChildren(first: true, maxWork, cancellationToken);
+        => TraverseChildren(first: true, new TraversalBudget(maxWork, cancellationToken));
 
     internal DomNode? LastChild(int maxWork, CancellationToken cancellationToken)
-        => TraverseChildren(first: false, maxWork, cancellationToken);
+        => TraverseChildren(first: false, new TraversalBudget(maxWork, cancellationToken));
 
     internal DomNode? PreviousSibling(int maxWork, CancellationToken cancellationToken)
-        => TraverseSiblings(next: false, maxWork, cancellationToken);
+        => TraverseSiblings(next: false, new TraversalBudget(maxWork, cancellationToken));
 
     internal DomNode? NextSibling(int maxWork, CancellationToken cancellationToken)
-        => TraverseSiblings(next: true, maxWork, cancellationToken);
+        => TraverseSiblings(next: true, new TraversalBudget(maxWork, cancellationToken));
 
     internal DomNode? PreviousNode(int maxWork, CancellationToken cancellationToken)
+        => PreviousNode(new TraversalBudget(maxWork, cancellationToken));
+
+    private DomNode? PreviousNode(TraversalBudget budget)
     {
-        var budget = new TraversalBudget(maxWork, cancellationToken);
         var node = CurrentNode;
         while (!ReferenceEquals(node, Root))
         {
@@ -172,8 +176,10 @@ public sealed class DomTreeWalker
     }
 
     internal DomNode? NextNode(int maxWork, CancellationToken cancellationToken)
+        => NextNode(new TraversalBudget(maxWork, cancellationToken));
+
+    private DomNode? NextNode(TraversalBudget budget)
     {
-        var budget = new TraversalBudget(maxWork, cancellationToken);
         var node = CurrentNode;
         var result = DomFilterResult.Accept;
         while (true)
@@ -228,9 +234,8 @@ public sealed class DomTreeWalker
         }
     }
 
-    private DomNode? TraverseChildren(bool first, int maxWork, CancellationToken cancellationToken)
+    private DomNode? TraverseChildren(bool first, TraversalBudget budget)
     {
-        var budget = new TraversalBudget(maxWork, cancellationToken);
         var node = GetChild(CurrentNode, first, budget);
         while (node is not null)
         {
@@ -269,9 +274,8 @@ public sealed class DomTreeWalker
         return null;
     }
 
-    private DomNode? TraverseSiblings(bool next, int maxWork, CancellationToken cancellationToken)
+    private DomNode? TraverseSiblings(bool next, TraversalBudget budget)
     {
-        var budget = new TraversalBudget(maxWork, cancellationToken);
         var node = CurrentNode;
         if (ReferenceEquals(node, Root))
         {
@@ -379,16 +383,48 @@ public sealed class DomTreeWalker
     private void Commit(DomNode node, TraversalBudget budget)
     {
         budget.CheckCancellation();
+        budget.BeforeCommit?.Invoke(node);
+        budget.CheckCancellation();
         CurrentNode = node;
+    }
+
+    // Internal script integration: shared work persists even when traversal fails or returns null.
+    internal sealed class TraversalWork(int maxWork)
+    {
+        internal int Used { get; private set; }
+        internal void Consume()
+        {
+            if (Used >= maxWork) { throw new InvalidOperationException("TreeWalker traversal work limit exceeded."); }
+            Used++;
+        }
+    }
+
+    internal DomNode? Traverse(string operation, int maxWork, TraversalWork shared, CancellationToken cancellationToken,
+        Action<DomNode> beforeCommit)
+    {
+        var budget = new TraversalBudget(maxWork, cancellationToken, shared, beforeCommit);
+        return operation switch
+        {
+            "parent" => ParentNode(budget),
+            "first-child" => TraverseChildren(true, budget),
+            "last-child" => TraverseChildren(false, budget),
+            "previous-sibling" => TraverseSiblings(false, budget),
+            "next-sibling" => TraverseSiblings(true, budget),
+            "previous-node" => PreviousNode(budget),
+            "next-node" => NextNode(budget),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
     }
 
     private sealed class TraversalBudget
     {
         private readonly int maxWork;
         private readonly CancellationToken cancellationToken;
+        private readonly TraversalWork? shared;
         private int work;
 
-        public TraversalBudget(int maxWork, CancellationToken cancellationToken)
+        public TraversalBudget(int maxWork, CancellationToken cancellationToken, TraversalWork? shared = null,
+            Action<DomNode>? beforeCommit = null)
         {
             if (maxWork < 0)
             {
@@ -397,9 +433,12 @@ public sealed class DomTreeWalker
 
             this.maxWork = maxWork;
             this.cancellationToken = cancellationToken;
+            this.shared = shared;
+            BeforeCommit = beforeCommit;
             CheckCancellation();
         }
 
+        public Action<DomNode>? BeforeCommit { get; }
         public void CheckCancellation() => cancellationToken.ThrowIfCancellationRequested();
 
         public void Consume()
@@ -410,6 +449,7 @@ public sealed class DomTreeWalker
                 throw new InvalidOperationException("TreeWalker traversal work limit exceeded.");
             }
 
+            shared?.Consume();
             work++;
         }
     }

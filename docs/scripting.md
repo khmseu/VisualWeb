@@ -1,4 +1,4 @@
-# V8 host, DOM bindings and opt-in inline pages (phases 11a–11w)
+# V8 host, DOM bindings and opt-in inline pages (phases 11a–11x)
 
 The approved embedding is **Microsoft ClearScript V8 7.5.1.1**, with matching
 native packages for Linux/Windows x64 and arm64. Engine.Scripting now provides a
@@ -930,6 +930,42 @@ drive class/style/title changes before paint; retained resize never reruns it.
 Sources: cached `dom`, [Node](https://dom.spec.whatwg.org/#interface-node),
 [ParentNode](https://dom.spec.whatwg.org/#interface-parentnode) and
 [NonDocumentTypeChildNode](https://dom.spec.whatwg.org/#interface-nondocumenttypechildnode).
+
+## Bounded live TreeWalker
+
+Bound document facades expose `createTreeWalker(root, whatToShow, filter)`
+over the native `DomTreeWalker`. The root must be a branded node owned by the
+bound document; detached nodes and fragments are valid roots, and adopting a
+node into another document does not transfer its wrapper or walker ownership.
+The walker, root and current node remain host-local and retain normal wrapper
+identity. Navigation follows the current native tree, so mutations and
+detachment are visible rather than returning a snapshot.
+
+The facade provides all seven navigation methods: `parentNode`, `firstChild`,
+`lastChild`, `previousSibling`, `nextSibling`, `previousNode` and `nextNode`.
+`root`, `whatToShow` and `filter` are readonly; `currentNode` is readable and
+settable only to a branded node owned by the bound document. Its filter is
+always null: null and undefined are accepted, while every non-null filter is
+explicitly rejected after argument conversions.
+Callable filtering and `NodeFilter` callbacks are not exposed or invoked.
+Results are branded nodes owned by this document; invalid receivers, foreign
+wrappers and nodes adopted from another document fail the usual ownership
+checks.
+
+The host retains at most **1,024 TreeWalkers**. Each navigation call is limited
+to **8,192 native traversal-work units**, and all TreeWalker calls in one
+execution task share **65,536 native traversal-work units**. The existing
+shared callback quota (**4,096 per task**) and wrapper identity lifetime cap
+(**1,024 per host**) also apply; result identity is reserved before publishing
+the cursor. Cancellation and traversal/identity limit failures latch task
+failure. Navigation computes its candidate result and cursor privately and
+publishes `currentNode` only after successful completion, so cancellation or a
+limit error never leaves a partially advanced cursor. See the cached DOM
+Standard [TreeWalker](../specs/cache/dom.html#interface-treewalker) and
+[traversal](../specs/cache/dom.html#traversal) sections.
+
+This is not a general traversal binding: `NodeIterator`, callable filters,
+`Range` and `MutationObserver` remain deferred.
 
 ## Live bounded class tokens (phase 11j)
 

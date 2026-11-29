@@ -5,6 +5,54 @@ namespace VisualWeb.Engine.Dom.Tests;
 public sealed class TreeWalkerTests
 {
     [Fact]
+    public void SharedWorkCountsNullSuccessAndFailureAndPrecommitIsAtomic()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var child = document.CreateElement("child");
+        root.AppendChild(child);
+        var walker = document.CreateTreeWalker(root);
+        var work = new DomTreeWalker.TraversalWork(3);
+        var cancellation = TestContext.Current.CancellationToken;
+        Assert.Null(walker.Traverse("parent", 10, work, cancellation, _ => { }));
+        Assert.Equal(0, work.Used);
+        Assert.Same(child, walker.Traverse("first-child", 10, work, cancellation, _ => { }));
+        Assert.Equal(2, work.Used);
+        Assert.Null(walker.Traverse("first-child", 10, work, cancellation, _ => { }));
+        Assert.Equal(3, work.Used);
+        Assert.Throws<InvalidOperationException>(() => walker.Traverse("parent", 10, work, cancellation, _ => { }));
+        Assert.Equal(3, work.Used);
+        Assert.Same(child, walker.CurrentNode);
+        var second = new DomTreeWalker.TraversalWork(10);
+        Assert.Throws<InvalidOperationException>(() => walker.Traverse("parent", 10, second, cancellation,
+            _ => throw new InvalidOperationException()));
+        Assert.Equal(2, second.Used);
+        Assert.Same(child, walker.CurrentNode);
+        walker.CurrentNode = root;
+        var partial = new DomTreeWalker.TraversalWork(10);
+        Assert.Throws<InvalidOperationException>(() => walker.Traverse("first-child", 1, partial, cancellation, _ => { }));
+        Assert.Equal(1, partial.Used);
+        Assert.Same(root, walker.CurrentNode);
+        Assert.Same(child, walker.Traverse("first-child", 2, partial, cancellation, _ => { }));
+        Assert.Equal(3, partial.Used);
+    }
+
+    [Fact]
+    public void SharedTraversalCancellationAfterPrecommitDoesNotPublish()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        root.AppendChild(document.CreateElement("child"));
+        var walker = document.CreateTreeWalker(root);
+        var work = new DomTreeWalker.TraversalWork(10);
+        using var cancellation = new CancellationTokenSource();
+        Assert.Throws<OperationCanceledException>(() =>
+            walker.Traverse("first-child", 10, work, cancellation.Token, _ => cancellation.Cancel()));
+        Assert.Equal(2, work.Used);
+        Assert.Same(root, walker.CurrentNode);
+    }
+
+    [Fact]
     public void FactoryPreservesRootCurrentAndFilterIdentity()
     {
         var document = new DomDocument();

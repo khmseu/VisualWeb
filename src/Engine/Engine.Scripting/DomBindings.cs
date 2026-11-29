@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using VisualWeb.Core.Url;
@@ -53,6 +54,8 @@ internal sealed class DomBindings : IDisposable
     internal const int MaxHandles = 1024;
     internal const int MaxCalls = 4096;
     internal const int MaxNodes = 8192;
+    internal const int MaxWalkers = 1024;
+    internal const int MaxWalkerTaskWork = 65536;
     internal const int MaxTextCharacters = 65536;
     internal const int MaxAttributes = 128;
     private static readonly ConditionalWeakTable<DomDocument, DomBindings> Owners = new();
@@ -62,9 +65,14 @@ internal sealed class DomBindings : IDisposable
     private readonly Func<CancellationToken, Action<string>, BrowserUrl?>? documentBaseUrlProvider;
     private readonly Dictionary<DomNode, int> identities = [];
     private readonly List<DomNode> nodes = [];
+    private readonly List<DomTreeWalker> walkers = [];
+    private DomTreeWalker.TraversalWork walkerWork = new(MaxWalkerTaskWork);
+    private string? walkerFailure;
     private int calls;
     private int characters;
     private CancellationToken cancellation;
+    private long executionStarted;
+    private TimeSpan executionTimeout;
     private static readonly CssOptions QueryOptions = new()
     {
         MaxInputCharacters = 4096,
@@ -89,12 +97,20 @@ internal sealed class DomBindings : IDisposable
         }
     }
 
-    internal void Begin(CancellationToken cancellationToken) { calls = 0; characters = 0; cancellation = cancellationToken; }
+    internal void Begin(CancellationToken cancellationToken, long started, TimeSpan timeout)
+    {
+        calls = 0; characters = 0; cancellation = cancellationToken;
+        executionStarted = started; executionTimeout = timeout;
+        walkerWork = new(MaxWalkerTaskWork); walkerFailure = null;
+    }
+
+    internal string? WalkerFailure => walkerFailure;
 
     internal string Invoke(string operation, int handle, int other, int reference, string name, string value)
     {
         try
         {
+            if (walkerFailure is not null) { throw new ScriptLimitException(walkerFailure); }
             if (++calls > MaxCalls) { throw new ScriptLimitException("DOM callback count limit exceeded."); }
             Budget(name); Budget(value);
             cancellation.ThrowIfCancellationRequested();
@@ -148,6 +164,11 @@ internal sealed class DomBindings : IDisposable
                 "doctype-system" => Observe(Doctype(handle).SystemId),
                 "document-doctype" => DocumentDoctype(),
                 "create-fragment" => Create("fragment", ""),
+                "walker-create" => CreateWalker(handle, unchecked((uint)other)),
+                "walker-root" or "walker-current" or "walker-mask" or "walker-filter" or "walker-set"
+                    or "walker-parent" or "walker-first-child" or "walker-last-child" or "walker-previous-sibling"
+                    or "walker-next-sibling" or "walker-previous-node" or "walker-next-node"
+                    => WalkerOperation(operation, handle, other),
                 "document-element" or "document-head" or "document-body" => DocumentRoot(operation),
                 "parent" => Identity(Node(handle).ParentNode),
                 "parent-element" => Identity(Node(handle).ParentNode as DomElement),
@@ -184,11 +205,74 @@ internal sealed class DomBindings : IDisposable
         catch (UnsupportedHtmlException exception) { return "unsupported:" + exception.Message; }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         { return "error:DOM operation canceled."; }
-        catch (Exception exception) when (exception is ScriptLimitException or DomException or InvalidOperationException
+        catch (ScriptLimitException exception)
+        {
+            if (operation.StartsWith("walker-", StringComparison.Ordinal)) { walkerFailure ??= exception.Message; }
+            return "error:" + exception.Message;
+        }
+        catch (Exception exception) when (exception is DomException or InvalidOperationException
             or CssLimitException or UnsupportedCssException)
         {
             // A string error crosses the bridge, never a CLR exception object or native node.
             return "error:" + exception.Message;
+        }
+    }
+
+    private string CreateWalker(int rootHandle, uint mask)
+    {
+        var root = Node(rootHandle);
+        if (walkers.Count >= MaxWalkers) { throw new ScriptLimitException("TreeWalker retention limit exceeded."); }
+        var identity = Observe(walkers.Count.ToString(CultureInfo.InvariantCulture))!;
+        CheckWalkerDeadline();
+        walkers.Add(document.CreateTreeWalker(root, mask));
+        return identity;
+    }
+
+    private void CheckWalkerNode(DomNode node)
+    {
+        if (node != document && node.OwnerDocument != document)
+        { throw new InvalidOperationException("TreeWalker node was adopted into another document."); }
+    }
+
+    private void CheckWalkerDeadline()
+    {
+        cancellation.ThrowIfCancellationRequested();
+        if (Stopwatch.GetElapsedTime(executionStarted) >= executionTimeout)
+        { throw new ScriptLimitException("TreeWalker execution deadline exceeded."); }
+    }
+
+    private string? WalkerOperation(string operation, int handle, int other)
+    {
+        if (handle < 0 || handle >= walkers.Count) { throw new InvalidOperationException("Invalid private TreeWalker identity."); }
+        var walker = walkers[handle];
+        CheckWalkerNode(walker.Root);
+        CheckWalkerNode(walker.CurrentNode);
+        if (operation == "walker-root") { return Identity(walker.Root); }
+        if (operation == "walker-current") { return Identity(walker.CurrentNode); }
+        if (operation == "walker-mask") { return Observe(walker.WhatToShow.ToString(CultureInfo.InvariantCulture)); }
+        if (operation == "walker-filter") { return null; }
+        if (operation == "walker-set")
+        {
+            var value = Node(other);
+            CheckWalkerDeadline();
+            walker.CurrentNode = value;
+            return "";
+        }
+
+        string? identity = null;
+        try
+        {
+            var result = walker.Traverse(operation["walker-".Length..], MaxNodes, walkerWork, cancellation, node =>
+            {
+                CheckWalkerNode(node);
+                identity = Identity(node);
+                CheckWalkerDeadline();
+            });
+            return result is null ? Identity(null) : identity!;
+        }
+        catch (InvalidOperationException exception) when (exception.Message == "TreeWalker traversal work limit exceeded.")
+        {
+            throw new ScriptLimitException(exception.Message, exception);
         }
     }
 
@@ -892,7 +976,7 @@ internal sealed class DomBindings : IDisposable
     public void Dispose()
     {
         lock (Owners) { Owners.Remove(document); }
-        identities.Clear(); nodes.Clear();
+        identities.Clear(); nodes.Clear(); walkers.Clear();
     }
 
     internal const string Bootstrap = """
@@ -1029,6 +1113,35 @@ internal sealed class DomBindings : IDisposable
                 }
                 return wrapper;
             };
+            const walkerBrands = new WeakMap(), walkerPrototype = create(null);
+            const walkerBrand = receiver => {
+                const id = apply(brandGet, walkerBrands, receiver);
+                if (id === undefined) throw new TypeErrorCtor('Illegal TreeWalker receiver');
+                return id;
+            };
+            for (const [property, operation] of [
+                ['root', 'walker-root'], ['currentNode', 'walker-current']
+            ]) {
+                const descriptor = {enumerable: true, get() {return wrap(call(operation, walkerBrand(this)));}};
+                if (property === 'currentNode') descriptor.set = function(value) {
+                    const id = walkerBrand(this), node = brand(value);
+                    call('walker-set', id, '', node);
+                };
+                define(walkerPrototype, property, descriptor);
+            }
+            define(walkerPrototype, 'whatToShow', {enumerable: true,
+                get() {return +call('walker-mask', walkerBrand(this));}});
+            define(walkerPrototype, 'filter', {enumerable: true,
+                get() {return call('walker-filter', walkerBrand(this));}});
+            for (const [method, operation] of [
+                ['parentNode', 'walker-parent'], ['firstChild', 'walker-first-child'],
+                ['lastChild', 'walker-last-child'], ['previousSibling', 'walker-previous-sibling'],
+                ['nextSibling', 'walker-next-sibling'], ['previousNode', 'walker-previous-node'],
+                ['nextNode', 'walker-next-node']
+            ]) define(walkerPrototype, method, {enumerable: true, value: function() {
+                return wrap(call(operation, walkerBrand(this)));
+            }});
+            freeze(walkerPrototype);
             const lists = new WeakMap(), listPrototype = create(null);
             const listBrand = receiver => {
                 const values = apply(brandGet, lists, receiver);
@@ -1384,6 +1497,17 @@ internal sealed class DomBindings : IDisposable
             }});
             define(document, 'createDocumentFragment', {enumerable: true, value: function() {
                 documentBrand(this); return wrap(call('create-fragment', 0));
+            }});
+            define(document, 'createTreeWalker', {enumerable: true, value: function(root, whatToShow, filter) {
+                documentBrand(this); required(arguments.length, 1);
+                const rootId = brand(root);
+                const mask = whatToShow === undefined ? 0xFFFFFFFF : (+whatToShow) >>> 0;
+                if (filter !== null && filter !== undefined)
+                    throw new TypeErrorCtor('TreeWalker filters are not supported');
+                const id = +call('walker-create', rootId, '', mask | 0);
+                const walker = create(walkerPrototype);
+                apply(brandSet, walkerBrands, walker, id);
+                return walker;
             }});
             define(document, 'createProcessingInstruction', {enumerable: true, value: function(target, data) {
                 documentBrand(this); required(arguments.length, 2);

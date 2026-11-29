@@ -109,13 +109,24 @@ record of its completed, bounded scope.
 3. **Phase 3: Live DOM inspection and mutation** — HDF-002; medium to high.
    - **Objective:** Implement traversal interfaces first, then ranges and
      mutation observers, including their live mutation semantics.
-   - **Status:** Native-only TreeWalker provides live filtered navigation;
-     script exposure and shared script budgets remain future work.
-     NodeIterator, Range and MutationObserver remain unimplemented.
+   - **Status:** The current increment provides a script-facing TreeWalker over native
+     DomTreeWalker, with all seven navigation methods, readonly
+     root/whatToShow/filter and settable currentNode. Filters are limited to
+     null/undefined; non-null filters are rejected after conversions.
+     Limits are 1,024 retained walkers/host, 8,192 native traversal work/call,
+     65,536 shared work/task, 4,096 callbacks/task and 1,024 node-wrapper
+     identities/host. Ownership, cancellation, failure latching and atomic
+     cursor publication are bounded. Callable TreeWalker filters, NodeIterator,
+     Range and MutationObserver remain unimplemented. See the cached DOM Standard
+     [Traversal](../specs/cache/dom.html#traversal) and
+     [TreeWalker](../specs/cache/dom.html#interface-treewalker).
    - **Files:** Engine.Dom, Engine.Scripting, their test projects and guides.
    - **Tests:** Traversal filtering and mutation; live-range boundary repair;
      observer ordering, microtask delivery and disconnection; wrapper identity,
-     ownership, cancellation and exact work/queue limits.
+     ownership, cancellation and exact work/queue limits. The bounded
+     TreeWalker increment covers navigation over live mutations, null-filter
+     policy, ownership, identity, work and retention limits, cancellation,
+     failure latching and atomic cursor publication.
    - **Steps:** Define lifetimes and shared budgets; implement and test
      NodeIterator/TreeWalker, Range and MutationObserver in separate increments.
      Establish their integration with all relevant mutation paths before

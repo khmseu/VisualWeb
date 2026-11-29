@@ -253,8 +253,17 @@ und unterstuetzen Cancellation; ein Reviewfehler beim Filtern von Vorfahren
 in der Geschwister-Navigation wurde mit Regressionstests behoben. Solution-Build,
 98 DOM-Tests, Formatpruefung und der Solution-Volltest (18.016 gemeldete Tests;
 zwei CPU-Druck-Skip-Meldungen trotz 0 gemeldeter Skips) bestanden.
-Der Schritt ist uncommitted; Script-Bindings, NodeIterator, Range und
-MutationObserver sind weiterhin offen.
+Der Schritt wurde als `20c34760` auf `origin/main` gepusht. Ein begrenztes
+Script-TreeWalker-Binding fuer null/undefined-Filter ist uncommitted
+implementiert; Callable-Filter, NodeIterator, Range und MutationObserver
+bleiben offen. Die Facade nutzt native Traversal mit geteilten Work-Budgets,
+gepruefter Eigentuemerschaft und atomarer Cursor-Veroeffentlichung.
+Solution-Build (0 Warnungen), 100 DOM-Tests, 430 Scripting-Tests,
+Formatpruefung und lokaler sowie required-confined V8Smoke bestanden;
+die Smoke-Probes enthalten keinen speziellen TreeWalker-Fall. Der
+Solution-Volltest bestand mit 18.032 gemeldeten Tests; zwei CPU-Druck-Tests
+erzeugten Skip-Meldungen, obwohl der Browser-Runner null Skips meldete.
+Siehe [KP-672](./Kontextprotokoll.md#kp-672---treewalker-fundament-gepusht).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende
