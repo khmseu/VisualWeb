@@ -1149,7 +1149,7 @@ and the mutated DOM remains retained for resize without repeating execution.
 Unsupported CSS/layout/resource features still fail explicitly; this is not
 broader HTML element behavior.
 
-<a id="bounded-element-innerhtml-and-outerhtml"></a>
+<a id="bounded-element-innerhtml-and-outerhtml"></a><!-- markdownlint-disable-line MD033 -->
 
 ## Bounded `Element.innerHTML`, `outerHTML` and `insertAdjacentHTML`
 

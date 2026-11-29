@@ -27,9 +27,29 @@ lint:
     - actionlint@1.7.12
     - git-diff-check
     - markdownlint@0.50.0
+    - markdownlint-plans
     - prettier@3.10.1
     - trufflehog@3.100.0
+  definitions:
+    - name: markdownlint-plans
+      files: [markdown]
+      tools: [markdownlint]
+      direct_configs: [.markdownlint.yaml, plans/.markdownlint.yaml]
+      commands:
+        - name: lint
+          output: markdownlint
+          run: markdownlint ${target} --config plans/.markdownlint.yaml --json
+          success_codes: [0, 1]
+          batch: true
+          cache_results: true
   ignore:
+    - linters: [markdownlint]
+      paths:
+        - plans/**
+    - linters: [markdownlint-plans]
+      paths:
+        - "**"
+        - "!plans/**"
     - linters: [checkov, prettier]
       paths:
         - "**/Data/**"

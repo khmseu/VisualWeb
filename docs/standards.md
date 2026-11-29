@@ -131,6 +131,11 @@ claims, and are not listed as supported standards here.
 
 ### Implemented subsets
 
+Native-only [TreeWalker](../specs/cache/dom.html#interface-treewalker) supports
+live filtered navigation and internal work/cancellation bounds. It is not
+exposed to page scripts; NodeIterator, ranges and mutation observers remain
+unsupported. The rough DOM estimate is unchanged.
+
 Script-facing `Element.innerHTML` and `outerHTML` use context-sensitive
 [HTML fragment parsing](../specs/cache/html.html#parsing-html-fragments) and
 the [HTML fragment serialization algorithm](../specs/cache/html.html#html-fragment-serialisation-algorithm),

@@ -414,6 +414,16 @@ Moving a node adopts every descendant into the destination document.
 Fragments transfer their children and become empty. Removal preserves ownership
 but clears parent/sibling connectivity.
 
+`DomDocument.CreateTreeWalker` creates a native-only live traversal cursor
+with node-type masks and optional accept/skip/reject filtering. All seven
+navigation methods use current tree links, including changes made by filters.
+The root and current identities are retained; removing a node does not relocate
+the current node. Recursive filtering of the same walker reports InvalidState.
+Internal bounded navigation counts traversal and sibling-search work and
+supports cancellation before publishing a new current node. This does not expose
+TreeWalker to scripts or provide NodeIterator, ranges or mutation observers.
+See the DOM Standard's [TreeWalker](../specs/cache/dom.html#interface-treewalker).
+
 `DomDocument.CreateElement("template")` returns a native
 `DomTemplateElement`. Its stable `Content` fragment is not a child or descendant
 of the template; its owner document is the document's inert template-contents
@@ -435,7 +445,7 @@ Mutation observers, native event machinery, ranges, shadow DOM, namespace-aware 
 most special element behavior and full script bindings are deferred. Additional
 table/select template algorithms remain unsupported.
 
-<a id="bounded-element-innerhtml-and-outerhtml"></a>
+<!-- markdownlint-disable-line MD033 --><a id="bounded-element-innerhtml-and-outerhtml"></a>
 
 ## Bounded `Element.innerHTML`, `outerHTML` and `insertAdjacentHTML`
 

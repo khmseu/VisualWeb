@@ -62,6 +62,10 @@ node payloads, ordered element attributes and native Document mode. Deep clones
 receive the cloned document as owner; parents and external script listeners
 are not copied. Its bounded internal overload preflights traversal, attributes,
 text work and cancellation before allocating copies.
+Native TreeWalker provides live seven-direction traversal with node-type masks,
+accept/skip/reject filters, reentrancy checks and retained root/current identity.
+Internal navigation can bound work and observe cancellation before publishing a
+result. TreeWalker has no script binding; NodeIterator remains unsupported.
 
 Mutable DOM objects are neither thread-safe nor IPC payloads. Events, observers,
 ranges, shadow DOM, namespace APIs, custom elements and full script bindings are

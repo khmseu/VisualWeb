@@ -55,6 +55,16 @@ public sealed class DomDocument() : DomNode(null)
             : new DomElement(this, normalized);
     }
 
+    /// <summary>Creates a native-only TreeWalker rooted at the given node.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-document-createtreewalker">createTreeWalker()</see>.
+    /// The walker retains root identity and begins with that node as its current node. It is not script-exposed.</remarks>
+    public DomTreeWalker CreateTreeWalker(DomNode root, uint whatToShow = DomNodeFilter.ShowAll,
+        Func<DomNode, DomFilterResult>? filter = null)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        return new DomTreeWalker(root, whatToShow, filter);
+    }
+
     internal DomDocument TemplateContentsOwnerDocument =>
         isTemplateContentsOwnerDocument ? this : templateContentsOwnerDocument ??= new DomDocument(true);
 

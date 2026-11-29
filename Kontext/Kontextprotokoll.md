@@ -19470,3 +19470,51 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [Scripting-Guide](../docs/scripting.md#bounded-element-innerhtml-and-outerhtml),
   [Implementierung](../src/Engine/Engine.Scripting/DomBindings.cs),
   [Tests](../tests/Engine.Scripting.Tests/InnerHtmlTests.cs) und Testausgaben.
+
+### KP-670 - Fortsetzung mit DOM-Traversal
+
+- Dokumentiert am: 2026-11-29, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Der staged `insertAdjacentHTML`-Schritt wurde als `732ff572` auf
+  `origin/main` gepusht. Der Commit-Hook formatierte HTML-/Scripting-Guide
+  und Deferred-Register und meldete anschliessend keine Probleme. Der
+  Arbeitsbaum war unmittelbar nach dem Push sauber.
+- Belegt: Das native TreeWalker-Fundament fuer HDF-002 implementiert sieben
+  Navigationsmethoden, Typmasken, Accept-/Skip-/Reject-Filter und live
+  Baumlinks. Root-/Current-Identitaet bleibt erhalten; interne
+  Traversal-Overloads begrenzen Arbeit und pruefen Cancellation.
+- Review: Die erste Geschwister-Navigation unterliess die vorgeschriebene
+  Filterung aufsteigender Vorfahren. Regressionstests zeigten den Fehler;
+  die Korrektur beruecksichtigt akzeptierte, uebersprungene und abgewiesene
+  Vorfahren sowie beide Richtungen und Reentrancy.
+- Validierung: Solution-Build mit null Warnungen/Fehlern, 98 DOM-Tests,
+  Formatpruefung und der Solution-Volltest bestanden (18.016 gemeldete Tests;
+  zwei CPU-Druck-Skip-Meldungen trotz 0 gemeldeter Skips).
+- Offen: Script-Bindings, NodeIterator, Range und MutationObserver sind nicht
+  implementiert. Das native Fundament und seine Dokumentation sind uncommitted.
+- Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3, [HDF-002](../plans/html-dom-deferred.md),
+  [TreeWalker](../src/Engine/Engine.Dom/DomTreeWalker.cs),
+  [Tests](../tests/Engine.Dom.Tests/TreeWalkerTests.cs), lokale Standardquelle
+  [DOM](../specs/cache/dom.html#interface-treewalker), Testausgaben und aktuelle
+  Nutzeranweisung.
+
+### KP-671 - Markdownlint MD036 in plans
+
+- Dokumentiert am: 2026-11-29, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Markdownlint-Regel MD036 fuer alle Dateien im Planverzeichnis
+  ignorieren; andere Regeln und Bereiche nicht allgemein abschalten.
+- Belegt: [`plans/.markdownlint.yaml`](../plans/.markdownlint.yaml) deaktiviert
+  MD036 unter Beibehaltung der Prettier-kompatiblen Basiskonfiguration.
+  Trunk fuehrt Markdownlint im Repo-Root aus und verwendete die Verzeichnis-
+  Konfiguration allein nicht; deshalb routet
+  [trunk.yaml](../.trunk/trunk.yaml) Plan-Dateien an einen getrennten
+  Markdownlint-Aufruf mit dieser Konfiguration.
+- Validierung: Trunk meldete vorher vier MD036-Befunde fuer die ausgewaehlte
+  Plan-Datei, danach keine. Temporaere gezielte Proben zeigten MD036 ausserhalb
+  von `plans/` und MD042 innerhalb wie ausserhalb; verschachtelte Plan-Dateien
+  waren eingeschlossen. Yamllint bestand fuer beide Konfigurationen. Die
+  Konfigurationsaenderungen sind uncommitted.
+- Quelle: Nutzeranfrage, lokale Markdownlint-/Trunk-Konfiguration und
+  Lintausgaben.
