@@ -1,6 +1,6 @@
 namespace VisualWeb.Engine.Dom;
 
-/// <summary>Node types included by a native <see cref="DomTreeWalker"/> filter.</summary>
+/// <summary>Node types included by a native <see cref="DomTreeWalker"/> or <see cref="DomNodeIterator"/> filter.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-nodefilter">NodeFilter</see>.</remarks>
 public static class DomNodeFilter
 {
@@ -19,7 +19,7 @@ public static class DomNodeFilter
     public const uint ShowNotation = 0x00000800;
 }
 
-/// <summary>Result of applying a native TreeWalker filter to a node.</summary>
+/// <summary>Result of applying a native TreeWalker or NodeIterator filter to a node.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-nodefilter">filter constants</see>.</remarks>
 public enum DomFilterResult : ushort
 {

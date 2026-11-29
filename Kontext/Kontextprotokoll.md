@@ -19557,3 +19557,31 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   Phase 3, [DOM-Bindings](../src/Engine/Engine.Scripting/DomBindings.cs),
   [TreeWalker-Tests](../tests/Engine.Scripting.Tests/TreeWalkerTests.cs),
   Testausgaben und aktuelle Nutzeranweisung.
+
+### KP-673 - Script-TreeWalker gepusht
+
+- Dokumentiert am: 2026-11-29, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Das begrenzte Script-TreeWalker-Inkrement wurde als `b524467f`
+  auf `origin/main` gepusht. Der Commit-Hook formatierte den Standards-Guide
+  und das Deferred-Register und meldete anschliessend keine Probleme. Der
+  Arbeitsbaum war unmittelbar nach dem Push sauber.
+- Naechster Schritt: Das native NodeIterator-Fundament einschliesslich
+  Live-Mutationssemantik wird als getrenntes Inkrement bearbeitet.
+- Zwischenstand: Ein natives NodeIterator-Fundament mit Traversal,
+  Filterung und Referenzreparatur bei nativen Entfernungen wurde implementiert.
+  16 gezielte Iterator-Tests, 116 DOM-Tests, 7.916 HTML-Tests und die
+  Formatpruefung bestanden laut Implementierungsbericht. Der Solution-Build
+  bestand mit null Warnungen und Fehlern. Der Review fand eine
+  Reentrancy-Korruption des aeusseren Traversal-Kandidaten, wenn der Filter
+  den Fehler eines verschachtelten Aufrufs abfaengt. Laut
+  Implementierungsbericht wurde sie testgetrieben behoben; 24 Iterator- und
+  124 DOM-Tests sowie Formatpruefung bestanden. Der Solution-Build nach der
+  Korrektur bestand mit null Warnungen und Fehlern. Der Folge-Review
+  bestaetigte die Korrektur ohne weitere Befunde. Der Solution-Volltest
+  bestand mit 18.056 gemeldeten Tests; zwei CPU-Druck-Tests erzeugten
+  Skip-Meldungen, obwohl der Browser-Runner null Skips meldete. Die Script-API
+  bleibt offen; das native Inkrement ist uncommitted.
+- Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3 und aktuelle Nutzeranweisung.

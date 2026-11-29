@@ -78,12 +78,14 @@ public abstract partial class DomNode
         foreach (var (text, data) in updates) { text.Data = data; }
         foreach (var parent in parents)
         {
-            parent.children.RemoveAll(child =>
+            for (var index = parent.children.Count - 1; index >= 0; index--)
             {
-                if (!removals.Contains(child)) { return false; }
+                var child = parent.children[index];
+                if (!removals.Contains(child)) { continue; }
+                DomNodeIterator.BeforeNodeRemoval(child);
+                parent.children.RemoveAt(index);
                 child.ParentNode = null;
-                return true;
-            });
+            }
         }
     }
 }

@@ -422,6 +422,19 @@ current node. Recursive filtering of the same walker reports InvalidState.
 Internal bounded navigation counts traversal and sibling-search work and
 supports cancellation before publishing a new current node.
 
+`DomDocument.CreateNodeIterator` creates a native-only live previous/next
+cursor, initially positioned before its root. It supports the current native
+node types, `whatToShow`, and an optional native filter. `FILTER_SKIP` and
+`FILTER_REJECT` both omit only the candidate; neither prunes descendants.
+Filtering is non-reentrant. Removal adjusts both the reference and in-progress
+candidate pointers using DOM pre-removal steps, including fallback to the
+previous tree-order node and the before-reference next-node case. Checked
+removal paths cover replacement, moves/adoption, replace-all, text-content
+replacement and normalization; iterator tracking follows an adopted root's
+current node document. Internal traversal counts tree and sibling-search work
+and supports cancellation without publishing an incomplete candidate.
+Native NodeIterator does not imply script exposure.
+
 The current increment exposes a bounded script-facing `TreeWalker` over this native cursor.
 Its `root` must be a branded node owned by the bound document; detached nodes
 and fragments are valid roots, while adopted wrappers remain with their
@@ -436,8 +449,11 @@ task, with 1,024 retained walkers per host. Shared callback/identity quotas,
 cancellation and failure latching apply (4,096 callbacks per task and 1,024
 node-wrapper identities per host). Cursor updates are atomic: a failed or
 cancelled call does not publish an intermediate current node.
-`NodeIterator`, `Range` and `MutationObserver` remain unsupported. See the
-cached DOM Standard [Traversal](../specs/cache/dom.html#traversal) and
+Script-facing `NodeIterator`, `Range` and `MutationObserver` remain
+unsupported. Attribute, CDATA, entity and notation nodes are not represented
+by the native DOM subset. See the cached DOM Standard
+[Traversal](../specs/cache/dom.html#traversal),
+[NodeIterator](../specs/cache/dom.html#interface-nodeiterator) and
 [TreeWalker](../specs/cache/dom.html#interface-treewalker) sections.
 
 `DomDocument.CreateElement("template")` returns a native

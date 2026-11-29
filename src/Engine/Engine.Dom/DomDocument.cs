@@ -9,6 +9,7 @@ public sealed class DomDocument() : DomNode(null)
 {
     private readonly bool isTemplateContentsOwnerDocument;
     private DomDocument? templateContentsOwnerDocument;
+    internal DomNodeIterator.IteratorRegistry NodeIterators { get; } = new();
 
     internal DomDocument(bool isTemplateContentsOwnerDocument) : this()
     {
@@ -64,6 +65,16 @@ public sealed class DomDocument() : DomNode(null)
     {
         ArgumentNullException.ThrowIfNull(root);
         return new DomTreeWalker(root, whatToShow, filter);
+    }
+
+    /// <summary>Creates a native NodeIterator rooted at the given node.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-document-createnodeiterator"/>.
+    /// The iterator starts before its root; script bindings are not implemented.</remarks>
+    public DomNodeIterator CreateNodeIterator(DomNode root, uint whatToShow = DomNodeFilter.ShowAll,
+        Func<DomNode, DomFilterResult>? filter = null)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        return new DomNodeIterator(root, whatToShow, filter);
     }
 
     internal DomDocument TemplateContentsOwnerDocument =>

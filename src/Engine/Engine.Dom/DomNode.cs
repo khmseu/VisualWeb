@@ -123,6 +123,7 @@ public abstract partial class DomNode
             throw new DomException(DomError.NotFound, "Removed node is not a child of this node.");
         }
 
+        DomNodeIterator.BeforeNodeRemoval(child);
         children.Remove(child);
         child.ParentNode = null;
         return child;
@@ -179,6 +180,7 @@ public abstract partial class DomNode
 
     private static void AdoptSubtree(DomNode node, DomDocument document)
     {
+        DomNodeIterator.MoveIteratorsForAdoption(node, node.NodeDocument, document);
         var pending = new Stack<(DomNode Node, DomDocument Document)>();
         pending.Push((node, document));
         while (pending.TryPop(out var entry))
@@ -191,7 +193,9 @@ public abstract partial class DomNode
 
             if (entry.Node is DomTemplateElement template)
             {
-                pending.Push((template.Content, entry.Document.TemplateContentsOwnerDocument));
+                var contentDocument = entry.Document.TemplateContentsOwnerDocument;
+                DomNodeIterator.MoveIteratorsForAdoption(template.Content, template.Content.NodeDocument, contentDocument);
+                pending.Push((template.Content, contentDocument));
             }
         }
     }

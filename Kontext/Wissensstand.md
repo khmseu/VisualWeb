@@ -254,9 +254,9 @@ in der Geschwister-Navigation wurde mit Regressionstests behoben. Solution-Build
 98 DOM-Tests, Formatpruefung und der Solution-Volltest (18.016 gemeldete Tests;
 zwei CPU-Druck-Skip-Meldungen trotz 0 gemeldeter Skips) bestanden.
 Der Schritt wurde als `20c34760` auf `origin/main` gepusht. Ein begrenztes
-Script-TreeWalker-Binding fuer null/undefined-Filter ist uncommitted
-implementiert; Callable-Filter, NodeIterator, Range und MutationObserver
-bleiben offen. Die Facade nutzt native Traversal mit geteilten Work-Budgets,
+Script-TreeWalker-Binding fuer null/undefined-Filter wurde als `b524467f`
+auf `origin/main` gepusht; Callable-Filter, scriptseitiger NodeIterator, Range und
+MutationObserver bleiben offen. Die Facade nutzt native Traversal mit geteilten Work-Budgets,
 gepruefter Eigentuemerschaft und atomarer Cursor-Veroeffentlichung.
 Solution-Build (0 Warnungen), 100 DOM-Tests, 430 Scripting-Tests,
 Formatpruefung und lokaler sowie required-confined V8Smoke bestanden;
@@ -264,6 +264,19 @@ die Smoke-Probes enthalten keinen speziellen TreeWalker-Fall. Der
 Solution-Volltest bestand mit 18.032 gemeldeten Tests; zwei CPU-Druck-Tests
 erzeugten Skip-Meldungen, obwohl der Browser-Runner null Skips meldete.
 Siehe [KP-672](./Kontextprotokoll.md#kp-672---treewalker-fundament-gepusht).
+Nach sauberem Push ist ein natives NodeIterator-Fundament mit Traversal,
+Filterung und Referenzreparatur bei nativen Entfernungen uncommitted
+implementiert. Laut Implementierungsbericht bestanden 16 gezielte Tests,
+116 DOM-Tests, 7.916 HTML-Tests und die Formatpruefung. Der Solution-Build
+bestand mit null Warnungen und Fehlern vor der Korrektur. Ein Reviewfund zur
+Kandidatenkorruption bei abgefangenem verschachteltem Traversal wurde laut
+Implementierungsbericht testgetrieben behoben; 24 Iterator- und 124 DOM-Tests
+sowie Formatpruefung bestanden. Der Solution-Build nach der Korrektur bestand
+mit null Warnungen und Fehlern. Der Folge-Review ist ohne weitere Befunde
+abgeschlossen. Der Solution-Volltest bestand mit 18.056 gemeldeten Tests;
+zwei CPU-Druck-Tests erzeugten Skip-Meldungen, obwohl der Browser-Runner null
+Skips meldete. Die Script-API bleibt offen.
+Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

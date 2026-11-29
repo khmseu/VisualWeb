@@ -65,8 +65,18 @@ text work and cancellation before allocating copies.
 Native TreeWalker provides live seven-direction traversal with node-type masks,
 accept/skip/reject filters, reentrancy checks and retained root/current identity.
 Internal navigation can share bounded work across calls and validate identity,
-ownership and cancellation before publishing a result. The script binding
-supports null filters only; NodeIterator remains unsupported.
+ownership and cancellation before publishing a result.
+
+Native NodeIterator provides live previous/next traversal for the node types
+represented by this subsystem, with the DOM `whatToShow` mask and optional
+native accept/skip/reject filtering. A rejected or skipped node is omitted but
+does not prune its descendants. Pre-removal pointer repair is integrated with
+checked removal/replacement, moves/adoption, replace-all, text-content changes
+and normalization; iterator registrations follow the root's current node
+document. Internal traversal supports shared work limits and cancellation.
+TreeWalker and NodeIterator are native-only: the script facade currently
+exposes TreeWalker with null filters and does not expose NodeIterator. Attribute,
+CDATA, entity and notation node types have no native node representation here.
 
 Mutable DOM objects are neither thread-safe nor IPC payloads. Events, observers,
 ranges, shadow DOM, namespace APIs, custom elements and full script bindings are

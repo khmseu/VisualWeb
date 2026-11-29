@@ -116,8 +116,10 @@ record of its completed, bounded scope.
      Limits are 1,024 retained walkers/host, 8,192 native traversal work/call,
      65,536 shared work/task, 4,096 callbacks/task and 1,024 node-wrapper
      identities/host. Ownership, cancellation, failure latching and atomic
-     cursor publication are bounded. Callable TreeWalker filters, NodeIterator,
-     Range and MutationObserver remain unimplemented. See the cached DOM Standard
+     cursor publication are bounded. Native DomNodeIterator supports filtered
+     previous/next traversal and live pre-removal pointer repair for supported
+     node types; its script binding remains unimplemented. Callable TreeWalker
+     filters, Range and MutationObserver remain unimplemented. See the cached DOM Standard
      [Traversal](../specs/cache/dom.html#traversal) and
      [TreeWalker](../specs/cache/dom.html#interface-treewalker).
    - **Files:** Engine.Dom, Engine.Scripting, their test projects and guides.
@@ -126,7 +128,8 @@ record of its completed, bounded scope.
      ownership, cancellation and exact work/queue limits. The bounded
      TreeWalker increment covers navigation over live mutations, null-filter
      policy, ownership, identity, work and retention limits, cancellation,
-     failure latching and atomic cursor publication.
+     failure latching and atomic cursor publication. Native NodeIterator tests
+     cover filtering, mutation repair, reentrancy, work limits and cancellation.
    - **Steps:** Define lifetimes and shared budgets; implement and test
      NodeIterator/TreeWalker, Range and MutationObserver in separate increments.
      Establish their integration with all relevant mutation paths before
