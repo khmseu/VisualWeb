@@ -19447,3 +19447,26 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [HDF-015](../plans/html-dom-deferred.md#hdf-015),
   [Implementierung](../src/Engine/Engine.Scripting/DomBindings.cs) und
   [Tests](../tests/Engine.Scripting.Tests/InnerHtmlTests.cs).
+
+### KP-669 - Bounded insertAdjacentHTML
+
+- Dokumentiert am: 2026-11-29, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen. `outerHTML` wurde als `e19c24cf` auf `origin/main`
+  gepusht; danach war der Arbeitsbaum sauber und die Arbeit ging weiter.
+- Belegt: Die bounded Element-Facade implementiert `insertAdjacentHTML` mit
+  vier ASCII-case-insensitiven Positionen, geordneter Argumentkonvertierung,
+  live Parent-/Receiver-Kontext und checked Fragment-Einfuegung. Fragment- und
+  HTML-Root-Kontexte nutzen einen Body-Kontext; Template-Einfuegung betrifft
+  gewoehnliche Kinder. Eingefuegte Scripts bleiben inert.
+- Belegt: Sechs fokussierte Tests bestehen. Solution-Build (0 Warnungen),
+  416 Scripting-Tests, der Solution-Volltest (17.996 gemeldete Tests; zwei
+  CPU-Druck-Skip-Meldungen trotz 0 gemeldeter Skips), Formatpruefung und
+  lokaler sowie required-confined V8Smoke bestanden.
+- Offen: Nicht unterstuetzte Parser-Kontexte, DOMException-Objekte, Trusted
+  Types, Sanitization und Custom-Element-Reaktionen. HDF-015 ist deshalb nicht
+  vollstaendig. Die aktuelle Erweiterung ist uncommitted.
+- Quellen: [HDF-015](../plans/html-dom-deferred.md#hdf-015),
+  [Scripting-Guide](../docs/scripting.md#bounded-element-innerhtml-and-outerhtml),
+  [Implementierung](../src/Engine/Engine.Scripting/DomBindings.cs),
+  [Tests](../tests/Engine.Scripting.Tests/InnerHtmlTests.cs) und Testausgaben.

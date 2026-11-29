@@ -34,8 +34,9 @@ and template contents. They support script-facing `Element.innerHTML` and
 a body context for fragment parents) and checks the complete replacement before
 mutation. This output is **not sanitized**. Frame, frameset, SVG, MathML and
 other unsupported parser contexts or algorithms fail explicitly; fragment
-insertion does not execute scripts or load resources. `insertAdjacentHTML`
-remains deferred.
+insertion does not execute scripts or load resources. Script-facing
+`insertAdjacentHTML` reuses this parser for bounded checked insertion at all
+four positions; see the scripting guide for context and error limitations.
 Text-only table
 foster parenting, bounded foster-parent insertion for block, list-item
 and button start/end tags, nested-table recovery, the in-table form-pointer

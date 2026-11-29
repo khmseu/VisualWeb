@@ -145,7 +145,12 @@ is limited to supported HTML-only parser contexts; the current script error
 bridge does not expose the required `NoModificationAllowedError` DOMException
 brand. Operations are bounded by explicit budgets, do not sanitize output, and
 do not execute or schedule inserted scripts or load resources.
-`insertAdjacentHTML`, SVG, MathML, frame/frameset,
+Bounded [`insertAdjacentHTML`](<../specs/cache/html.html#the-insertadjacenthtml()-method>)
+supports all four positions using checked multi-node insertion and the standard
+parent/receiver context selection, including body substitution and ordinary
+template children. The script bridge reports invalid positions and parents
+without DOMException objects; Trusted Types and sanitization are unsupported.
+SVG, MathML, frame/frameset,
 unsupported table/select algorithms, namespaces and shadow roots remain out of
 scope. The HTML (~20%) and DOM (~20%) estimates are unchanged.
 

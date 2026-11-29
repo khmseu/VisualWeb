@@ -41,6 +41,7 @@ namespace VisualWeb.Engine.Scripting;
 /// <see href="https://html.spec.whatwg.org/multipage/links.html#dom-a-target">hyperlink target</see>,
 /// <see href="https://html.spec.whatwg.org/multipage/semantics.html#dom-base-href">base href</see>,
 /// <see href="https://html.spec.whatwg.org/multipage/semantics.html#dom-base-target">base target</see>,
+/// <see href="https://html.spec.whatwg.org/multipage/parsing.html#the-insertadjacenthtml()-method">insertAdjacentHTML</see>,
 /// <see href="https://dom.spec.whatwg.org/#dom-element-tagname">Element names</see>,
 /// <see href="https://dom.spec.whatwg.org/#dom-element-getattributenames">attribute name snapshots</see>,
 /// <see href="https://dom.spec.whatwg.org/#dom-element-hasattributes">attribute presence</see>,
@@ -109,6 +110,7 @@ internal sealed class DomBindings : IDisposable
                 "innerhtml-set" => SetInnerHtml(handle, value),
                 "outerhtml-get" => OuterHtml(handle),
                 "outerhtml-set" => SetOuterHtml(handle, value),
+                "insert-adjacent-html" => InsertAdjacentHtml(Element(handle), name, value),
                 "node-value-get" => Observe(Node(handle) is DomCharacterData data ? data.Data : null),
                 "node-value-set" => SetNodeValue(Node(handle), value),
                 "data-get" => Observe(CharacterData(handle).Data),
@@ -223,6 +225,35 @@ internal sealed class DomBindings : IDisposable
         cancellation.ThrowIfCancellationRequested();
         parent.ReplaceChild(fragment, element);
         return "";
+    }
+
+    private string InsertAdjacentHtml(DomElement element, string position, string value)
+    {
+        var beforeBegin = AsciiEqualsIgnoreCase(position, "beforebegin");
+        var afterEnd = AsciiEqualsIgnoreCase(position, "afterend");
+        var afterBegin = AsciiEqualsIgnoreCase(position, "afterbegin");
+        var beforeEnd = AsciiEqualsIgnoreCase(position, "beforeend");
+        if (!beforeBegin && !afterEnd && !afterBegin && !beforeEnd)
+        { throw new FormatException("Invalid insertAdjacentHTML position."); }
+
+        DomNode destination;
+        if (beforeBegin || afterEnd)
+        {
+            destination = element.ParentNode
+                ?? throw new InvalidOperationException("Adjacent insertion requires a parent.");
+            if (destination is DomDocument)
+            { throw new InvalidOperationException("Adjacent insertion into a Document is not allowed."); }
+        }
+        else { destination = element; }
+
+        var context = destination is DomElement { LocalName: not "html" } contextElement
+            ? contextElement
+            : (element.OwnerDocument
+                ?? throw new InvalidOperationException("The element has no owner document.")).CreateElement("body");
+        var reference = beforeBegin ? element : afterEnd ? element.NextSibling : afterBegin ? element.FirstChild : null;
+        var fragment = ParseMarkupFragment(value, context, "insertAdjacentHTML");
+        cancellation.ThrowIfCancellationRequested();
+        return Mutate("insert", destination, fragment, reference);
     }
 
     private DomDocumentFragment ParseMarkupFragment(string value, DomElement context, string operation)
@@ -1146,6 +1177,11 @@ internal sealed class DomBindings : IDisposable
                     call('outerhtml-set', id, value === null ? '' : `${value}`);
                 }
             });
+            define(prototype, 'insertAdjacentHTML', {enumerable: true, value: function(position, text) {
+                const id = elementBrand(this); required(arguments.length, 2);
+                const where = `${position}`, markup = `${text}`;
+                call('insert-adjacent-html', id, markup, -1, -1, where);
+            }});
             const unscopables=create(null);
             define(unscopables,'remove',{value:true,enumerable:true});
             freeze(unscopables);

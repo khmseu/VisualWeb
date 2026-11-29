@@ -192,4 +192,132 @@ public sealed class InnerHtmlTests
             })()
             """, Cancellation).Boolean);
     }
+
+    [Fact]
+    public void InsertAdjacentHtmlInsertsMultipleNodesAtAllPositions()
+    {
+        using var host = new V8ScriptHost(document: Document());
+        Assert.True(host.Evaluate("""
+            (() => {
+                document.body.innerHTML = '<div id="target">middle</div>';
+                const target = document.getElementById('target');
+                const result = target.insertAdjacentHTML('BEFOREBEGIN', '<i>1</i><b>2</b>');
+                target.insertAdjacentHTML('afterbegin', '<em>3</em>');
+                target.insertAdjacentHTML('beforeend', '<strong>4</strong>');
+                target.insertAdjacentHTML('afterend', '<span>5</span><span>6</span>');
+                return result === undefined && document.body.innerHTML ===
+                    '<i>1</i><b>2</b><div id="target"><em>3</em>middle<strong>4</strong></div><span>5</span><span>6</span>';
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void InsertAdjacentHtmlUsesContextForTableFragmentAndTemplate()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document);
+        Assert.True(host.Evaluate("""
+            (() => {
+                const row = document.createElement('tr');
+                row.insertAdjacentHTML('beforeend', '<td>cell</td>');
+                const fragment = document.createDocumentFragment();
+                const target = document.createElement('table');
+                fragment.appendChild(target);
+                target.insertAdjacentHTML('beforebegin', '<tr><td>body text</td></tr>');
+                const template = document.createElement('template');
+                template.insertAdjacentHTML('beforeend', '<b>ordinary child</b>');
+                const html = document.documentElement;
+                html.insertAdjacentHTML('afterbegin', '<tr><td>html context</td></tr>');
+                return row.firstChild.localName === 'td' && row.textContent === 'cell'
+                    && fragment.firstChild.nodeType === 3 && fragment.firstChild.textContent === 'body text'
+                    && template.firstChild.localName === 'b' && template.innerHTML === ''
+                    && html.firstChild.nodeType === 3 && html.firstChild.textContent === 'html context';
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void InsertAdjacentHtmlChecksConversionOrderAndFailuresBeforeMutation()
+    {
+        using var host = new V8ScriptHost(document: Document());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const target = document.createElement('p');
+                document.body.appendChild(target);
+                const method = target.insertAdjacentHTML;
+                let order = '', invalid = false, detached = false, badReceiver = false, missing = false, unsupported = false;
+                try { method.call({}, {toString() {order += 'bad'; return 'beforeend';}}, 'x'); }
+                catch (e) { badReceiver = e instanceof TypeError; }
+                try { method.call(target, 'beforeend'); } catch (e) { missing = e instanceof TypeError; }
+                try { method.call(target, {toString() {order += 'p'; return 'wrong';}},
+                    {toString() {order += 's'; return 'x';}}); } catch (e) { invalid = e instanceof SyntaxError; }
+                try { document.createElement('p').insertAdjacentHTML('beforebegin', 'x'); }
+                catch (e) { detached = e instanceof TypeError; }
+                let documentParent = false;
+                try { document.documentElement.insertAdjacentHTML('afterend', 'x'); }
+                catch (e) { documentParent = e instanceof TypeError; }
+                try { target.insertAdjacentHTML('beforeend', '<svg></svg>'); }
+                catch (e) { unsupported = e instanceof TypeError; }
+                return badReceiver && missing && invalid && detached && documentParent && unsupported && order === 'ps'
+                    && target.parentNode === document.body && target.firstChild === null;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void InsertAdjacentHtmlAttributeLimitLeavesDestinationUnchanged()
+    {
+        var document = Document();
+        var target = document.CreateElement("p");
+        document.Body!.AppendChild(target);
+        using var host = new V8ScriptHost(document: document);
+        var markup = "<i " + string.Join(" ", Enumerable.Range(0, 129).Select(i => $"a{i}=x")) + ">x</i>";
+        host.ExecuteClassic("let rejected=false;try{document.body.firstChild.insertAdjacentHTML('beforeend',"
+            + System.Text.Json.JsonSerializer.Serialize(markup) + ");}catch(e){rejected=e instanceof TypeError}", Cancellation);
+        Assert.True(host.Evaluate("rejected", Cancellation).Boolean);
+        Assert.Empty(target.ChildNodes);
+    }
+
+    [Fact]
+    public void InsertAdjacentHtmlUsesParentAfterConversionAndLeavesScriptsInert()
+    {
+        using var host = new V8ScriptHost(document: Document());
+        Assert.True(host.Evaluate("""
+            (() => {
+                document.body.innerHTML = '<div id="first"><p id="target"></p></div><div id="second"></div>';
+                const target = document.getElementById('target');
+                const second = document.getElementById('second');
+                target.insertAdjacentHTML('beforebegin', {
+                    toString() {second.appendChild(target); return '<script>globalThis.insertedRan = true</script><b>ok</b>';}
+                });
+                return second.firstChild.localName === 'script' && target.previousSibling.localName === 'b'
+                    && typeof insertedRan === 'undefined';
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void InsertAdjacentHtmlDestinationLimitAndCancellationPreserveTree()
+    {
+        var document = Document();
+        var target = document.CreateElement("div");
+        document.Body!.AppendChild(target);
+        for (var index = 0; index < 8191; index++) { target.AppendChild(document.CreateElement("i")); }
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("document.body.firstChild.insertAdjacentHTML('beforeend','<b></b>')", Cancellation);
+        Assert.Equal(8192, target.ChildNodes.Count);
+        Assert.True(host.Evaluate("""
+            (() => {
+                try { document.body.firstChild.insertAdjacentHTML('beforeend', '<b></b>'); }
+                catch (e) { return e instanceof TypeError; }
+                return false;
+            })()
+            """, Cancellation).Boolean);
+        Assert.Equal(8192, target.ChildNodes.Count);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            host.ExecuteClassic("document.body.firstChild.insertAdjacentHTML('afterbegin','<b></b>')", canceled.Token));
+        Assert.Equal(8192, target.ChildNodes.Count);
+    }
 }

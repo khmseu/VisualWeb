@@ -117,6 +117,10 @@ base snapshot; `srcdoc` remains unsupported.
 without changing shell navigation metadata already collected for a page.
 Bound document hosts also reflect `target` on `<a>` and `<area>` facades
 independently of page URL binding.
+Bound Element facades also provide bounded `innerHTML`, `outerHTML` and
+`insertAdjacentHTML` over HTML fragment parsing and checked mutations.
+Inserted scripts remain inert; markup is not sanitized and DOMException
+objects and Trusted Types remain unsupported.
 Per-tab V8 isolates supplement, not replace, renderer process confinement.
 See the [scripting guide](../../../docs/scripting.md) for exact scope and deployment.
 

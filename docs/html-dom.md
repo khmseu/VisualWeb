@@ -435,7 +435,9 @@ Mutation observers, native event machinery, ranges, shadow DOM, namespace-aware 
 most special element behavior and full script bindings are deferred. Additional
 table/select template algorithms remain unsupported.
 
-## Bounded `Element.innerHTML` and `outerHTML`
+<a id="bounded-element-innerhtml-and-outerhtml"></a>
+
+## Bounded `Element.innerHTML`, `outerHTML` and `insertAdjacentHTML`
 
 The script facade exposes branded `Element.innerHTML` and `outerHTML`
 accessors through the existing primitive-only callback bridge. `innerHTML`
@@ -467,7 +469,15 @@ inert owner document. These paths do not invoke parser script callbacks,
 execute inserted scripts, fetch resources or schedule dynamic scripts. Only the
 supported HTML-only contexts work; SVG, MathML, frame/frameset, unsupported
 select/table algorithms, namespaces and shadow roots remain explicit failures
-or unsupported features. `insertAdjacentHTML` remains deferred.
+or unsupported features.
+
+The bounded `insertAdjacentHTML` method uses checked fragment insertion at the
+four ASCII-case-insensitive positions. It parses with the parent for sibling
+positions and the receiver for child positions, substituting a body context for
+fragment and HTML `html` contexts. A template receiver inserts into its ordinary
+children, not template content. Missing or Document parents reject sibling
+positions; invalid positions report SyntaxError. These errors are not yet
+DOMException objects. No inserted scripts run and markup is not sanitized.
 
 The native replacement helper follows DOM's
 [replace all](../specs/cache/dom.html#concept-node-replace-all) operation and

@@ -92,6 +92,10 @@ record of its completed, bounded scope.
 2. **Phase 2: Parent-context markup** — HDF-015; lower estimated effort.
    - **Objective:** Add `outerHTML` and `insertAdjacentHTML()` with correct
      parent/context selection, fragment parsing and checked multi-node mutation.
+   - **Status:** Bounded `outerHTML` and `insertAdjacentHTML()` are implemented
+     for the supported HTML-only parser/serializer subset. DOMException brands,
+     Trusted Types, sanitization, custom-element reactions and unsupported
+     parser contexts remain deferred; this is not full API conformance.
    - **Files:** Engine.Html, Engine.Dom,
      [Engine.Scripting](../src/Engine/Engine.Scripting/), their test projects,
      and the HTML/DOM and scripting guides.

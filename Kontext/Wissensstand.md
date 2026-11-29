@@ -228,18 +228,23 @@ Script-Facade-`outerHTML`-Getter/Setter ist jetzt fuer den bestehenden bounded
 HTML-Subset implementiert: Serialisierung des Elements, Parent-Kontext-Parsing
 (Body-Kontext fuer DocumentFragment-Parents), kein Effekt fuer abgetrennte
 Elemente nach Konvertierung, Document-Parent-Ablehnung und vorgepruefte
-Replacement-Mutation. `insertAdjacentHTML()` bleibt offen; HDF-015 ist daher
-nicht abgeschlossen. Der bestehende Script-Fehlerpfad garantiert keine
-DOMException-Namen oder -Brands.
+Replacement-Mutation. Commit `e19c24cf` ist auf `origin/main` gepusht.
+Anschliessend wurde auch bounded `insertAdjacentHTML()` fuer die vier Positionen,
+Konvertierungsreihenfolge, Parent-/Receiver-Kontext, checked Einfuegen und
+Limit-/Cancellation-Fehler implementiert. Eingefuegte Scripts bleiben inert.
+HDF-015 bleibt wegen weiterer Parser-Kontexte, DOMException-Brands, Trusted
+Types und Custom-Element-Reaktionen offen; siehe
+[KP-669](./Kontextprotokoll.md#kp-669---bounded-insertadjacenthtml).
 Verifikation KP-668: Der Solution-Testlauf endete vor dem finalen
 Kompatibilitaetspatch mit Exitcode 0 (Browser-Suite meldete 1.449 bestanden und
 zwei Skip-Meldungen). Nach diesem Patch bestanden Solution-Build ohne
 Warnungen/Fehler, Engine.Scripting.Tests 410/410 und Formatpruefung;
 Engine.Html.Tests 7.916/7.916 bestanden vor dem nur DomBindings betreffenden
-Schlusspatch. `git diff --check` besteht. Der Implementation-/Dokumentationsdiff und
-die Kontextaenderungen sind uncommitted; keine Commit-/Push-Bestaetigung liegt
-vor. Naechster bounded Schritt: `insertAdjacentHTML()` mit Positionen,
-Parent-Kontext, checked sibling insertion und Limits/Cancellation testen.
+Schlusspatch. `git diff --check` bestand. Der nachfolgende
+`insertAdjacentHTML`-Schritt ist uncommitted. Solution-Build (0 Warnungen),
+416 Scripting-Tests, der Solution-Volltest (17.996 gemeldete Tests; zwei
+CPU-Druck-Skip-Meldungen trotz 0 gemeldeter Skips), Formatpruefung und lokaler
+sowie required-confined V8Smoke bestanden.
 
 **HTML/DOM-Abschlussplanung (2026-11-24; KP-614 bis KP-634; Phases 1-7 complete at bounded practical-support scope):**
 Der Nutzer moechte die HTML-/DOM-Arbeit nach Funktionen priorisieren, die

@@ -1149,7 +1149,9 @@ and the mutated DOM remains retained for resize without repeating execution.
 Unsupported CSS/layout/resource features still fail explicitly; this is not
 broader HTML element behavior.
 
-## Bounded `Element.innerHTML` and `outerHTML`
+<a id="bounded-element-innerhtml-and-outerhtml"></a>
+
+## Bounded `Element.innerHTML`, `outerHTML` and `insertAdjacentHTML`
 
 The Element prototype's `innerHTML` and `outerHTML` accessors use private
 primitive operations. They check the receiver brand before setter conversion;
@@ -1166,16 +1168,28 @@ removed nodes retain identity and ownership. Template accessors serialize/
 replace `template.content` and adopt inserted content into the inert
 template-contents owner document.
 
+`insertAdjacentHTML(position, text)` converts both required arguments in order,
+then accepts the four ASCII-case-insensitive positions `beforebegin`,
+`afterbegin`, `beforeend` and `afterend`. Sibling positions require a non-Document
+parent; the parser uses that parent, or the receiver for child positions, as
+context. A fragment or HTML `html` context uses a body context. Unlike
+`innerHTML`, inserting into a template targets its ordinary children, not its
+content fragment. Checked multi-node insertion uses the existing destination
+tree and parser budgets; conversion effects happen before context selection.
+Invalid positions produce a native SyntaxError, and invalid parents a TypeError
+through the existing bridge, not the standard's DOMExceptions.
+
 The implementation is limited to this repository's HTML-only supported
 contexts and parser algorithms. Unsupported frame, frameset, SVG, MathML and
 unsupported table/select algorithms fail visibly; no namespace or shadow-root
 behavior is implied. Returned markup is raw and **not sanitized**. Fragment
 parsing never runs script callbacks, executes inserted scripts, fetches
-resources or queues dynamic script execution. `insertAdjacentHTML` and
-sanitization APIs are not exposed. See
+resources or queues dynamic script execution. Sanitization and Trusted Types
+are not exposed. See
 [HTML and DOM](html-dom.md#bounded-element-innerhtml-and-outerhtml) and HTML's
 [`innerHTML`](../specs/cache/html.html#the-innerhtml-property) and
-[`outerHTML`](../specs/cache/html.html#the-outerhtml-property) algorithms.
+[`outerHTML`](../specs/cache/html.html#the-outerhtml-property) and
+[`insertAdjacentHTML`](<../specs/cache/html.html#the-insertadjacenthtml()-method>) algorithms.
 
 ## Opt-in parser-blocking classic page scripts (phase 11d)
 
