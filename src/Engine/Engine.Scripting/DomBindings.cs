@@ -66,6 +66,7 @@ internal sealed class DomBindings : IDisposable
     private readonly Dictionary<DomNode, int> identities = [];
     private readonly List<DomNode> nodes = [];
     private readonly List<DomTreeWalker> walkers = [];
+    private Func<int, string, int>? invokeWalkerFilter;
     private DomTreeWalker.TraversalWork walkerWork = new(MaxWalkerTaskWork);
     private string? walkerFailure;
     private int calls;
@@ -105,6 +106,9 @@ internal sealed class DomBindings : IDisposable
     }
 
     internal string? WalkerFailure => walkerFailure;
+
+    internal void SetWalkerFilterInvoker(Func<int, string, int> invoker)
+        => invokeWalkerFilter = invoker ?? throw new ArgumentNullException(nameof(invoker));
 
     internal string Invoke(string operation, int handle, int other, int reference, string name, string value)
     {
@@ -164,7 +168,7 @@ internal sealed class DomBindings : IDisposable
                 "doctype-system" => Observe(Doctype(handle).SystemId),
                 "document-doctype" => DocumentDoctype(),
                 "create-fragment" => Create("fragment", ""),
-                "walker-create" => CreateWalker(handle, unchecked((uint)other)),
+                "walker-create" => CreateWalker(handle, unchecked((uint)other), name == "1"),
                 "walker-root" or "walker-current" or "walker-mask" or "walker-filter" or "walker-set"
                     or "walker-parent" or "walker-first-child" or "walker-last-child" or "walker-previous-sibling"
                     or "walker-next-sibling" or "walker-previous-node" or "walker-next-node"
@@ -201,6 +205,8 @@ internal sealed class DomBindings : IDisposable
             };
             return result is null ? "null:" : "ok:" + result;
         }
+        catch (WalkerFilterCallbackException exception)
+        { return "throw:" + exception.Identity.ToString(CultureInfo.InvariantCulture); }
         catch (FormatException exception) { return "syntax:" + exception.Message; }
         catch (UnsupportedHtmlException exception) { return "unsupported:" + exception.Message; }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -218,14 +224,35 @@ internal sealed class DomBindings : IDisposable
         }
     }
 
-    private string CreateWalker(int rootHandle, uint mask)
+    private string CreateWalker(int rootHandle, uint mask, bool hasFilter)
     {
         var root = Node(rootHandle);
         if (walkers.Count >= MaxWalkers) { throw new ScriptLimitException("TreeWalker retention limit exceeded."); }
         var identity = Observe(walkers.Count.ToString(CultureInfo.InvariantCulture))!;
         CheckWalkerDeadline();
-        walkers.Add(document.CreateTreeWalker(root, mask));
+        var walkerId = walkers.Count;
+        Func<DomNode, DomFilterResult>? filter = null;
+        if (hasFilter) { filter = node => FilterWalker(walkerId, node); }
+        walkers.Add(document.CreateTreeWalker(root, mask, filter));
         return identity;
+    }
+
+    private DomFilterResult FilterWalker(int walkerId, DomNode node)
+    {
+        CheckWalkerNode(node);
+        CheckWalkerDeadline();
+        if (++calls > MaxCalls) { throw new ScriptLimitException("DOM callback count limit exceeded."); }
+        var result = invokeWalkerFilter?.Invoke(walkerId, Identity(node))
+            ?? throw new InvalidOperationException("TreeWalker filter bridge is unavailable.");
+        CheckWalkerDeadline();
+        CheckWalkerNode(node);
+        if (result < 0) { throw new WalkerFilterCallbackException(-result); }
+        return (DomFilterResult)result;
+    }
+
+    private sealed class WalkerFilterCallbackException(int identity) : Exception
+    {
+        internal int Identity { get; } = identity;
     }
 
     private void CheckWalkerNode(DomNode node)
@@ -976,7 +1003,7 @@ internal sealed class DomBindings : IDisposable
     public void Dispose()
     {
         lock (Owners) { Owners.Remove(document); }
-        identities.Clear(); nodes.Clear(); walkers.Clear();
+        identities.Clear(); nodes.Clear(); walkers.Clear(); invokeWalkerFilter = null;
     }
 
     internal const string Bootstrap = """
@@ -994,15 +1021,32 @@ internal sealed class DomBindings : IDisposable
                 baseBrands = new WeakMap();
             const mapGet = Map.prototype.get, mapSet = Map.prototype.set;
             const brandGet = WeakMap.prototype.get, brandSet = WeakMap.prototype.set;
+            const walkerFilters = new Map(), filterErrors = create(null);
             const document = create(null), prototype = create(null), nodePrototype = create(null),
                 hyperlinkPrototype = create(prototype), basePrototype = create(prototype);
             apply(brandSet, brands, document, 0);
             apply(brandSet, parentBrands, document, 0);
+            const nodeFilter = create(null);
+            for (const [name, value] of [
+                ['FILTER_ACCEPT', 1], ['FILTER_REJECT', 2], ['FILTER_SKIP', 3],
+                ['SHOW_ALL', 0xFFFFFFFF], ['SHOW_ELEMENT', 0x1], ['SHOW_ATTRIBUTE', 0x2],
+                ['SHOW_TEXT', 0x4], ['SHOW_CDATA_SECTION', 0x8], ['SHOW_ENTITY_REFERENCE', 0x10],
+                ['SHOW_ENTITY', 0x20], ['SHOW_PROCESSING_INSTRUCTION', 0x40], ['SHOW_COMMENT', 0x80],
+                ['SHOW_DOCUMENT', 0x100], ['SHOW_DOCUMENT_TYPE', 0x200],
+                ['SHOW_DOCUMENT_FRAGMENT', 0x400], ['SHOW_NOTATION', 0x800]
+            ]) define(nodeFilter, name, {value, enumerable: true});
+            define(globalThis, 'NodeFilter', {value: freeze(nodeFilter), enumerable: true});
             const call = (operation, handle, value = '', other = -1, reference = -1, name = '') => {
                 const result = bridge(operation, handle, other, reference, name, value);
                 if (result[0] === 'n') return null;
                 if (result[0] === 's') throw new SyntaxErrorCtor(apply(slice, result, 7));
                 if (result[0] === 'u') throw new TypeErrorCtor('Unsupported HTML: ' + apply(slice, result, 12));
+                if (result[0] === 't') {
+                    const identity = +apply(slice, result, 6);
+                    const exception = filterErrors[identity];
+                    delete filterErrors[identity];
+                    throw exception;
+                }
                 if (result[0] !== 'o') throw new TypeErrorCtor(apply(slice, result, 6));
                 return apply(slice, result, 3);
             };
@@ -1132,7 +1176,11 @@ internal sealed class DomBindings : IDisposable
             define(walkerPrototype, 'whatToShow', {enumerable: true,
                 get() {return +call('walker-mask', walkerBrand(this));}});
             define(walkerPrototype, 'filter', {enumerable: true,
-                get() {return call('walker-filter', walkerBrand(this));}});
+                get() {
+                    const id = walkerBrand(this);
+                    call('walker-filter', id);
+                    return apply(mapGet, walkerFilters, id) ?? null;
+                }});
             for (const [method, operation] of [
                 ['parentNode', 'walker-parent'], ['firstChild', 'walker-first-child'],
                 ['lastChild', 'walker-last-child'], ['previousSibling', 'walker-previous-sibling'],
@@ -1502,9 +1550,12 @@ internal sealed class DomBindings : IDisposable
                 documentBrand(this); required(arguments.length, 1);
                 const rootId = brand(root);
                 const mask = whatToShow === undefined ? 0xFFFFFFFF : (+whatToShow) >>> 0;
-                if (filter !== null && filter !== undefined)
-                    throw new TypeErrorCtor('TreeWalker filters are not supported');
-                const id = +call('walker-create', rootId, '', mask | 0);
+                const convertedFilter = filter == null ? null : filter;
+                if (convertedFilter !== null && typeof convertedFilter !== 'object' &&
+                    typeof convertedFilter !== 'function')
+                    throw new TypeErrorCtor('TreeWalker filter must be an object');
+                const id = +call('walker-create', rootId, '', mask | 0, -1, convertedFilter === null ? '0' : '1');
+                apply(mapSet, walkerFilters, id, convertedFilter);
                 const walker = create(walkerPrototype);
                 apply(brandSet, walkerBrands, walker, id);
                 return walker;
@@ -1515,7 +1566,25 @@ internal sealed class DomBindings : IDisposable
                 return wrap(call('create-instruction',0,convertedData,-1,-1,convertedTarget));
             }});
             define(globalThis, 'document', { value: document, enumerable: true });
-            return value => wrap(value);
+            const wrapperLookup = value => wrap(value);
+            define(wrapperLookup, 'invokeTreeWalkerFilter', {value: (walkerId, nodeIdentity) => {
+                const filter = apply(mapGet, walkerFilters, walkerId);
+                try {
+                    let callback = filter, receiver;
+                    if (typeof filter !== 'function') {
+                        callback = filter.acceptNode;
+                        receiver = filter;
+                    }
+                    if (typeof callback !== 'function')
+                        throw new TypeErrorCtor('TreeWalker acceptNode is not callable');
+                    const node = wrap(nodeIdentity);
+                    return (+apply(callback, receiver, node)) & 0xFFFF;
+                } catch (exception) {
+                    filterErrors[1] = exception;
+                    return -1;
+                }
+            }});
+            return wrapperLookup;
         })
         """;
 }

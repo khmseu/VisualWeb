@@ -439,16 +439,31 @@ The current increment exposes a bounded script-facing `TreeWalker` over this nat
 Its `root` must be a branded node owned by the bound document; detached nodes
 and fragments are valid roots, while adopted wrappers remain with their
 original owner. Returned nodes are live wrappers with normal identity, not a
-snapshot. The script `filter` is limited to null/undefined; a non-null value
-is explicitly rejected after conversions, and callable filtering is not
-implemented. All seven navigation methods are available; `root`, `whatToShow`
+snapshot. All seven navigation methods are available; `root`, `whatToShow`
 and `filter` are readonly, while `currentNode` accepts only same-document
-branded nodes. Script traversal
+branded nodes.
+
+The script filter accepts null/undefined, a callable function, or an object
+whose `acceptNode` operation is dynamically read when a node is filtered.
+Functions receive `undefined` as `this`; object operations receive the filter
+object. Callback return values use Web IDL `unsigned short` conversion, with
+the `NodeFilter` constants exposed on a frozen JavaScript object. The
+`whatToShow` mask is checked before invoking the callback; `FILTER_SKIP`
+searches descendants and `FILTER_REJECT` prunes them. Filter callbacks can
+mutate the live tree. Recursive filtering of the same walker is rejected.
+Thrown JavaScript values are rethrown unchanged, and caught callback errors
+do not publish a partial traversal cursor. Native DOM errors still use the
+bounded script bridge's existing error mapping; DOMException objects remain
+deferred.
+
+Script traversal
 is bounded to 8,192 native work units per call and 65,536 shared per execution
 task, with 1,024 retained walkers per host. Shared callback/identity quotas,
-cancellation and failure latching apply (4,096 callbacks per task and 1,024
-node-wrapper identities per host). Cursor updates are atomic: a failed or
-cancelled call does not publish an intermediate current node.
+cancellation and failure latching apply (4,096 DOM bridge/callback operations
+per task and 1,024 node-wrapper identities per host). Callback arguments cross
+only as primitive wrapper identities; no native node, CLR object, delegate or
+exception is exposed. Cursor updates are atomic: a failed or cancelled
+traversal does not publish an intermediate current node.
 Script-facing `NodeIterator`, `Range` and `MutationObserver` remain
 unsupported. Attribute, CDATA, entity and notation nodes are not represented
 by the native DOM subset. See the cached DOM Standard

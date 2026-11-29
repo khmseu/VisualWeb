@@ -29,7 +29,259 @@ public sealed class TreeWalkerTests
     }
 
     [Fact]
-    public void FilterRejectionFollowsRequiredArgumentAndUnsignedConversions()
+    public void CallableAndObjectFiltersApplyWhatToShowSkipRejectAndReturnIdentity()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root = document.createElement('root');
+                const skipped = document.createElement('skip');
+                const hidden = document.createElement('hidden');
+                const accepted = document.createElement('accepted');
+                const rejected = document.createElement('reject');
+                const descendant = document.createElement('descendant');
+                root.appendChild(skipped); skipped.appendChild(hidden); hidden.appendChild(accepted);
+                root.appendChild(rejected); rejected.appendChild(descendant);
+                let callableThis, objectThis, calls = 0;
+                const callable = function(node) {
+                    "use strict";
+                    callableThis = this;
+                    ++calls;
+                    if (node === skipped || node === hidden) return NodeFilter.FILTER_SKIP;
+                    if (node === rejected) return NodeFilter.FILTER_REJECT;
+                    return NodeFilter.FILTER_ACCEPT;
+                };
+                const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, callable);
+                if (w.filter !== callable || w.root !== root) return false;
+                const first = w.firstChild();
+                if (first !== accepted || callableThis !== undefined) return false;
+                const objectFilter = {
+                    acceptNode(node) {
+                        objectThis = this;
+                        return node === rejected ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+                    }
+                };
+                const objectWalker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, objectFilter);
+                return objectWalker.filter === objectFilter &&
+                    objectWalker.firstChild() === skipped && objectThis === objectFilter &&
+                    objectWalker.nextSibling() === null && calls === 3 &&
+                    NodeFilter.SHOW_ALL === 4294967295 && Object.isFrozen(NodeFilter);
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void NodeTypeMaskSkipsCallbackAndInvalidFilterResultsAreUnsignedShorts()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root = document.createElement('root');
+                const text = document.createTextNode('hidden');
+                const element = document.createElement('child');
+                root.appendChild(text); root.appendChild(element);
+                let calls = 0;
+                const masked = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, () => {
+                    ++calls; return NodeFilter.FILTER_ACCEPT;
+                });
+                if (masked.firstChild() !== element || calls !== 1) return false;
+                const none = document.createTreeWalker(root, 0, () => { ++calls; return 1; });
+                if (none.nextNode() !== null || calls !== 1) return false;
+                const converted = document.createTreeWalker(root, 1, node =>
+                    node === element ? 65537.9 : NodeFilter.FILTER_REJECT);
+                return converted.firstChild() === element;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void MissingObjectOperationAndCallbackReturnConversionErrorsAreCatchingScriptErrors()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root = document.createElement('root');
+                root.appendChild(document.createElement('child'));
+                const bad = document.createTreeWalker(root, 1, {acceptNode: 1});
+                let missing;
+                try { bad.firstChild(); } catch (error) { missing = error instanceof TypeError; }
+                const symbol = document.createTreeWalker(root, 1, () => Symbol());
+                let conversion;
+                try { symbol.firstChild(); } catch (error) { conversion = error instanceof TypeError; }
+                let invalid;
+                try { document.createTreeWalker(root, 1, 1); }
+                catch (error) { invalid = error instanceof TypeError; }
+                return missing && conversion && bad.currentNode === root &&
+                    symbol.currentNode === root && invalid;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void FilterCallbacksFollowLiveMutationAndRetainFacadeIdentity()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root = document.createElement('root');
+                const skipped = document.createElement('skip');
+                root.appendChild(skipped);
+                const same = root.firstChild;
+                let calls = 0;
+                const filter = node => {
+                    ++calls;
+                    if (node === skipped) {
+                        const inserted = document.createElement('inserted');
+                        node.appendChild(inserted);
+                        return 3;
+                    }
+                    return 1;
+                };
+                const walker = document.createTreeWalker(root, 1, filter);
+                return walker.firstChild() === same.firstChild &&
+                    walker.currentNode === same.firstChild && calls === 2;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void FilterExceptionsAreCaughtAsOriginalValuesAndDoNotPublishCursor()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        host.ExecuteClassic("""
+            const root = document.createElement('root'), child = document.createElement('child');
+            root.appendChild(child);
+            const marker = {};
+            let calls = 0;
+            const walker = document.createTreeWalker(root, 1, node => {
+                ++calls;
+                if (node === child && calls === 1) throw marker;
+                return 1;
+            });
+            let caught;
+            try { walker.firstChild(); } catch (error) { caught = error; }
+            """, Cancellation);
+        Assert.True(host.Evaluate("""
+            caught === marker && walker.currentNode === root && walker.firstChild() === child &&
+                walker.currentNode === child && calls === 2
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void FilterObjectGetterAndReturnConversionUseWebIdlCallbackSemantics()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root = document.createElement('root'), child = document.createElement('child');
+                root.appendChild(child);
+                let converted = 0, invoked = 0, receiver;
+                const filter = {
+                    get acceptNode() {
+                        ++invoked;
+                        return function(node) {
+                            receiver = this;
+                            return { valueOf() { ++converted; return 65537.9; } };
+                        };
+                    }
+                };
+                const walker = document.createTreeWalker(root, 1, filter);
+                if (invoked !== 0 || walker.filter !== filter) return false;
+                if (walker.firstChild() !== child) return false;
+                if (invoked !== 1 || converted !== 1 || receiver !== filter) return false;
+
+                let numericConversions = 0;
+                const bad = document.createTreeWalker(root, 1, {
+                    acceptNode() { return { valueOf() { ++numericConversions; return 2; } }; }
+                });
+                return bad.firstChild() === null && numericConversions === 1;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void FilterRecursionIsRejectedButCanBeCaughtByTheCallback()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root = document.createElement('root'), child = document.createElement('child');
+                root.appendChild(child);
+                let rejected = false, calls = 0, walker;
+                walker = document.createTreeWalker(root, 1, node => {
+                    ++calls;
+                    try { walker.nextNode(); }
+                    catch (error) { rejected = error instanceof TypeError; }
+                    return 1;
+                });
+                return walker.firstChild() === child && walker.currentNode === child &&
+                    rejected && calls === 1;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void FilterInvocationsShareTheCallbackQuotaAndCaughtLimitIsLatched()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+            const root = document.createElement('root');
+            root.appendChild(document.createElement('child'));
+            const walker = document.createTreeWalker(root, 1, () => 1);
+            for (let i = 0; i < 1366; ++i) {
+                try { walker.currentNode = root; walker.firstChild(); } catch (error) {}
+            }
+            """, Cancellation));
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void FilterBridgeRemainsPrivateAndDoesNotExposeManagedObjects()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root = document.createElement('root');
+                const filter = node => node === root ? 1 : 3;
+                const walker = document.createTreeWalker(root, 1, filter);
+                const proto = Object.getPrototypeOf(walker);
+                const names = Object.getOwnPropertyNames(proto).sort().join(',');
+                return walker.filter === filter && walker.nextNode() === null &&
+                    names === 'currentNode,filter,firstChild,lastChild,nextNode,nextSibling,parentNode,previousNode,previousSibling,root,whatToShow' &&
+                    !('__visualwebDom' in globalThis) &&
+                    Object.getOwnPropertyNames(document).includes('createTreeWalker');
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void FilterExecutionHonorsDeadlineAndCancellation()
+    {
+        using (var host = new V8ScriptHost(timeout: TimeSpan.FromMilliseconds(150), document: new DomDocument()))
+        {
+            Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+                const root = document.createElement('root'), child = document.createElement('child');
+                root.appendChild(child);
+                const walker = document.createTreeWalker(root, 1, () => { while (true) {} });
+                walker.firstChild();
+                """, Cancellation));
+        }
+
+        using (var host = new V8ScriptHost(timeout: TimeSpan.FromSeconds(5), document: new DomDocument()))
+        using (var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Cancellation))
+        {
+            cancellation.CancelAfter(TimeSpan.FromMilliseconds(150));
+            Assert.Throws<OperationCanceledException>(() => host.ExecuteClassic("""
+                const root = document.createElement('root'), child = document.createElement('child');
+                root.appendChild(child);
+                const walker = document.createTreeWalker(root, 1, () => { while (true) {} });
+                walker.firstChild();
+                """, cancellation.Token));
+        }
+    }
+
+    [Fact]
+    public void FilterConversionFollowsRequiredArgumentAndUnsignedConversions()
     {
         using var host = new V8ScriptHost(document: new DomDocument());
         Assert.True(host.Evaluate("""
@@ -37,16 +289,20 @@ public sealed class TreeWalkerTests
                 let seen = 0, root = document.createElement('x');
                 try { document.createTreeWalker({}, {valueOf(){seen++;return 1}}, {}); return false; }
                 catch (e) { if (!(e instanceof TypeError) || seen) return false; }
-                try { document.createTreeWalker(root, {valueOf(){seen++;return -1}}, {}); return false; }
+                try { document.createTreeWalker(root, {valueOf(){seen++;return -1}}, 1); return false; }
                 catch (e) { if (!(e instanceof TypeError) || seen !== 1) return false; }
                 try { document.createTreeWalker(root, 1n, {}); return false; }
                 catch (e) { if (!(e instanceof TypeError)) return false; }
                 const marker={};
                 try { document.createTreeWalker(root, {valueOf(){throw marker}}, {}); return false; }
                 catch (e) { if (e!==marker) return false; }
-                const filter={get acceptNode(){throw marker}};
-                try { document.createTreeWalker(root, 1, filter); return false; }
-                catch (e) { if (!(e instanceof TypeError)) return false; }
+                const child=document.createElement('child'); root.appendChild(child);
+                let getters=0;
+                const filter={get acceptNode(){++getters;throw marker}};
+                const walker=document.createTreeWalker(root, 1, filter);
+                if (walker.filter!==filter || getters!==0) return false;
+                try { walker.firstChild(); return false; }
+                catch (e) { if (e!==marker || getters!==1 || walker.currentNode!==root) return false; }
                 try { document.createTreeWalker.call({}, root, {valueOf(){seen++;return 1}}, null); return false; }
                 catch (e) { if (!(e instanceof TypeError) || seen!==1) return false; }
                 return document.createTreeWalker(root).whatToShow === 4294967295 &&

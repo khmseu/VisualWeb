@@ -944,28 +944,39 @@ detachment are visible rather than returning a snapshot.
 The facade provides all seven navigation methods: `parentNode`, `firstChild`,
 `lastChild`, `previousSibling`, `nextSibling`, `previousNode` and `nextNode`.
 `root`, `whatToShow` and `filter` are readonly; `currentNode` is readable and
-settable only to a branded node owned by the bound document. Its filter is
-always null: null and undefined are accepted, while every non-null filter is
-explicitly rejected after argument conversions.
-Callable filtering and `NodeFilter` callbacks are not exposed or invoked.
-Results are branded nodes owned by this document; invalid receivers, foreign
-wrappers and nodes adopted from another document fail the usual ownership
-checks.
+settable only to a branded node owned by the bound document. Filters accept
+null/undefined, a callable function, or an object whose `acceptNode` operation
+is looked up on every invocation. Callable filters receive `undefined` as
+`this`; object operations receive the filter object. Callback returns use Web
+IDL `unsigned short` conversion. A frozen JavaScript `NodeFilter` object
+provides the specified constants. The `whatToShow` mask is applied before
+callbacks; `FILTER_SKIP` descends into children, while `FILTER_REJECT` prunes
+that subtree. Results are branded nodes owned by this document; invalid
+receivers, foreign wrappers and nodes adopted from another document fail the
+usual ownership checks.
+
+Filters observe live mutations and same-walker recursion is rejected. Callback
+exceptions are rethrown as the exact original JavaScript value; if caught by
+script, the traversal cursor remains unchanged until a later successful
+navigation. Other native errors use the existing bounded bridge mapping, not
+DOMException objects. Callback node values are reconstructed from primitive
+identity strings; the callback itself remains inside the private V8 context.
 
 The host retains at most **1,024 TreeWalkers**. Each navigation call is limited
 to **8,192 native traversal-work units**, and all TreeWalker calls in one
-execution task share **65,536 native traversal-work units**. The existing
-shared callback quota (**4,096 per task**) and wrapper identity lifetime cap
-(**1,024 per host**) also apply; result identity is reserved before publishing
-the cursor. Cancellation and traversal/identity limit failures latch task
-failure. Navigation computes its candidate result and cursor privately and
+execution task share **65,536 native traversal-work units**. Traversal
+callbacks share the DOM bridge operation quota (**4,096 per task**), and the
+wrapper identity lifetime cap (**1,024 per host**) applies. Result identity is
+reserved before publishing the cursor. Callback quota, cancellation, timeout and
+traversal/identity limit failures latch task failure. Navigation computes its
+candidate result and cursor privately and
 publishes `currentNode` only after successful completion, so cancellation or a
 limit error never leaves a partially advanced cursor. See the cached DOM
 Standard [TreeWalker](../specs/cache/dom.html#interface-treewalker) and
 [traversal](../specs/cache/dom.html#traversal) sections.
 
-This is not a general traversal binding: `NodeIterator`, callable filters,
-`Range` and `MutationObserver` remain deferred.
+This is not a general traversal binding: script-facing `NodeIterator`, `Range`
+and `MutationObserver` remain deferred.
 
 ## Live bounded class tokens (phase 11j)
 

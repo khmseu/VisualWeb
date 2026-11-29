@@ -31,7 +31,7 @@ public enum DomFilterResult : ushort
 /// <summary>A live, renderer-local DOM tree traversal cursor.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-treewalker">TreeWalker</see>
 /// and <see href="https://dom.spec.whatwg.org/#concept-node-filter">filtering</see>.
-/// The script binding supports only the null-filter subset.</remarks>
+/// The script binding supports null, callable and acceptNode-object filters through a private primitive bridge.</remarks>
 public sealed class DomTreeWalker
 {
     private readonly Func<DomNode, DomFilterResult>? filter;

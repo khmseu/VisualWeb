@@ -101,16 +101,31 @@ Phase 11v adds shallow/deep cloneNode on branded non-Document wrappers.
 It preflights the copied tree, per-element attributes, shared primitive text,
 identity and cancellation before detached native cloning. Parent links and
 listeners do not copy; cloning Document facades is explicitly unsupported.
-The current increment exposes a bounded script-facing TreeWalker over native DomTreeWalker:
-all seven navigation methods, readonly root/whatToShow/filter and settable
-currentNode, with live owner-checked node wrappers. Only null/undefined filters
-are accepted; non-null filters are rejected after conversions and callable
-filtering is not exposed. Limits are 1,024 retained walkers per host, 8,192
-native traversal work units per call and 65,536 shared per task, in addition to
-the shared 4,096 callbacks-per-task and 1,024 node-wrapper-identities-per-host
-quotas. Cancellation and limit failures latch task failure; cursor publication
-is atomic. NodeIterator, Range and MutationObserver remain deferred. See the
-cached DOM Standard [Traversal](../../../specs/cache/dom.html#traversal) and
+The current increment exposes a bounded script-facing TreeWalker over native
+DomTreeWalker: all seven navigation methods, readonly root/whatToShow/filter
+and settable currentNode, with live owner-checked node wrappers. Filters may be
+null, callable functions or callback-interface objects whose `acceptNode`
+operation is looked up at invocation time. Callable filters receive `undefined`
+as `this`; object operations receive the filter as `this`. Return values use
+Web IDL unsigned-short conversion and NodeFilter's constants are available on a
+frozen native-JavaScript `NodeFilter` object. The bridge carries primitive
+identities and results only; its captured callback invoker is private to the
+host and never exposes V8 or CLR objects.
+
+The native traversal applies `whatToShow` before callbacks, descends through
+`FILTER_SKIP` and prunes at `FILTER_REJECT`. Filtering observes live mutations.
+Same-walker recursive filtering is rejected; callback-thrown values propagate
+unchanged and can be caught by script without committing a partial traversal
+cursor. Native/limit/cancellation failures use the bounded bridge's existing
+script error mapping; DOMException objects remain deferred. Limits are 1,024
+retained walkers per host, 8,192 native traversal work units per call and
+65,536 shared per task, in addition to the shared 4,096 DOM bridge/callback
+operations per task and 1,024 node-wrapper identities per host. Callback,
+identity, traversal-work and timeout/cancellation limit failures latch task
+failure; cursor publication is atomic. NodeIterator, Range and MutationObserver
+remain deferred. See the cached DOM Standard
+[Traversal](../../../specs/cache/dom.html#traversal),
+[NodeFilter](../../../specs/cache/dom.html#interface-nodefilter) and
 [TreeWalker](../../../specs/cache/dom.html#interface-treewalker) sections.
 WHATWG URL completion phase 5 adds branded native-JavaScript `URL` and
 `URLSearchParams` facades over the Core URL APIs, including live searchParams

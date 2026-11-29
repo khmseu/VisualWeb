@@ -37,6 +37,7 @@ public sealed class V8ScriptHost : IDisposable
     private readonly ScriptObject? events;
     private readonly ScriptObject? moduleCompletion;
     private readonly ScriptObject? wrapNode;
+    private readonly ScriptObject? walkerFilterInvoker;
     private readonly bool documentLifecycle;
     private const string PageWindowBootstrap = """
         (() => {
@@ -130,11 +131,20 @@ public sealed class V8ScriptHost : IDisposable
                 wrapNode = installDom.InvokeAsFunction(events, documentLifecycle, installClasses, documentUrl?.Href,
                     documentBaseUrlProvider is not null) as ScriptObject
                     ?? throw new InvalidOperationException("DOM bootstrap did not return its private wrapper lookup.");
+                walkerFilterInvoker = wrapNode.GetProperty("invokeTreeWalkerFilter") as ScriptObject
+                    ?? throw new InvalidOperationException("DOM bootstrap did not return its private TreeWalker filter callback.");
+                dom.SetWalkerFilterInvoker((walkerId, nodeIdentity) =>
+                {
+                    var result = walkerFilterInvoker.InvokeAsFunction(walkerId, nodeIdentity);
+                    return result is int code
+                        ? code
+                        : throw new InvalidOperationException("Private TreeWalker filter returned a non-primitive result.");
+                });
             }
             if (enableMicrotasks) { microtasks = (ScriptObject)engine.Evaluate(MicrotaskBindings.Bootstrap); }
             if (enableDocumentLifecycle) { moduleCompletion = (ScriptObject)engine.Evaluate(ModuleEvaluationBindings.Bootstrap); }
         }
-        catch { moduleCompletion?.Dispose(); wrapNode?.Dispose(); urls.Dispose(); dom?.Dispose(); engine.Dispose(); throw; }
+        catch { moduleCompletion?.Dispose(); walkerFilterInvoker?.Dispose(); wrapNode?.Dispose(); urls.Dispose(); dom?.Dispose(); engine.Dispose(); throw; }
     }
 
     public ScriptValue Evaluate(string source, CancellationToken cancellationToken = default)
@@ -564,7 +574,11 @@ public sealed class V8ScriptHost : IDisposable
                     finally
                     {
                         try { microtasks?.Dispose(); }
-                        finally { wrapNode?.Dispose(); }
+                        finally
+                        {
+                            try { walkerFilterInvoker?.Dispose(); }
+                            finally { wrapNode?.Dispose(); }
+                        }
                     }
                 }
             }

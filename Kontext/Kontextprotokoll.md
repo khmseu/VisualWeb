@@ -19585,3 +19585,29 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   bleibt offen; das native Inkrement ist uncommitted.
 - Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
   Phase 3 und aktuelle Nutzeranweisung.
+
+### KP-674 - Nativer NodeIterator gepusht
+
+- Dokumentiert am: 2026-11-29, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Das native NodeIterator-Inkrement wurde als `b202db81` auf
+  `origin/main` gepusht. Der Commit-Hook formatierte das Deferred-Register
+  und die WHATWG-Roadmap und meldete anschliessend keine Probleme. Der
+  Arbeitsbaum war unmittelbar nach dem Push sauber.
+- Naechster Schritt: Die im Deferred-Register vorgesehene Unterstuetzung
+  aufrufbarer TreeWalker-Filter unter den bestehenden Bridge- und
+  Aufgabenbudgets wird bearbeitet; die scriptseitige NodeIterator-API
+  bleibt offen.
+- Zwischenstand: Laut Implementierungsbericht sind Funktions- und Objektfilter
+  ueber die private primitive Bridge implementiert. 24 gezielte TreeWalker-,
+  440 Scripting- und 124 DOM-Tests, Solution-Build mit null Warnungen und
+  Fehlern sowie Formatpruefung bestanden. Der Review genehmigte das
+  Inkrement; eine missverstaendliche Formulierung zu Callback-Quota-Fehlern
+  wurde im Scripting-Guide klargestellt. Lokale und required-confined V8Smoke
+  bestanden, ohne einen TreeWalker-spezifischen Smoke-Fall. Der
+  Solution-Volltest bestand mit 18.066 gemeldeten Tests; zwei
+  CPU-Druck-Tests erzeugten Skip-Meldungen, obwohl der Browser-Runner null
+  Skips meldete. Das Inkrement ist uncommitted.
+- Quelle: Commit-/Push-Ausgabe, [Deferred-Register](../plans/html-dom-deferred.md)
+  HDF-002 und aktuelle Nutzeranweisung.
