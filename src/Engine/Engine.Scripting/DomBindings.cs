@@ -107,6 +107,8 @@ internal sealed class DomBindings : IDisposable
                 "text-set" => SetText(Node(handle), value),
                 "innerhtml-get" => InnerHtml(handle),
                 "innerhtml-set" => SetInnerHtml(handle, value),
+                "outerhtml-get" => OuterHtml(handle),
+                "outerhtml-set" => SetOuterHtml(handle, value),
                 "node-value-get" => Observe(Node(handle) is DomCharacterData data ? data.Data : null),
                 "node-value-set" => SetNodeValue(Node(handle), value),
                 "data-get" => Observe(CharacterData(handle).Data),
@@ -191,36 +193,64 @@ internal sealed class DomBindings : IDisposable
     private string? Observe(string? value) { if (value is not null) { Budget(value); } return value; }
     private string InnerHtml(int handle)
         => Observe(HtmlFragmentSerializer.SerializeChildren(Element(handle), MaxNodes, MaxTextCharacters, MaxAttributes, cancellation))!;
+    private string OuterHtml(int handle)
+        => Observe(HtmlFragmentSerializer.SerializeElement(Element(handle), MaxNodes, MaxTextCharacters, MaxAttributes, cancellation))!;
 
     private string SetInnerHtml(int handle, string value)
     {
         var element = Element(handle);
-        var parsed = HtmlParser.ParseFragment(value, element, new HtmlParserOptions
+        var fragment = ParseMarkupFragment(value, element, "innerHTML");
+        DomNode destination = element is DomTemplateElement template ? template.Content : element;
+        destination.ReplaceAll(fragment);
+        return "";
+    }
+
+    private string SetOuterHtml(int handle, string value)
+    {
+        var element = Element(handle);
+        var parent = element.ParentNode;
+        if (parent is null) { return ""; }
+        if (parent is DomDocument) { throw new InvalidOperationException("An element with a Document parent cannot be replaced."); }
+
+        var context = parent switch
+        {
+            DomElement parentElement => parentElement,
+            DomDocumentFragment => (element.OwnerDocument
+                ?? throw new InvalidOperationException("The outerHTML element has no owner document.")).CreateElement("body"),
+            _ => throw new InvalidOperationException("The outerHTML parent context is unsupported.")
+        };
+        var fragment = ParseMarkupFragment(value, context, "outerHTML");
+        cancellation.ThrowIfCancellationRequested();
+        parent.ReplaceChild(fragment, element);
+        return "";
+    }
+
+    private DomDocumentFragment ParseMarkupFragment(string value, DomElement context, string operation)
+    {
+        var parsed = HtmlParser.ParseFragment(value, context, new HtmlParserOptions
         {
             MaxInputCharacters = MaxTextCharacters,
             MaxNodes = MaxNodes,
             MaxDepth = 512,
             MaxErrors = 10_000
         }, cancellation);
-        PreflightFragment(parsed.Fragment);
+        PreflightFragment(parsed.Fragment, operation);
         cancellation.ThrowIfCancellationRequested();
-        DomNode destination = element is DomTemplateElement template ? template.Content : element;
-        destination.ReplaceAll(parsed.Fragment);
-        return "";
+        return parsed.Fragment;
     }
 
-    private void PreflightFragment(DomDocumentFragment fragment)
+    private void PreflightFragment(DomDocumentFragment fragment, string operation)
     {
         var pending = new Stack<DomNode>(fragment.ChildNodes.Reverse());
         var count = 0;
         while (pending.TryPop(out var node))
         {
             cancellation.ThrowIfCancellationRequested();
-            if (++count > MaxNodes) { throw new ScriptLimitException("DOM innerHTML node limit exceeded."); }
+            if (++count > MaxNodes) { throw new ScriptLimitException($"DOM {operation} node limit exceeded."); }
             if (node is DomElement element)
             {
                 if (element.Attributes.Count > MaxAttributes)
-                { throw new ScriptLimitException("DOM innerHTML attribute limit exceeded."); }
+                { throw new ScriptLimitException($"DOM {operation} attribute limit exceeded."); }
                 var children = element is DomTemplateElement nestedTemplate
                     ? nestedTemplate.Content.ChildNodes : element.ChildNodes;
                 for (var index = children.Count - 1; index >= 0; index--) { pending.Push(children[index]); }
@@ -1107,6 +1137,13 @@ internal sealed class DomBindings : IDisposable
                 set(value) {
                     const id = elementBrand(this);
                     call('innerhtml-set', id, value === null ? '' : `${value}`);
+                }
+            });
+            define(prototype, 'outerHTML', {enumerable: true,
+                get() {return call('outerhtml-get', elementBrand(this));},
+                set(value) {
+                    const id = elementBrand(this);
+                    call('outerhtml-set', id, value === null ? '' : `${value}`);
                 }
             });
             const unscopables=create(null);

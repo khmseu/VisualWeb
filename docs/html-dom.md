@@ -435,31 +435,39 @@ Mutation observers, native event machinery, ranges, shadow DOM, namespace-aware 
 most special element behavior and full script bindings are deferred. Additional
 table/select template algorithms remain unsupported.
 
-## Bounded `Element.innerHTML`
+## Bounded `Element.innerHTML` and `outerHTML`
 
-The script facade exposes a branded `Element.innerHTML` getter/setter through
-the existing primitive-only callback bridge. The getter serializes children
-(template content for `<template>`) using the local
+The script facade exposes branded `Element.innerHTML` and `outerHTML`
+accessors through the existing primitive-only callback bridge. `innerHTML`
+serializes children; `outerHTML` serializes the element and its contents.
+Both use the local
 [HTML fragment serialization algorithm](../specs/cache/html.html#html-fragment-serialisation-algorithm)
-and HTML `innerHTML` [IDL](../specs/cache/html.html#the-innerhtml-property:dom-element-innerhtml),
-[getter](../specs/cache/html.html#the-innerhtml-property:dom-element-innerhtml-2)
-and [setter](../specs/cache/html.html#the-innerhtml-property:dom-element-innerhtml-3) sections.
+and their HTML `innerHTML`
+[IDL/getter/setter](../specs/cache/html.html#the-innerhtml-property) and
+[`outerHTML`](../specs/cache/html.html#the-outerhtml-property) algorithms.
 Ordered attributes, text/attribute escaping, raw-text parents, void elements,
 comments, processing instructions and template contents are covered. This is
 raw HTML, **not sanitization**.
 
-The setter performs Web IDL string conversion after checking the Element
-receiver (`null` becomes empty), parses with the receiver's fragment context,
-checks node/attribute/output/storage limits and cancellation, then uses checked
-replace-all. Parse, unsupported-algorithm, conversion, limit, cancellation or
-replacement failures preserve existing children and their identity/ownership.
-Template replacements go into the stable `Content` fragment and are adopted
-into its inert owner document. This path does not invoke parser script callbacks,
+The setters perform Web IDL string conversion after checking the Element
+receiver (`null` becomes empty). The `innerHTML` setter parses with the
+receiver's fragment context, checks node/attribute/output/storage limits and
+cancellation, then uses checked replace-all. Parse, unsupported-algorithm,
+conversion, limit, cancellation or replacement failures preserve existing
+children and their identity/ownership.
+`outerHTML` parses using the parent element as context, or a body context when
+the parent is a `DocumentFragment`, then replaces the target with the parsed
+fragment in one checked mutation, after parser and storage preflight. It is a
+no-op for a detached target after string conversion and rejects a `Document`
+parent through the current generic script-error bridge; the required
+`NoModificationAllowedError` DOMException brand is not exposed yet.
+`innerHTML` template
+replacements go into the stable `Content` fragment and are adopted into its
+inert owner document. These paths do not invoke parser script callbacks,
 execute inserted scripts, fetch resources or schedule dynamic scripts. Only the
 supported HTML-only contexts work; SVG, MathML, frame/frameset, unsupported
 select/table algorithms, namespaces and shadow roots remain explicit failures
-or unsupported features. It does not expose `outerHTML` or other markup
-insertion APIs.
+or unsupported features. `insertAdjacentHTML` remains deferred.
 
 The native replacement helper follows DOM's
 [replace all](../specs/cache/dom.html#concept-node-replace-all) operation and

@@ -128,4 +128,68 @@ public sealed class InnerHtmlTests
         Assert.Same(old, body.FirstChild);
         Assert.Equal("old", old.Data);
     }
+
+    [Fact]
+    public void OuterHtmlSerializesAndReplacesUsingParentContext()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document);
+        Assert.True(host.Evaluate("""
+            (() => {
+                document.body.innerHTML = '<table><tbody><tr><td id="target">old</td></tr></tbody></table>';
+                const target = document.getElementById('target');
+                const row = target.parentNode;
+                const serialized = target.outerHTML;
+                target.outerHTML = '<td id="replacement">new</td>';
+                const replacement = document.getElementById('replacement');
+                return serialized === '<td id="target">old</td>'
+                    && target.parentNode === null
+                    && replacement.parentNode === row
+                    && replacement.textContent === 'new';
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void OuterHtmlUsesBodyContextForFragmentParentsAndNoOpsWhenDetached()
+    {
+        using var host = new V8ScriptHost(document: Document());
+        Assert.Equal("converted|body-text|detached", host.Evaluate("""
+            (() => {
+                const fragment = document.createDocumentFragment();
+                const table = document.createElement('table');
+                fragment.appendChild(table);
+                table.outerHTML = '<tr><td>ignored in body context</td></tr>';
+                let converted = false;
+                table.outerHTML = {toString() {converted = true; return '<b>detached</b>';}};
+                const bodyContext = fragment.firstChild?.nodeType === 3
+                    && fragment.firstChild.textContent === 'ignored in body context';
+                return [converted ? 'converted' : 'not converted', bodyContext ? 'body-text' : 'wrong-context',
+                    table.parentNode === null ? 'detached' : 'parented'].join('|');
+            })()
+            """, Cancellation).Text);
+    }
+
+    [Fact]
+    public void OuterHtmlRejectsDocumentParentAndKeepsOriginalTreeOnParseFailure()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document);
+        Assert.True(host.Evaluate("""
+            (() => {
+                let documentParentRejected = false;
+                try { document.documentElement.outerHTML = '<div>replacement</div>'; }
+                catch (error) { documentParentRejected = error instanceof TypeError; }
+                document.body.innerHTML = '<p id="target">old</p>';
+                const target = document.getElementById('target');
+                let parseRejected = false;
+                try { target.outerHTML = '<svg></svg>'; }
+                catch (error) { parseRejected = error instanceof TypeError; }
+                return documentParentRejected && parseRejected
+                    && document.documentElement.localName === 'html'
+                    && target.parentNode === document.body
+                    && target.textContent === 'old';
+            })()
+            """, Cancellation).Boolean);
+    }
 }

@@ -1149,27 +1149,33 @@ and the mutated DOM remains retained for resize without repeating execution.
 Unsupported CSS/layout/resource features still fail explicitly; this is not
 broader HTML element behavior.
 
-## Bounded `Element.innerHTML`
+## Bounded `Element.innerHTML` and `outerHTML`
 
-The Element prototype's `innerHTML` accessor uses private `innerhtml-get` and
-`innerhtml-set` primitive operations. It checks the receiver brand before
-setter conversion; `null` becomes the empty string, while all other values use
-ordinary DOMString conversion (including an observable Symbol conversion
-error). The getter serializes children through Engine.Html; the setter parses
-with the receiver as fragment context and commits only after parser, node,
-attribute and cancellation preflight. Existing removed nodes retain identity
-and ownership. Template accessors serialize/replace `template.content` and
-adopt inserted content into the inert template-contents owner document.
+The Element prototype's `innerHTML` and `outerHTML` accessors use private
+primitive operations. They check the receiver brand before setter conversion;
+`null` becomes the empty string, while other values use ordinary DOMString
+conversion (including an observable Symbol conversion error). `innerHTML`
+serializes children and parses with the receiver as fragment context before
+committing after parser, node, attribute and cancellation preflight.
+`outerHTML` serializes the element and parses with its parent element as
+context, or a body context for a `DocumentFragment` parent, before atomically
+replacing the target. Detached targets are unchanged after conversion, and a
+`Document` parent is rejected through the current generic error bridge; the
+`NoModificationAllowedError` DOMException brand is not exposed yet. Existing
+removed nodes retain identity and ownership. Template accessors serialize/
+replace `template.content` and adopt inserted content into the inert
+template-contents owner document.
 
 The implementation is limited to this repository's HTML-only supported
 contexts and parser algorithms. Unsupported frame, frameset, SVG, MathML and
 unsupported table/select algorithms fail visibly; no namespace or shadow-root
 behavior is implied. Returned markup is raw and **not sanitized**. Fragment
 parsing never runs script callbacks, executes inserted scripts, fetches
-resources or queues dynamic script execution. No `outerHTML`,
-`insertAdjacentHTML` or sanitization API is exposed. See
-[HTML and DOM](html-dom.md#bounded-element-innerhtml) and HTML's
-[`innerHTML` IDL/getter/setter](../specs/cache/html.html#the-innerhtml-property).
+resources or queues dynamic script execution. `insertAdjacentHTML` and
+sanitization APIs are not exposed. See
+[HTML and DOM](html-dom.md#bounded-element-innerhtml-and-outerhtml) and HTML's
+[`innerHTML`](../specs/cache/html.html#the-innerhtml-property) and
+[`outerHTML`](../specs/cache/html.html#the-outerhtml-property) algorithms.
 
 ## Opt-in parser-blocking classic page scripts (phase 11d)
 

@@ -200,8 +200,46 @@ dokumentierte Erkenntnis. Ein anderer abgegrenzter HDF-011-Punkt muss erst
 durch Standard und Tests belegt werden.
 KP-664 korrigiert eine unzutreffende Parser-XML-Aussage zu verschachtelten
 Tabellen in Captions; die bestehende Unterstuetzung ist durch fokussierte Tests
-belegt und die Formatpruefung besteht.
+belegt und die Formatpruefung besteht. Commit `9cb19858` ist auf `origin/main`;
+lokaler und entfernter Branch waren synchron und der Arbeitsbaum sauber.
+KP-665 pruefte die naechsten moeglichen Phase-1-Recovery-Faelle, fand aber
+keinen klar belegten kleinen Parserfehler. Die riskante pauschale
+Select-/Table-Behandlung aus KP-663 bleibt verworfen; Parserverhalten wurde
+nicht geaendert. Fuer den naechsten Increment ist ein konkreter Fehler oder
+eine passende Fixture-Familie als Grundlage noetig.
+Laut [Deferred-Register](../plans/html-dom-deferred.md) sind HDF-001 bis
+HDF-015 weiterhin offen; HDF-011 ist Phase 1 in Arbeit, die uebrigen Punkte
+sind geparkte HTML/DOM- oder angrenzende Plattform-/Browser-Arbeit. HDF-010,
+HDF-013, HDF-014 und HDF-015 haben einzelne implementierte Teilmengen, aber
+die dort genannten Restumfaenge sind offen. Das Register ist ausdruecklich
+nicht exhaustiv und bezeichnet die Deferred-Punkte nicht als permanent
+ausgeschlossen.
+Der nach Implementierungseinfachheit sortierte Umsetzungsplan steht bereits in
+[html-dom-full-completion-plan.md](../plans/html-dom-full-completion-plan.md):
+HDF-011, HDF-015, HDF-002, HDF-014/013, HDF-005, HDF-003/001, HDF-008/010,
+HDF-004/009, HDF-006/007 und HDF-012. Die Ordnung ist eine grobe Schaetzung,
+keine Messung; Abhaengigkeiten koennen Reordering erfordern. Die Zehn-Phasen-
+Reihenfolge wurde am 2026-11-25 bereits genehmigt. Phase 1 ist weiterhin in
+Arbeit; siehe [KP-667](./Kontextprotokoll.md#kp-667---ease-sortierter-umsetzungsplan-bestaetigt).
 Weitere Parser-Luecken und Phase 1 bleiben offen.
+Auf Nutzerbitte wurde ein erster Implementierungsschritt fuer HDF-015 begonnen,
+weil fuer HDF-011 zuletzt kein konkreter kleiner Fehlerfall belegt war. Der
+Script-Facade-`outerHTML`-Getter/Setter ist jetzt fuer den bestehenden bounded
+HTML-Subset implementiert: Serialisierung des Elements, Parent-Kontext-Parsing
+(Body-Kontext fuer DocumentFragment-Parents), kein Effekt fuer abgetrennte
+Elemente nach Konvertierung, Document-Parent-Ablehnung und vorgepruefte
+Replacement-Mutation. `insertAdjacentHTML()` bleibt offen; HDF-015 ist daher
+nicht abgeschlossen. Der bestehende Script-Fehlerpfad garantiert keine
+DOMException-Namen oder -Brands.
+Verifikation KP-668: Der Solution-Testlauf endete vor dem finalen
+Kompatibilitaetspatch mit Exitcode 0 (Browser-Suite meldete 1.449 bestanden und
+zwei Skip-Meldungen). Nach diesem Patch bestanden Solution-Build ohne
+Warnungen/Fehler, Engine.Scripting.Tests 410/410 und Formatpruefung;
+Engine.Html.Tests 7.916/7.916 bestanden vor dem nur DomBindings betreffenden
+Schlusspatch. `git diff --check` besteht. Der Implementation-/Dokumentationsdiff und
+die Kontextaenderungen sind uncommitted; keine Commit-/Push-Bestaetigung liegt
+vor. Naechster bounded Schritt: `insertAdjacentHTML()` mit Positionen,
+Parent-Kontext, checked sibling insertion und Limits/Cancellation testen.
 
 **HTML/DOM-Abschlussplanung (2026-11-24; KP-614 bis KP-634; Phases 1-7 complete at bounded practical-support scope):**
 Der Nutzer moechte die HTML-/DOM-Arbeit nach Funktionen priorisieren, die

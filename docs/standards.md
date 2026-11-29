@@ -131,15 +131,21 @@ claims, and are not listed as supported standards here.
 
 ### Implemented subsets
 
-Script-facing `Element.innerHTML` now uses context-sensitive
+Script-facing `Element.innerHTML` and `outerHTML` use context-sensitive
 [HTML fragment parsing](../specs/cache/html.html#parsing-html-fragments) and
 the [HTML fragment serialization algorithm](../specs/cache/html.html#html-fragment-serialisation-algorithm),
 with getter/setter behavior from
-[HTML `innerHTML`](../specs/cache/html.html#the-innerhtml-property). A checked
-native replacement follows [DOM replace all](../specs/cache/dom.html#concept-node-replace-all).
-The implementation is limited to the supported HTML-only parser contexts,
-bounded by explicit budgets, does not sanitize output, and does not execute or
-schedule inserted scripts or load resources. SVG, MathML, frame/frameset,
+[HTML `innerHTML`](../specs/cache/html.html#the-innerhtml-property) and
+[`outerHTML`](../specs/cache/html.html#the-outerhtml-property). `outerHTML`
+replaces the element with a checked fragment using its parent element as parser
+context, or a body context for a `DocumentFragment` parent; detached targets
+are unchanged and `Document` parents are rejected. Native insertion follows
+[DOM replace](../specs/cache/dom.html#concept-node-replace). The implementation
+is limited to supported HTML-only parser contexts; the current script error
+bridge does not expose the required `NoModificationAllowedError` DOMException
+brand. Operations are bounded by explicit budgets, do not sanitize output, and
+do not execute or schedule inserted scripts or load resources.
+`insertAdjacentHTML`, SVG, MathML, frame/frameset,
 unsupported table/select algorithms, namespaces and shadow roots remain out of
 scope. The HTML (~20%) and DOM (~20%) estimates are unchanged.
 

@@ -8,6 +8,7 @@ namespace VisualWeb.Engine.Html;
 /// and <see href="https://html.spec.whatwg.org/multipage/parsing.html#the-innerhtml-property:dom-element-innerhtml"/>
 /// <see href="https://html.spec.whatwg.org/multipage/parsing.html#the-innerhtml-property:dom-element-innerhtml-2"/>
 /// and <see href="https://html.spec.whatwg.org/multipage/parsing.html#the-innerhtml-property:dom-element-innerhtml-3"/>
+/// and <see href="https://html.spec.whatwg.org/multipage/parsing.html#the-outerhtml-property"/>
 /// (local ID <c>html</c>). Serialized output is raw markup, not sanitized markup.</remarks>
 public static class HtmlFragmentSerializer
 {
@@ -54,6 +55,33 @@ public static class HtmlFragmentSerializer
         var serializer = new Serializer(maxNodes, maxOutputCharacters, maxAttributes, cancellationToken);
         var children = element is DomTemplateElement template ? template.Content.ChildNodes : element.ChildNodes;
         serializer.Children(children);
+        return serializer.Output.ToString();
+    }
+
+    /// <summary>Serializes an element and its contents using the supported HTML subset.</summary>
+    /// <param name="element">The HTML element to serialize.</param>
+    /// <param name="maxNodes">Maximum visited nodes, including the element.</param>
+    /// <param name="maxOutputCharacters">Maximum UTF-16 output length.</param>
+    /// <param name="maxAttributes">Maximum attributes on any serialized element.</param>
+    /// <param name="cancellationToken">Cancellation checked during traversal and escaping.</param>
+    /// <returns>Raw serialized markup; callers must not treat it as sanitized.</returns>
+    /// <exception cref="UnsupportedHtmlException">The element or child tree requires an unsupported algorithm.</exception>
+    /// <exception cref="HtmlLimitException">A serialization budget is exceeded.</exception>
+    /// <remarks>Spec: html; <see href="https://html.spec.whatwg.org/multipage/parsing.html#the-outerhtml-property"/>
+    /// and <see href="https://html.spec.whatwg.org/multipage/parsing.html#html-fragment-serialisation-algorithm"/>
+    /// (local ID <c>html</c>).</remarks>
+    public static string SerializeElement(DomElement element, int maxNodes = 8192, int maxOutputCharacters = 65536,
+        int maxAttributes = 128, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxNodes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxOutputCharacters);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxAttributes);
+        EnsureSupported(element);
+
+        var serializer = new Serializer(maxNodes, maxOutputCharacters, maxAttributes, cancellationToken);
+        serializer.Children([element]);
         return serializer.Output.ToString();
     }
 

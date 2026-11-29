@@ -19333,5 +19333,117 @@ tags`) wurde erstellt und nach `origin/main` gepusht. Der Hook formatierte
   werden. Der fokussierte Caption-Test besteht; Parserverhalten blieb unveraendert.
 - Belegt: `dotnet format VisualWeb.slnx --verify-no-changes --no-restore
 --exclude third_party` bestand.
+- Belegt: Commit `9cb19858` wurde erstellt und ist auf `origin/main`; der
+  lokale Branch und `origin/main` zeigen auf denselben Commit und das
+  Arbeitsverzeichnis war sauber.
 - Quelle: [Parser](../src/Engine/Engine.Html/HtmlParser.cs),
   [TreeTests](../tests/Engine.Html.Tests/TreeTests.cs) und Nutzerauftrag.
+
+### KP-665 - Phase-1-Recovery ohne neuen sicheren Kandidaten
+
+- Dokumentiert am: 2026-11-27, Europe/Berlin (UTC+01:00).
+- Nutzerauftrag: Gestagte Aenderungen committen und pushen; bei sauberem
+  Arbeitsverzeichnis fortfahren.
+- Belegt: Es gab keine gestagten oder uncommitted Aenderungen; der
+  Dokumentationscommit `9cb19858` ist bereits auf `origin/main`.
+- Belegt: Die verbleibenden sichtbaren Parser-Fehlerpfade sind der nicht
+  behandelte Foster-Default und einige Foster-Einfuegeorte. Die bisherige
+  breite Aenderung fuer `table`-Tokens in Select-Kontexten verursachte fuenf
+  bestehende Regressionen und wurde in KP-663 verworfen. Der aktuelle
+  Standard-Cache enthaelt keinen separaten In-Select-Algorithmus als
+  Implementierungsgrundlage. In dieser Pruefung wurde kein weiterer klar
+  abgegrenzter, durch Standard und konkrete Regression belegter Fehlerfall
+  gefunden; daher blieb der Parser unveraendert.
+- Offen: Phase 1 fortsetzen, sobald ein konkreter Parserfehler oder eine
+  passende Fixture-Familie einen sicheren Einzelalgorithmus abgrenzt.
+- Quelle: [HDF-011](../plans/html-dom-deferred.md#hdf-011),
+  [Phase 1](../plans/html-dom-full-completion-plan.md),
+  [HTML-Cache](../specs/cache/html.html), [Parser](../src/Engine/Engine.Html/HtmlParser.cs),
+  [TreeTests](../tests/Engine.Html.Tests/TreeTests.cs) und KP-663.
+
+### KP-666 - Offene Punkte im HTML/DOM-Deferred-Register
+
+- Dokumentiert am: 2026-11-27, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Frage, welche Teile von
+  [html-dom-deferred.md](../plans/html-dom-deferred.md) noch offen sind.
+- Belegt: Das Register fuehrt HDF-001 bis HDF-015 weiterhin als Deferred:
+  Shadow DOM/custom elements; erweiterte DOM APIs; vollstaendige Web IDL;
+  Frame-Browsing-Kontexte/Plugins; SVG/MathML und Namespaces; Canvas/Graphics;
+  Medien; vollstaendiges Fetch/CSP/Cross-Origin; Worker/Storage; externe
+  Script-/Modulplanung; restlicher spezialisierter Tree-Building-Support;
+  Plattform-Accessibility; vollstaendige Formularaktivierung und live
+  Script-Control-State; `hidden=until-found`-Reveal; sowie `outerHTML` und
+  `insertAdjacentHTML`.
+- Belegt: HDF-011 ist die aktive, aber unvollstaendige Phase 1. HDF-010,
+  HDF-013, HDF-014 und HDF-015 nennen explizit bereits implementierte
+  Teilmengen; deren Restumfang bleibt offen. HDF-012 ist angrenzende
+  Plattformarbeit und nicht als fehlender DOM-Algorithmus eingeordnet.
+- Einschraenkung: Das Register bezeichnet sich als nicht exhaustive audit und
+  Deferred als spaeter wiederaufnehmbar, nicht als endgueltig ausgeschlossen.
+- Quelle: [Deferred-Register](../plans/html-dom-deferred.md),
+  [Abschlussplan Phase 1](../plans/html-dom-full-completion-plan.md) und
+  Nutzerfrage.
+
+### KP-667 - Ease-sortierter Umsetzungsplan bestaetigt
+
+- Dokumentiert am: 2026-11-27, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Bitte einen nach Implementierungseinfachheit sortierten Plan
+  fuer [html-dom-deferred.md](../plans/html-dom-deferred.md) erstellen.
+- Belegt: Der bestehende [HTML/DOM-Vollabschlussplan](../plans/html-dom-full-completion-plan.md)
+  bildet alle 15 HDF-Bereiche bereits in zehn Phasen ab. Die Reihenfolge ist
+  ausdruecklich eine grobe Aufwandsschaetzung, keine gemessene Kostenaussage;
+  Abhaengigkeiten koennen die Reihenfolge bestimmen. Der Plan dokumentiert,
+  dass Umfang und Reihenfolge am 2026-11-25 genehmigt wurden.
+- Planfolge: HDF-011 Parser-Recovery; HDF-015 Parent-Kontext-Markup;
+  HDF-002 DOM-Traversal/Range/Observer; HDF-014 Reveal plus HDF-013
+  Formularinteraktion; HDF-005 Namespaces/Foreign Content; HDF-003 Web IDL
+  plus HDF-001 Web Components; HDF-008 Fetch/CSP plus HDF-010 Script-Scheduling;
+  HDF-004 Frames plus HDF-009 Worker/Storage; HDF-006 Graphics plus HDF-007
+  Media; HDF-012 Accessibility und Abschlussaudit.
+- Belegt: Phase 1 ist laut Plan noch in Arbeit; die zuletzt gepruefte
+  Fortsetzung fand keinen neuen sicheren Parser-Einzelfall. Der bestehende
+  Plan wurde als Antwort referenziert, nicht dupliziert oder geaendert.
+- Quelle: [Deferred-Register](../plans/html-dom-deferred.md),
+  [HTML/DOM-Vollabschlussplan](../plans/html-dom-full-completion-plan.md),
+  fruehere Nutzerfreigabe und aktuelle Nutzerfrage.
+
+### KP-668 - HDF-015 outerHTML-Implementierung begonnen
+
+- Dokumentiert am: 2026-11-27, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: „start implementing“ nach Freigabe des ease-sortierten Plans.
+- Ableitung/Umsetzung: Die vorherige HDF-011-Pruefung hatte keinen konkreten
+  kleinen Recovery-Fall mit Regressionsevidenz ergeben. Fuer einen sicheren
+  Implementierungsbeginn wurde daher der naechste bounded Increment in HDF-015
+  gewaehlt: `outerHTML`; HDF-011 bleibt offen und HDF-015 ist noch nicht
+  abgeschlossen.
+- Belegt: Der Script-Facade-Getter serialisiert jetzt das ganze HTML-Element.
+  Der Setter parst gegen das Elternelement oder bei einem
+  `DocumentFragment`-Parent gegen einen Body-Kontext, macht bei abgetrennten
+  Elementen nach der String-Konvertierung nichts und weist Document-Parents
+  zurueck. Geparste Replacement-Fragmente werden vor der checked
+  `ReplaceChild`-Mutation vorgeprueft. Parsing-, Limit-, Cancellation- und
+  unsupported-Fehler behalten den bisherigen Baum. `insertAdjacentHTML()` ist
+  weiterhin nicht implementiert.
+- Belegt: Standards-/Subsystemdokumentation und HDF-015 wurden entsprechend
+  aktualisiert. Der gezielte TDD-Lauf zeigte zuerst die fehlende API; danach
+  bestanden drei `outerHTML`-Regressionsfaelle (Serialisierung/Elternkontext,
+  Fragment-Parent/Detached, Document-Parent/Parsefehler).
+- Validierung: Vor der abschliessenden Kompatibilitaetskorrektur fuer
+  `innerHTML`-Limitfehlermeldungen bestand `dotnet test VisualWeb.slnx
+--no-build` mit Exitcode 0; die Browser-Suite meldete 1.449 bestandene Tests
+  und gab fuer zwei CPU-Druckfaelle Skip-Meldungen aus. Nach der Korrektur
+  bestanden `dotnet build VisualWeb.slnx` mit null Warnungen/Fehlern,
+  Engine.Scripting.Tests 410/410 und
+  `dotnet format VisualWeb.slnx --verify-no-changes --no-restore --exclude
+third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
+  Aenderung; der letzte Patch betraf nur Script-Bindings.
+- Offen: `insertAdjacentHTML()` und weitere HDF-015-Kontexte/-Algorithmen;
+  DOMException-Namens-/Brand-Kompatibilitaet ist durch den vorhandenen
+  primitive-only Script-Fehlerpfad nicht zugesichert. Keine Commit-/Push-
+  Anweisung fuer diesen Implementierungsschritt.
+- Quelle: [HTML-Standardcache](../specs/cache/html.html#the-outerhtml-property),
+  [HTML/DOM-Guide](../docs/html-dom.md#bounded-element-innerhtml-and-outerhtml),
+  [Scripting-Guide](../docs/scripting.md#bounded-element-innerhtml-and-outerhtml),
+  [HDF-015](../plans/html-dom-deferred.md#hdf-015),
+  [Implementierung](../src/Engine/Engine.Scripting/DomBindings.cs) und
+  [Tests](../tests/Engine.Scripting.Tests/InnerHtmlTests.cs).
