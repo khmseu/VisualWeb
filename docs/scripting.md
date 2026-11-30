@@ -979,7 +979,8 @@ limit error never leaves a partially advanced cursor. See the cached DOM
 Standard [TreeWalker](../specs/cache/dom.html#interface-treewalker) and
 [traversal](../specs/cache/dom.html#traversal) sections.
 
-This is not a general DOM binding: `Range` and `MutationObserver` remain deferred.
+This is not a general DOM binding: only the bounded Range subset documented
+below is exposed; other Range operations and `MutationObserver` remain deferred.
 
 ## Bounded live NodeIterator
 
@@ -1006,11 +1007,11 @@ Limits are **1,024 retained iterators per host**, independently of the existing
 **8,192 work units per native mutation/registration operation**; and **65,536
 shared native work units per execution task** across both traversals,
 registration/pruning and iterator-aware mutation preflight. All script DOM
-bridge calls install the synchronous native mutation scope once an iterator
-is retained (and during creation); scopes include nested filter calls and
-dispose in nesting order. Existing hosts without iterators retain their prior
-mutation budgeting. Native callers outside script tasks must supply their own
-scope if they require bounded mutation work.
+bridge calls install the synchronous native mutation scope once an iterator or
+range is retained (and during creation); scopes include nested filter calls and
+dispose in nesting order. Hosts without retained iterators or ranges keep their
+prior mutation budgeting. Native callers outside script tasks must supply their
+own scope if they require bounded mutation work.
 
 The shared **4,096 DOM bridge/filter operations per task**, **1,024 node
 identities per host**, and existing input/output, cancellation and deadline
@@ -1028,10 +1029,47 @@ exceptions remain catchable as the original JavaScript value; already completed
 callback mutations are not rolled back. Disposal clears retained iterators and
 the private filter invoker. No CLR node, callback, type or exception is exposed.
 Full generated Web IDL constructors/prototypes, DOMException objects, unsupported
-node representations, Range and MutationObserver remain deferred. See cached
+node representations, other Range operations and MutationObserver remain
+deferred. See cached
 [NodeIterator](../specs/cache/dom.html#interface-nodeiterator),
 [traversal](../specs/cache/dom.html#traversal), and
 [callback interfaces](../specs/cache/webidl.html#js-callback-interface).
+
+## Bounded live Range
+
+Bound documents expose `document.createRange()` over the committed native
+`DomRange` subset. A new range is collapsed at `(document, 0)`. Its readonly
+`startContainer`, `startOffset`, `endContainer`, `endOffset`, and `collapsed`
+properties are live; `setStart`, `setEnd`, `collapse` (default `toStart=false`)
+and `compareBoundaryPoints` use native DOM ordering and mutation repair.
+`Range` constants are available on the interface object and range prototype.
+`Range` is not constructable. Boundary containers are limited to the supported
+native Document, DocumentFragment, Element, Text, Comment, and
+ProcessingInstruction nodes; DocumentType is rejected. Offsets and comparison
+modes use Web IDL unsigned-long/unsigned-short conversion, including UTF-16
+code-unit offsets. Disconnected roots reject comparison rather than producing
+an approximate order.
+
+The bridge retains at most **1,024 ranges per host**. Range creation and
+subsequent DOM calls install the native operation-wide bounded/cancellable
+mutation scope, sharing the existing **8,192 per-operation** and **65,536
+per-task** traversal/registration/mutation work budgets with TreeWalker and
+NodeIterator. Registration work can exhaust a task before the retention cap.
+The existing **4,096 bridge calls per task**, **1,024 node-wrapper identities
+per host**, callback/text, cancellation, deadline and caught-resource-failure
+latching rules apply. Before a boundary-setting operation commits, both
+prospective endpoint identities and ownership are preflighted; an identity or
+native mutation failure cannot publish a partially updated boundary. Adoption
+does not transfer wrapper ownership. Disposal clears the host's strong range
+retention; native registry links remain weak.
+
+Only this subset is bound. Range content extraction/insertion, selection,
+point/intersection queries, contextual fragments, detach and all other Range
+members remain deferred. Errors use the existing bounded bridge mapping, not
+DOMException objects; generated Web IDL constructors/prototypes and unsupported
+node representations remain deferred. See the cached DOM Standard
+[Range](../specs/cache/dom.html#interface-range) and
+[boundary point algorithms](../specs/cache/dom.html#concept-range-bp).
 
 ## Live bounded class tokens (phase 11j)
 

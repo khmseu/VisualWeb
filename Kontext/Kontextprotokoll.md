@@ -19707,3 +19707,33 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   bleiben offen; das Inkrement ist uncommitted.
 - Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
   Phase 3 und aktuelle Nutzeranweisung.
+
+### KP-678 - Native Range gepusht
+
+- Dokumentiert am: 2026-11-30, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Das native Live-Range-Fundament wurde als `2f951fc0` auf
+  `origin/main` gepusht. Der Commit-Hook formatierte das Deferred-Register
+  und die WHATWG-Roadmap und meldete anschliessend keine Probleme. Der
+  Arbeitsbaum war unmittelbar nach dem Push sauber.
+- Naechster Schritt: Die scriptseitige Anbindung des implementierten Range-
+  Teilumfangs unter den bestehenden Bridge- und Aufgabenbudgets wird
+  bearbeitet; Implementierung und Verifikation stehen noch aus.
+- Zwischenstand: Laut Implementierungsbericht wurde das begrenzte
+  scriptseitige Range-Binding fuer Erstellung, lebende Boundary-Werte,
+  Setzen, Collapse und Vergleich implementiert. Acht gezielte Range-,
+  474 Scripting-, 165 DOM- und 7.916 HTML-Tests, Solution-Build mit null
+  Warnungen und Fehlern sowie Formatpruefung bestanden. Der Review genehmigte
+  das Inkrement ohne Befunde. Lokaler und required-confined V8Smoke bestanden
+  ohne Range-spezifischen Smoke-Fall. Der Solution-Volltest endete mit
+  Exitcode 1: Ein URL-Binding-Test ueberschritt die V8-Deadline; 473 andere
+  Scripting-Tests und alle anderen ausgegebenen Testprojekte bestanden.
+  Zwei CPU-Druck-Tests erzeugten Skip-Meldungen trotz null gemeldeter
+  Browser-Skips. Der betroffene Test bestand isoliert; der erneute
+  Solution-Volltest bestand mit 18.141 gemeldeten Tests. Wiederum erschienen
+  zwei CPU-Druck-Skip-Meldungen trotz null gemeldeter Browser-Skips. Weitere
+  Range-Operationen und DOMException-Objekte bleiben offen; das Inkrement ist
+  uncommitted.
+- Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3 und aktuelle Nutzeranweisung.

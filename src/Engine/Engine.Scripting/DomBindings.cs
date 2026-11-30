@@ -56,6 +56,7 @@ internal sealed class DomBindings : IDisposable
     internal const int MaxNodes = 8192;
     internal const int MaxWalkers = 1024;
     internal const int MaxIterators = 1024;
+    internal const int MaxRanges = 1024;
     internal const int MaxWalkerTaskWork = 65536;
     internal const int MaxTextCharacters = 65536;
     internal const int MaxAttributes = 128;
@@ -68,6 +69,7 @@ internal sealed class DomBindings : IDisposable
     private readonly List<DomNode> nodes = [];
     private readonly List<DomTreeWalker> walkers = [];
     private readonly List<DomNodeIterator> iterators = [];
+    private readonly List<DomRange> ranges = [];
     // One private filter invoker: walker keys are nonnegative, iterator keys
     // are -(native iterator identity + 1). No callback object leaves V8.
     private Func<int, string, int>? invokeTraversalFilter;
@@ -118,7 +120,8 @@ internal sealed class DomBindings : IDisposable
 
     internal string Invoke(string operation, int handle, int other, int reference, string name, string value)
     {
-        var boundedMutations = iterators.Count != 0 || operation == "iterator-create";
+        var boundedMutations = iterators.Count != 0 || ranges.Count != 0
+            || operation is "iterator-create" or "range-create";
         try
         {
             if (traversalFailure is not null) { throw new ScriptLimitException(traversalFailure); }
@@ -180,6 +183,10 @@ internal sealed class DomBindings : IDisposable
                 "create-fragment" => Create("fragment", ""),
                 "walker-create" => CreateWalker(handle, unchecked((uint)other), name == "1"),
                 "iterator-create" => CreateIterator(handle, unchecked((uint)other), name == "1"),
+                "range-create" => CreateRange(),
+                "range-start-container" or "range-start-offset" or "range-end-container" or "range-end-offset"
+                    or "range-collapsed" or "range-set-start" or "range-set-end" or "range-collapse" or "range-compare"
+                    => RangeOperation(operation, handle, other, reference, name, value),
                 "iterator-root" or "iterator-reference" or "iterator-pointer" or "iterator-mask" or "iterator-filter"
                     or "iterator-detach" or "iterator-next" or "iterator-previous"
                     => IteratorOperation(operation, handle),
@@ -1077,7 +1084,107 @@ internal sealed class DomBindings : IDisposable
     public void Dispose()
     {
         lock (Owners) { Owners.Remove(document); }
-        identities.Clear(); nodes.Clear(); walkers.Clear(); iterators.Clear(); invokeTraversalFilter = null;
+        identities.Clear(); nodes.Clear(); walkers.Clear(); iterators.Clear(); ranges.Clear(); invokeTraversalFilter = null;
+    }
+
+    private string CreateRange()
+    {
+        if (ranges.Count >= MaxRanges) { throw new ScriptLimitException("Range retention limit exceeded."); }
+        var identity = Observe(ranges.Count.ToString(CultureInfo.InvariantCulture))!;
+        CheckWalkerDeadline();
+        ranges.Add(document.CreateRange());
+        return identity;
+    }
+
+    private string? RangeOperation(string operation, int handle, int other, int reference, string name, string value)
+    {
+        if (handle < 0 || handle >= ranges.Count) { throw new InvalidOperationException("Invalid private Range identity."); }
+        var range = ranges[handle];
+        CheckRangeOwnership(range);
+        switch (operation)
+        {
+            case "range-start-container": return Identity(range.StartContainer);
+            case "range-start-offset": return Observe(range.StartOffset.ToString(CultureInfo.InvariantCulture));
+            case "range-end-container": return Identity(range.EndContainer);
+            case "range-end-offset": return Observe(range.EndOffset.ToString(CultureInfo.InvariantCulture));
+            case "range-collapsed": return Observe(range.Collapsed ? "true" : "false");
+            case "range-set-start":
+            case "range-set-end":
+                {
+                    var node = Node(other);
+                    var offset = uint.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture);
+                    var candidates = operation == "range-set-start"
+                        ? new[] { node, range.EndContainer } : [range.StartContainer, node];
+                    var reservation = ReserveRangeIdentities(candidates);
+                    if (operation == "range-set-start") { range.SetStart(node, offset); }
+                    else { range.SetEnd(node, offset); }
+                    CheckRangeOwnership(range);
+                    CommitRangeIdentities([range.StartContainer, range.EndContainer], reservation);
+                    return "";
+                }
+            case "range-collapse":
+                {
+                    var toStart = name == "1";
+                    var boundary = toStart ? range.StartContainer : range.EndContainer;
+                    var reservation = ReserveRangeIdentities([boundary]);
+                    range.Collapse(toStart);
+                    CheckRangeOwnership(range);
+                    CommitRangeIdentities([range.StartContainer, range.EndContainer], reservation);
+                    return "";
+                }
+            case "range-compare":
+                {
+                    if (reference < 0 || reference >= ranges.Count)
+                    { throw new InvalidOperationException("Invalid private source Range identity."); }
+                    var source = ranges[reference];
+                    CheckRangeOwnership(source);
+                    var comparison = unchecked((DomRangeBoundaryComparison)(ushort)other);
+                    return Observe(range.CompareBoundaryPoints(comparison, source).ToString(CultureInfo.InvariantCulture));
+                }
+            default: throw new InvalidOperationException("Unknown private Range operation.");
+        }
+    }
+
+    private void CheckRangeOwnership(DomRange range)
+    {
+        if (range.RegisteredDocument != document)
+        { throw new InvalidOperationException("Range was adopted into another document."); }
+        CheckRangeNode(range.StartContainer);
+        CheckRangeNode(range.EndContainer);
+    }
+
+    private void CheckRangeNode(DomNode node)
+    {
+        if (node != document && node.OwnerDocument != document)
+        { throw new InvalidOperationException("Range boundary was adopted into another document."); }
+    }
+
+    private List<DomNode> ReserveRangeIdentities(IEnumerable<DomNode> candidates)
+    {
+        var additions = new List<DomNode>();
+        foreach (var node in candidates)
+        {
+            CheckRangeNode(node);
+            if (node != document && !identities.ContainsKey(node) && !additions.Contains(node))
+            { additions.Add(node); }
+        }
+        if (nodes.Count + additions.Count > MaxHandles)
+        { throw new ScriptLimitException("DOM wrapper identity limit exceeded."); }
+        for (var index = 0; index < additions.Count; index++)
+        { Budget(WrapperIdentity(nodes.Count + index + 1, additions[index])); }
+        return additions;
+    }
+
+    private void CommitRangeIdentities(IEnumerable<DomNode> endpoints, List<DomNode> reserved)
+    {
+        foreach (var node in endpoints)
+        {
+            if (node == document || identities.ContainsKey(node)) { continue; }
+            if (!reserved.Contains(node))
+            { throw new InvalidOperationException("Range endpoint identity was not preflighted."); }
+            nodes.Add(node);
+            identities.Add(node, nodes.Count);
+        }
     }
 
     internal const string Bootstrap = """
@@ -1092,7 +1199,9 @@ internal sealed class DomBindings : IDisposable
             const map = new Map(), brands = new WeakMap(), elementBrands = new WeakMap(), parentBrands = new WeakMap(),
                 characterBrands = new WeakMap(), textBrands = new WeakMap(), instructionBrands = new WeakMap(),
                 childBrands = new WeakMap(), doctypeBrands = new WeakMap(), hyperlinkBrands = new WeakMap(),
-                baseBrands = new WeakMap();
+                baseBrands = new WeakMap(), rangeBrands = new WeakMap();
+            const Range = function(){throw new TypeErrorCtor('Illegal constructor');},
+                rangePrototype = Range.prototype;
             const mapGet = Map.prototype.get, mapSet = Map.prototype.set;
             const brandGet = WeakMap.prototype.get, brandSet = WeakMap.prototype.set;
             const walkerFilters = new Map(), filterErrors = create(null);
@@ -1292,6 +1401,50 @@ internal sealed class DomBindings : IDisposable
                 call('iterator-detach', iteratorBrand(this));
             }});
             freeze(iteratorPrototype);
+            const rangeBrand = receiver => {
+                const id = apply(brandGet, rangeBrands, receiver);
+                if (id === undefined) throw new TypeErrorCtor('Illegal Range receiver');
+                return id;
+            };
+            define(rangePrototype, Symbol.toStringTag, {value: 'Range'});
+            for (const [property, operation] of [
+                ['startContainer', 'range-start-container'], ['startOffset', 'range-start-offset'],
+                ['endContainer', 'range-end-container'], ['endOffset', 'range-end-offset'],
+                ['collapsed', 'range-collapsed']
+            ]) define(rangePrototype, property, {enumerable: true, get() {
+                const result = call(operation, rangeBrand(this));
+                return property === 'startContainer' || property === 'endContainer'
+                    ? wrap(result) : property === 'collapsed' ? result === 'true' : +result;
+            }});
+            for (const [name, value] of [
+                ['START_TO_START', 0], ['START_TO_END', 1], ['END_TO_END', 2], ['END_TO_START', 3]
+            ]) {
+                define(rangePrototype, name, {value, enumerable: true});
+                define(Range, name, {value, enumerable: true});
+            }
+            define(rangePrototype, 'setStart', {enumerable: true, value: function(node, offset) {
+                const id = rangeBrand(this); required(arguments.length, 2);
+                const nodeId = brand(node), convertedOffset = (+offset) >>> 0;
+                call('range-set-start', id, string(convertedOffset), nodeId);
+            }});
+            define(rangePrototype, 'setEnd', {enumerable: true, value: function(node, offset) {
+                const id = rangeBrand(this); required(arguments.length, 2);
+                const nodeId = brand(node), convertedOffset = (+offset) >>> 0;
+                call('range-set-end', id, string(convertedOffset), nodeId);
+            }});
+            define(rangePrototype, 'collapse', {enumerable: true, value: function() {
+                const id = rangeBrand(this);
+                const toStart = arguments[0];
+                const converted = toStart === undefined ? false : !!toStart;
+                call('range-collapse', id, '', -1, -1, converted ? '1' : '0');
+            }});
+            define(rangePrototype, 'compareBoundaryPoints', {enumerable: true, value: function(how, sourceRange) {
+                const id = rangeBrand(this); required(arguments.length, 2);
+                const convertedHow = (+how) & 0xFFFF, sourceId = rangeBrand(sourceRange);
+                return +call('range-compare', id, '', convertedHow, sourceId);
+            }});
+            freeze(rangePrototype);
+            freeze(Range);
             const lists = new WeakMap(), listPrototype = create(null);
             const listBrand = receiver => {
                 const values = apply(brandGet, lists, receiver);
@@ -1648,6 +1801,12 @@ internal sealed class DomBindings : IDisposable
             define(document, 'createDocumentFragment', {enumerable: true, value: function() {
                 documentBrand(this); return wrap(call('create-fragment', 0));
             }});
+            define(document, 'createRange', {enumerable: true, value: function() {
+                documentBrand(this);
+                const id = +call('range-create', 0), range = create(rangePrototype);
+                apply(brandSet, rangeBrands, range, id);
+                return range;
+            }});
             for (const [method, operation, cursorPrototype, cursorBrands, iterator] of [
                 ['createTreeWalker', 'walker-create', walkerPrototype, walkerBrands, false],
                 ['createNodeIterator', 'iterator-create', iteratorPrototype, iteratorBrands, true]
@@ -1671,6 +1830,7 @@ internal sealed class DomBindings : IDisposable
                 return wrap(call('create-instruction',0,convertedData,-1,-1,convertedTarget));
             }});
             define(globalThis, 'document', { value: document, enumerable: true });
+            define(globalThis, 'Range', {value: Range, enumerable: true});
             const wrapperLookup = value => wrap(value);
             define(wrapperLookup, 'invokeTraversalFilter', {value: (walkerId, nodeIdentity) => {
                 const filter = apply(mapGet, walkerFilters, walkerId);

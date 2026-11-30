@@ -452,8 +452,8 @@ The internal prospective-cursor validator sees the result and repaired reference
 node/before-pointer after filtering, before publication; a cursor mutation
 inside that validator rejects publication. Public native signatures and ordinary
 unscoped behavior remain compatible. Engine.Scripting now installs this scope
-around iterator-aware script DOM calls and shares work with both traversal
-interfaces, including nested filters.
+around iterator- and range-aware script DOM calls and shares work with both traversal
+interfaces and live Range repair, including nested filters.
 
 The current increment exposes a bounded script-facing `TreeWalker` over this native cursor.
 Its `root` must be a branded node owned by the bound document; detached nodes
@@ -497,7 +497,7 @@ registration, and 65,536 task-shared units across traversals, registry work and
 iterator-aware native mutation preflight. Registration may hit task work before
 lifetime retention. The existing callback/text/identity/deadline limits apply.
 See [NodeIterator scripting scope](scripting.md#bounded-live-nodeiterator).
-Engine.Dom now provides a native-only live `Range` foundation for supported
+Engine.Dom provides a native-only live `Range` foundation for supported
 node types (Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is explicitly rejected as a boundary
 container): document creation, validated start/end boundaries, collapse and
@@ -505,14 +505,24 @@ boundary-point comparison, plus preflighted live repair across checked
 insertion/removal/replacement/moves/adoption, CharacterData replacement,
 `splitText` and `normalize`. Registered ranges share the existing internal
 operation-wide mutation work and cancellation scope; repair and tree/data/
-ownership writes commit together. This does not implement Range content
-operations, selection and point/intersection queries, contextual fragment or
-detach methods, any other Range members, script-facing Range bindings, or
-MutationObserver. No conformance claim beyond this subset is made.
+ownership writes commit together.
+
+The bounded script facade exposes `document.createRange()`, readonly live
+boundary/collapsed properties, `setStart`, `setEnd`, `collapse`,
+`compareBoundaryPoints`, and the four Range constants. It uses the same
+supported-node set, validates both endpoints, preflights prospective wrapper
+identities and shares the iterator traversal/registration/mutation budgets.
+The host retains ranges strongly only for their bounded lifetime; native
+registry links are weak. Other Range members—including content operations,
+selection, point/intersection queries, contextual fragments and detach—and
+MutationObserver remain deferred. DOMException objects, generated Web IDL and
+unsupported node representations are not implied. No conformance claim beyond
+the documented subset is made.
 Attribute, CDATA, entity and notation nodes are not represented
 by the native DOM subset. See the cached DOM Standard
 [Traversal](../specs/cache/dom.html#traversal),
-[NodeIterator](../specs/cache/dom.html#interface-nodeiterator) and
+[NodeIterator](../specs/cache/dom.html#interface-nodeiterator),
+[Range](../specs/cache/dom.html#interface-range) and
 [TreeWalker](../specs/cache/dom.html#interface-treewalker) sections.
 
 `DomDocument.CreateElement("template")` returns a native

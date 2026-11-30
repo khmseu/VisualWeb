@@ -101,6 +101,13 @@ Phase 11v adds shallow/deep cloneNode on branded non-Document wrappers.
 It preflights the copied tree, per-element attributes, shared primitive text,
 identity and cancellation before detached native cloning. Parent links and
 listeners do not copy; cloning Document facades is explicitly unsupported.
+Phase 11x binds only the native live-Range subset: `document.createRange`,
+readonly live endpoints/collapsed state, `setStart`, `setEnd`, `collapse`,
+`compareBoundaryPoints`, and the four constants. Range registration and
+iterator-aware mutations share the private primitive-only bridge's bounded
+work, identity, ownership, cancellation/deadline and failure-latching rules.
+Range content operations and other members, DOMException objects, and
+MutationObserver remain deferred.
 The current increment exposes a bounded script-facing TreeWalker over native
 DomTreeWalker: all seven navigation methods, readonly root/whatToShow/filter
 and settable currentNode, with live owner-checked node wrappers. Filters may be
@@ -140,11 +147,12 @@ are reserved together before publication, and caught resource failures inside
 filters prevent publication and latch task failure. Already completed callback
 mutations are not rolled back. Disposal clears retention and the private invoker.
 No new CLR bridge is exposed. Full generated Web IDL/DOMException objects,
-script-facing Range operations and MutationObserver remain deferred; Engine.Dom
-provides only the documented native Range foundation. See the cached DOM Standard
+other Range operations and MutationObserver remain deferred; the bounded
+script Range subset is described above. See the cached DOM Standard
 [Traversal](../../../specs/cache/dom.html#traversal),
 [NodeFilter](../../../specs/cache/dom.html#interface-nodefilter) and
-[TreeWalker](../../../specs/cache/dom.html#interface-treewalker) sections.
+[TreeWalker](../../../specs/cache/dom.html#interface-treewalker),
+[Range](../../../specs/cache/dom.html#interface-range) sections.
 WHATWG URL completion phase 5 adds branded native-JavaScript `URL` and
 `URLSearchParams` facades over the Core URL APIs, including live searchParams
 linkage, URL static methods, USVString conversion, mutable component attributes

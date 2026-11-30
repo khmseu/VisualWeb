@@ -162,12 +162,15 @@ callback/text/identity, cancellation/deadline, failure latching and atomic
 mutation/publication limits apply. See [NodeIterator](scripting.md#bounded-live-nodeiterator).
 The native `Range` foundation supports creation, validated live boundaries,
 collapse/comparison, and preflighted repair for the represented node types
-across checked tree and CharacterData mutations. Range content operations and
-all other Range members, script-facing Range, and `MutationObserver` remain
-unsupported.
-The rough DOM estimate is unchanged. The summary table's Range deferral refers
-to all other Range operations and scripting API, not the native foundation
-described here.
+across checked tree and CharacterData mutations. The bounded script binding
+exposes `document.createRange()`, live readonly endpoints/collapsed state,
+`setStart`, `setEnd`, `collapse`, `compareBoundaryPoints`, and the four
+constants, with wrapper identity/ownership preflight and shared cancellable
+mutation budgets. Range content operations and other Range members, plus
+`MutationObserver`, remain unsupported. The rough DOM estimate is unchanged.
+The summary table's shorthand "Range remains deferred" refers only to the
+remaining operations; the documented subset above is implemented. See
+[Bounded live Range](scripting.md#bounded-live-range).
 
 Script-facing `Element.innerHTML` and `outerHTML` use context-sensitive
 [HTML fragment parsing](../specs/cache/html.html#parsing-html-fragments) and
