@@ -19649,3 +19649,34 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   fehlen. Das native Inkrement ist uncommitted.
 - Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
   Phase 3 und aktuelle Nutzeranweisung.
+
+### KP-676 - Iterator-Vorpruefung gepusht
+
+- Dokumentiert am: 2026-11-30, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Die native Iterator-Vorpruefung wurde als `377565ff` auf
+  `origin/main` gepusht. Der Commit-Hook meldete keine Probleme; der
+  Arbeitsbaum war unmittelbar nach dem Push sauber.
+- Naechster Schritt: Die scriptseitige NodeIterator-Integration auf der
+  geprueften nativen Grundlage wird fortgesetzt. Implementierung und
+  Verifikation des Bindings stehen noch aus.
+- Zwischenstand: Laut Implementierungsbericht wurde das begrenzte
+  scriptseitige NodeIterator-Binding mit gemeinsamen Traversal- und
+  Mutationsbudgets, Filtern und lebendem Cursor implementiert. 50 gezielte
+  Iterator-/Walker-Tests, 466 Scripting-, 152 DOM- und 7.916 HTML-Tests,
+  Solution-Build mit null Warnungen und Fehlern sowie Formatpruefung
+  bestanden. Der Review genehmigte das Inkrement und empfahl einen expliziten
+  Test fuer den Austausch von `acceptNode`; dieser wurde ergaenzt und der
+  Scripting-Testlauf bestand mit 466 Tests. Lokaler und required-confined
+  V8Smoke bestanden ohne NodeIterator-spezifischen Smoke-Fall. Der
+  Solution-Volltest endete mit Exitcode 1, weil die Paint-Testentdeckung
+  durch ungueltige JSON-Ausgabe nach einer Thread-Wartemeldung scheiterte;
+  alle anderen ausgegebenen Testprojekte bestanden. Zwei CPU-Druck-Tests
+  erzeugten Skip-Meldungen trotz null gemeldeter Browser-Skips. Ein
+  isolierter Paint-Testlauf bestand mit 90 Tests. Der erneute
+  Solution-Volltest bestand mit 18.120 gemeldeten Tests; wiederum erschienen
+  zwei CPU-Druck-Skip-Meldungen trotz null gemeldeter Browser-Skips. Die
+  Aenderungen sind uncommitted.
+- Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3 und aktuelle Nutzeranweisung.

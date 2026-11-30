@@ -933,13 +933,9 @@ Sources: cached `dom`, [Node](https://dom.spec.whatwg.org/#interface-node),
 
 ## Bounded live TreeWalker
 
-The native NodeIterator prerequisite now includes operation-wide work/
-cancellation preflight for registry and mutation repairs, and prospective
-result/reference/pointer validation. These internal hooks are not installed by
-this host yet; they do not expose `createNodeIterator` or a script NodeIterator.
-The separate bounded binding increment must integrate scope lifetime, shared
-work, callbacks, ownership, failure latching and disposal through the existing
-private primitive bridge. See [HTML and DOM](html-dom.md).
+TreeWalker and [NodeIterator](#bounded-live-nodeiterator) reuse one private
+NodeFilter invoker and share task traversal work. The iterator binding also
+installs the native operation-wide mutation preflight described below.
 
 Bound document facades expose `createTreeWalker(root, whatToShow, filter)`
 over the native `DomTreeWalker`. The root must be a branded node owned by the
@@ -983,8 +979,59 @@ limit error never leaves a partially advanced cursor. See the cached DOM
 Standard [TreeWalker](../specs/cache/dom.html#interface-treewalker) and
 [traversal](../specs/cache/dom.html#traversal) sections.
 
-This is not a general traversal binding: script-facing `NodeIterator`, `Range`
-and `MutationObserver` remain deferred.
+This is not a general DOM binding: `Range` and `MutationObserver` remain deferred.
+
+## Bounded live NodeIterator
+
+Bound documents provide `createNodeIterator(root, whatToShow, filter)` over
+native `DomNodeIterator`, with readonly `root`, `referenceNode`,
+`pointerBeforeReferenceNode`, `whatToShow`, and `filter`, plus `nextNode`,
+`previousNode`, and the compatibility no-op `detach`. Traversal starts before
+the root and includes it when accepted. It uses existing supported node types
+and `NodeFilter` masks. Both reject and skip omit only the candidate, never its
+descendants. Function/object filters, dynamic `acceptNode` lookup, callback
+`this`, unsigned-short return conversion, exact thrown values and reentrancy
+checks reuse TreeWalker's private primitive-only filter machinery.
+
+Removal repairs the live reference and active candidate pointers, including
+the before-pointer following-node and after-pointer previous-descendant cases.
+Replacement, moves, fragment transfer, textContent/title, markup replacement,
+splitText and normalization use the committed native repair algorithms.
+Detached roots remain usable; foreign/adopted roots and references reject
+every member. Native adoption/removal outside a script task remains observable
+but does not transfer wrapper or host ownership.
+
+Limits are **1,024 retained iterators per host**, independently of the existing
+1,024 TreeWalker cap; **8,192 traversal work units per navigation** and
+**8,192 work units per native mutation/registration operation**; and **65,536
+shared native work units per execution task** across both traversals,
+registration/pruning and iterator-aware mutation preflight. All script DOM
+bridge calls install the synchronous native mutation scope once an iterator
+is retained (and during creation); scopes include nested filter calls and
+dispose in nesting order. Existing hosts without iterators retain their prior
+mutation budgeting. Native callers outside script tasks must supply their own
+scope if they require bounded mutation work.
+
+The shared **4,096 DOM bridge/filter operations per task**, **1,024 node
+identities per host**, and existing input/output, cancellation and deadline
+budgets also apply. Registration work is charged: creating 180 iterators in
+one otherwise-empty task uses 64,980 units; a 181st exceeds task work even
+though lifetime retention is not full. A new task resets work, not retention.
+`detach` does not release or recycle an iterator.
+
+Result and prospective reference identities/ownership are preflighted together
+before cursor publication, including reference changes made during callback
+return conversion. Caught resource failures latch the task and prevent cursor
+publication even when caught inside a filter. Native mutation work/cancellation
+failures occur before tree/data/ownership/repair writes. Ordinary callback
+exceptions remain catchable as the original JavaScript value; already completed
+callback mutations are not rolled back. Disposal clears retained iterators and
+the private filter invoker. No CLR node, callback, type or exception is exposed.
+Full generated Web IDL constructors/prototypes, DOMException objects, unsupported
+node representations, Range and MutationObserver remain deferred. See cached
+[NodeIterator](../specs/cache/dom.html#interface-nodeiterator),
+[traversal](../specs/cache/dom.html#traversal), and
+[callback interfaces](../specs/cache/webidl.html#js-callback-interface).
 
 ## Live bounded class tokens (phase 11j)
 

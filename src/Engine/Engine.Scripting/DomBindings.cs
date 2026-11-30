@@ -55,6 +55,7 @@ internal sealed class DomBindings : IDisposable
     internal const int MaxCalls = 4096;
     internal const int MaxNodes = 8192;
     internal const int MaxWalkers = 1024;
+    internal const int MaxIterators = 1024;
     internal const int MaxWalkerTaskWork = 65536;
     internal const int MaxTextCharacters = 65536;
     internal const int MaxAttributes = 128;
@@ -66,9 +67,13 @@ internal sealed class DomBindings : IDisposable
     private readonly Dictionary<DomNode, int> identities = [];
     private readonly List<DomNode> nodes = [];
     private readonly List<DomTreeWalker> walkers = [];
-    private Func<int, string, int>? invokeWalkerFilter;
+    private readonly List<DomNodeIterator> iterators = [];
+    // One private filter invoker: walker keys are nonnegative, iterator keys
+    // are -(native iterator identity + 1). No callback object leaves V8.
+    private Func<int, string, int>? invokeTraversalFilter;
+    private DomNodeIterator.TraversalWork iteratorWork = new(MaxWalkerTaskWork);
     private DomTreeWalker.TraversalWork walkerWork = new(MaxWalkerTaskWork);
-    private string? walkerFailure;
+    private string? traversalFailure;
     private int calls;
     private int characters;
     private CancellationToken cancellation;
@@ -102,22 +107,27 @@ internal sealed class DomBindings : IDisposable
     {
         calls = 0; characters = 0; cancellation = cancellationToken;
         executionStarted = started; executionTimeout = timeout;
-        walkerWork = new(MaxWalkerTaskWork); walkerFailure = null;
+        iteratorWork = new(MaxWalkerTaskWork);
+        walkerWork = new(MaxWalkerTaskWork, iteratorWork); traversalFailure = null;
     }
 
-    internal string? WalkerFailure => walkerFailure;
+    internal string? TraversalFailure => traversalFailure;
 
-    internal void SetWalkerFilterInvoker(Func<int, string, int> invoker)
-        => invokeWalkerFilter = invoker ?? throw new ArgumentNullException(nameof(invoker));
+    internal void SetTraversalFilterInvoker(Func<int, string, int> invoker)
+        => invokeTraversalFilter = invoker ?? throw new ArgumentNullException(nameof(invoker));
 
     internal string Invoke(string operation, int handle, int other, int reference, string name, string value)
     {
+        var boundedMutations = iterators.Count != 0 || operation == "iterator-create";
         try
         {
-            if (walkerFailure is not null) { throw new ScriptLimitException(walkerFailure); }
+            if (traversalFailure is not null) { throw new ScriptLimitException(traversalFailure); }
             if (++calls > MaxCalls) { throw new ScriptLimitException("DOM callback count limit exceeded."); }
             Budget(name); Budget(value);
             cancellation.ThrowIfCancellationRequested();
+            if (boundedMutations) { CheckWalkerDeadline(); }
+            using var mutationScope = boundedMutations
+                ? DomNodeIterator.BeginMutationPreflight(MaxNodes, iteratorWork, cancellation) : null;
             var result = operation switch
             {
                 "lookup" => Lookup(value),
@@ -169,6 +179,10 @@ internal sealed class DomBindings : IDisposable
                 "document-doctype" => DocumentDoctype(),
                 "create-fragment" => Create("fragment", ""),
                 "walker-create" => CreateWalker(handle, unchecked((uint)other), name == "1"),
+                "iterator-create" => CreateIterator(handle, unchecked((uint)other), name == "1"),
+                "iterator-root" or "iterator-reference" or "iterator-pointer" or "iterator-mask" or "iterator-filter"
+                    or "iterator-detach" or "iterator-next" or "iterator-previous"
+                    => IteratorOperation(operation, handle),
                 "walker-root" or "walker-current" or "walker-mask" or "walker-filter" or "walker-set"
                     or "walker-parent" or "walker-first-child" or "walker-last-child" or "walker-previous-sibling"
                     or "walker-next-sibling" or "walker-previous-node" or "walker-next-node"
@@ -205,7 +219,7 @@ internal sealed class DomBindings : IDisposable
             };
             return result is null ? "null:" : "ok:" + result;
         }
-        catch (WalkerFilterCallbackException exception)
+        catch (TraversalFilterCallbackException exception)
         { return "throw:" + exception.Identity.ToString(CultureInfo.InvariantCulture); }
         catch (FormatException exception) { return "syntax:" + exception.Message; }
         catch (UnsupportedHtmlException exception) { return "unsupported:" + exception.Message; }
@@ -213,7 +227,13 @@ internal sealed class DomBindings : IDisposable
         { return "error:DOM operation canceled."; }
         catch (ScriptLimitException exception)
         {
-            if (operation.StartsWith("walker-", StringComparison.Ordinal)) { walkerFailure ??= exception.Message; }
+            if (boundedMutations || operation.StartsWith("walker-", StringComparison.Ordinal))
+            { traversalFailure ??= exception.Message; }
+            return "error:" + exception.Message;
+        }
+        catch (InvalidOperationException exception) when (exception.Message == "NodeIterator traversal work limit exceeded.")
+        {
+            traversalFailure ??= exception.Message;
             return "error:" + exception.Message;
         }
         catch (Exception exception) when (exception is DomException or InvalidOperationException
@@ -232,25 +252,78 @@ internal sealed class DomBindings : IDisposable
         CheckWalkerDeadline();
         var walkerId = walkers.Count;
         Func<DomNode, DomFilterResult>? filter = null;
-        if (hasFilter) { filter = node => FilterWalker(walkerId, node); }
+        if (hasFilter) { filter = node => FilterTraversal(walkerId, node); }
         walkers.Add(document.CreateTreeWalker(root, mask, filter));
         return identity;
     }
 
-    private DomFilterResult FilterWalker(int walkerId, DomNode node)
+    private DomFilterResult FilterTraversal(int filterKey, DomNode node)
     {
         CheckWalkerNode(node);
         CheckWalkerDeadline();
         if (++calls > MaxCalls) { throw new ScriptLimitException("DOM callback count limit exceeded."); }
-        var result = invokeWalkerFilter?.Invoke(walkerId, Identity(node))
-            ?? throw new InvalidOperationException("TreeWalker filter bridge is unavailable.");
+        var result = invokeTraversalFilter?.Invoke(filterKey, Identity(node))
+            ?? throw new InvalidOperationException("NodeFilter bridge is unavailable.");
         CheckWalkerDeadline();
         CheckWalkerNode(node);
-        if (result < 0) { throw new WalkerFilterCallbackException(-result); }
+        if (result < 0) { throw new TraversalFilterCallbackException(-result); }
         return (DomFilterResult)result;
     }
 
-    private sealed class WalkerFilterCallbackException(int identity) : Exception
+    private string CreateIterator(int rootHandle, uint mask, bool hasFilter)
+    {
+        var root = Node(rootHandle);
+        if (iterators.Count >= MaxIterators) { throw new ScriptLimitException("NodeIterator retention limit exceeded."); }
+        var iteratorId = iterators.Count;
+        var identity = Observe(iteratorId.ToString(CultureInfo.InvariantCulture))!;
+        CheckWalkerDeadline();
+        Func<DomNode, DomFilterResult>? filter = hasFilter ? node => FilterTraversal(-iteratorId - 1, node) : null;
+        iterators.Add(document.CreateNodeIterator(root, mask, filter));
+        return identity;
+    }
+
+    private string? IteratorOperation(string operation, int handle)
+    {
+        if (handle < 0 || handle >= iterators.Count) { throw new InvalidOperationException("Invalid private NodeIterator identity."); }
+        var iterator = iterators[handle];
+        CheckWalkerNode(iterator.Root);
+        CheckWalkerNode(iterator.ReferenceNode);
+        if (operation == "iterator-root") { return Identity(iterator.Root); }
+        if (operation == "iterator-reference") { return Identity(iterator.ReferenceNode); }
+        if (operation == "iterator-pointer") { return Observe(iterator.PointerBeforeReferenceNode ? "true" : "false"); }
+        if (operation == "iterator-mask") { return Observe(iterator.WhatToShow.ToString(CultureInfo.InvariantCulture)); }
+        if (operation == "iterator-filter") { return null; }
+        if (operation == "iterator-detach") { iterator.Detach(); return ""; }
+        string? identity = null;
+        var result = iterator.Traverse(operation["iterator-".Length..], MaxNodes, iteratorWork, cancellation,
+            (node, reference, _) =>
+            {
+                CheckWalkerNode(iterator.Root);
+                identity = IteratorResultIdentity(node, reference);
+                CheckWalkerDeadline();
+            });
+        return result is null ? Identity(null) : identity!;
+    }
+
+    private string IteratorResultIdentity(DomNode result, DomNode reference)
+    {
+        CheckWalkerNode(result); CheckWalkerNode(reference);
+        var additions = new List<DomNode>(2);
+        foreach (var node in new[] { result, reference })
+        {
+            if (node != document && !identities.ContainsKey(node) && !additions.Contains(node)) { additions.Add(node); }
+        }
+        if (additions.Count > MaxHandles - nodes.Count) { throw new ScriptLimitException("DOM wrapper identity limit exceeded."); }
+        var handle = result == document ? 0 : identities.TryGetValue(result, out var known)
+            ? known : nodes.Count + additions.IndexOf(result) + 1;
+        var identity = WrapperIdentity(handle, result);
+        Budget(identity);
+        CheckWalkerDeadline();
+        foreach (var node in additions) { nodes.Add(node); identities.Add(node, nodes.Count); }
+        return identity;
+    }
+
+    private sealed class TraversalFilterCallbackException(int identity) : Exception
     {
         internal int Identity { get; } = identity;
     }
@@ -258,14 +331,15 @@ internal sealed class DomBindings : IDisposable
     private void CheckWalkerNode(DomNode node)
     {
         if (node != document && node.OwnerDocument != document)
-        { throw new InvalidOperationException("TreeWalker node was adopted into another document."); }
+        { throw new InvalidOperationException("Traversal node was adopted into another document."); }
     }
 
     private void CheckWalkerDeadline()
     {
         cancellation.ThrowIfCancellationRequested();
+        if (traversalFailure is not null) { throw new ScriptLimitException(traversalFailure); }
         if (Stopwatch.GetElapsedTime(executionStarted) >= executionTimeout)
-        { throw new ScriptLimitException("TreeWalker execution deadline exceeded."); }
+        { throw new ScriptLimitException("DOM traversal execution deadline exceeded."); }
     }
 
     private string? WalkerOperation(string operation, int handle, int other)
@@ -1003,7 +1077,7 @@ internal sealed class DomBindings : IDisposable
     public void Dispose()
     {
         lock (Owners) { Owners.Remove(document); }
-        identities.Clear(); nodes.Clear(); walkers.Clear(); invokeWalkerFilter = null;
+        identities.Clear(); nodes.Clear(); walkers.Clear(); iterators.Clear(); invokeTraversalFilter = null;
     }
 
     internal const string Bootstrap = """
@@ -1190,6 +1264,34 @@ internal sealed class DomBindings : IDisposable
                 return wrap(call(operation, walkerBrand(this)));
             }});
             freeze(walkerPrototype);
+            const iteratorBrands = new WeakMap(), iteratorPrototype = create(null);
+            const iteratorBrand = receiver => {
+                const id = apply(brandGet, iteratorBrands, receiver);
+                if (id === undefined) throw new TypeErrorCtor('Illegal NodeIterator receiver');
+                return id;
+            };
+            for (const [property, operation] of [
+                ['root', 'iterator-root'], ['referenceNode', 'iterator-reference']
+            ]) define(iteratorPrototype, property, {enumerable: true,
+                get() {return wrap(call(operation, iteratorBrand(this)));}});
+            define(iteratorPrototype, 'pointerBeforeReferenceNode', {enumerable: true,
+                get() {return call('iterator-pointer', iteratorBrand(this)) === 'true';}});
+            define(iteratorPrototype, 'whatToShow', {enumerable: true,
+                get() {return +call('iterator-mask', iteratorBrand(this));}});
+            define(iteratorPrototype, 'filter', {enumerable: true, get() {
+                const id = iteratorBrand(this);
+                call('iterator-filter', id);
+                return apply(mapGet, walkerFilters, -id - 1) ?? null;
+            }});
+            for (const [method, operation] of [
+                ['nextNode', 'iterator-next'], ['previousNode', 'iterator-previous']
+            ]) define(iteratorPrototype, method, {enumerable: true, value: function() {
+                return wrap(call(operation, iteratorBrand(this)));
+            }});
+            define(iteratorPrototype, 'detach', {enumerable: true, value: function() {
+                call('iterator-detach', iteratorBrand(this));
+            }});
+            freeze(iteratorPrototype);
             const lists = new WeakMap(), listPrototype = create(null);
             const listBrand = receiver => {
                 const values = apply(brandGet, lists, receiver);
@@ -1546,19 +1648,22 @@ internal sealed class DomBindings : IDisposable
             define(document, 'createDocumentFragment', {enumerable: true, value: function() {
                 documentBrand(this); return wrap(call('create-fragment', 0));
             }});
-            define(document, 'createTreeWalker', {enumerable: true, value: function(root, whatToShow, filter) {
+            for (const [method, operation, cursorPrototype, cursorBrands, iterator] of [
+                ['createTreeWalker', 'walker-create', walkerPrototype, walkerBrands, false],
+                ['createNodeIterator', 'iterator-create', iteratorPrototype, iteratorBrands, true]
+            ]) define(document, method, {enumerable: true, value: function(root, whatToShow, filter) {
                 documentBrand(this); required(arguments.length, 1);
                 const rootId = brand(root);
                 const mask = whatToShow === undefined ? 0xFFFFFFFF : (+whatToShow) >>> 0;
                 const convertedFilter = filter == null ? null : filter;
                 if (convertedFilter !== null && typeof convertedFilter !== 'object' &&
                     typeof convertedFilter !== 'function')
-                    throw new TypeErrorCtor('TreeWalker filter must be an object');
-                const id = +call('walker-create', rootId, '', mask | 0, -1, convertedFilter === null ? '0' : '1');
-                apply(mapSet, walkerFilters, id, convertedFilter);
-                const walker = create(walkerPrototype);
-                apply(brandSet, walkerBrands, walker, id);
-                return walker;
+                    throw new TypeErrorCtor('Traversal filter must be an object');
+                const id = +call(operation, rootId, '', mask | 0, -1, convertedFilter === null ? '0' : '1');
+                apply(mapSet, walkerFilters, iterator ? -id - 1 : id, convertedFilter);
+                const cursor = create(cursorPrototype);
+                apply(brandSet, cursorBrands, cursor, id);
+                return cursor;
             }});
             define(document, 'createProcessingInstruction', {enumerable: true, value: function(target, data) {
                 documentBrand(this); required(arguments.length, 2);
@@ -1567,7 +1672,7 @@ internal sealed class DomBindings : IDisposable
             }});
             define(globalThis, 'document', { value: document, enumerable: true });
             const wrapperLookup = value => wrap(value);
-            define(wrapperLookup, 'invokeTreeWalkerFilter', {value: (walkerId, nodeIdentity) => {
+            define(wrapperLookup, 'invokeTraversalFilter', {value: (walkerId, nodeIdentity) => {
                 const filter = apply(mapGet, walkerFilters, walkerId);
                 try {
                     let callback = filter, receiver;
@@ -1576,7 +1681,7 @@ internal sealed class DomBindings : IDisposable
                         receiver = filter;
                     }
                     if (typeof callback !== 'function')
-                        throw new TypeErrorCtor('TreeWalker acceptNode is not callable');
+                        throw new TypeErrorCtor('NodeFilter acceptNode is not callable');
                     const node = wrap(nodeIdentity);
                     return (+apply(callback, receiver, node)) & 0xFFFF;
                 } catch (exception) {

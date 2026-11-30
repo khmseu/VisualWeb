@@ -109,7 +109,7 @@ record of its completed, bounded scope.
 3. **Phase 3: Live DOM inspection and mutation** — HDF-002; medium to high.
    - **Objective:** Implement traversal interfaces first, then ranges and
      mutation observers, including their live mutation semantics.
-   - **Status:** The current increment provides a script-facing TreeWalker over
+   - **Status:** Implemented bounded script-facing TreeWalker over
      native DomTreeWalker, with all seven navigation methods, readonly
      root/whatToShow/filter and settable currentNode. Filters accept null,
      callable functions and callback-interface objects with dynamically read
@@ -126,15 +126,24 @@ record of its completed, bounded scope.
      repairs before any writes, including normalization, replace-all, fragment
      transfer, nested template contents, title/textContent and splitText.
      An internal synchronous thread-owned scope supplies per-operation and
-     shared traversal work/cancellation; it is not installed by the scripting
-     host yet. Prospective precommit validation covers the result and repaired
-     reference/pointer after filter mutation. Its script binding
-     remains unimplemented. Script-facing NodeIterator, Range and
-     MutationObserver remain unimplemented. DOMException objects remain
+     shared traversal work/cancellation. The current increment adds the
+     script-facing NodeIterator: readonly root/referenceNode/pointerBeforeReferenceNode/
+     whatToShow/filter, nextNode/previousNode and no-op detach. Both skip/reject
+     omit candidates without pruning descendants. It reuses the private filter
+     invoker and installs native mutation scopes through nested script callbacks.
+     Prospective validation reserves result/reference identities before cursor
+     publication. Limits are 1,024 iterators/host separately from walkers,
+     8,192 units/navigation and per native mutation/registration operation,
+     65,536 task-shared units across both traversals, registry work and
+     iterator-aware mutations, plus existing callback/text/identity budgets.
+     Creation charges registration work; caught failures inside callbacks
+     prevent publication and latch task failure. Disposal clears host retention.
+     Range and MutationObserver remain unimplemented. DOMException objects remain
      deferred. See the cached DOM Standard
      [Traversal](../specs/cache/dom.html#traversal),
-     [NodeFilter](../specs/cache/dom.html#interface-nodefilter) and
-     [TreeWalker](../specs/cache/dom.html#interface-treewalker).
+     [NodeFilter](../specs/cache/dom.html#interface-nodefilter),
+     [TreeWalker](../specs/cache/dom.html#interface-treewalker) and
+     [NodeIterator](../specs/cache/dom.html#interface-nodeiterator).
    - **Files:** Engine.Dom, Engine.Scripting, their test projects and guides.
    - **Tests:** Traversal filtering and mutation; live-range boundary repair;
      observer ordering, microtask delivery and disconnection; wrapper identity,
@@ -148,10 +157,15 @@ record of its completed, bounded scope.
      work-failure boundary across applicable mutation paths, registry pruning/
      membership and ownership atomicity, cancellation, shared/per-operation
      budgets and prospective cursor validation in both directions.
-   - **Steps:** Define lifetimes and shared budgets; complete the bounded
-     TreeWalker filter increment and native NodeIterator repair prerequisite,
-     then implement and test the bounded script NodeIterator, Range
-     and MutationObserver in separate increments.
+     Script NodeIterator regressions cover supported nodes/masks, callable/
+     object filters and conversion mutation, live removal/replacement/moves/
+     normalization, adoption, exact exceptions/reentrancy, brands/privacy,
+     shared exact registration/traversal/mutation/callback quotas, atomic
+     failure, cancellation/deadline, identity publication and cleanup.
+   - **Steps:** The bounded TreeWalker filter increment, native NodeIterator
+     repair prerequisite and bounded script NodeIterator are implemented.
+     Range and MutationObserver
+     require separate approved increments; neither is included here.
      Establish their integration with all relevant mutation paths before
      claiming each interface is complete.
 

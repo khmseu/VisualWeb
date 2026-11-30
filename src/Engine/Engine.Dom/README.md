@@ -97,11 +97,12 @@ the prospective reference node/before-pointer after filter mutation. It runs
 before cursor publication; changing that prospective position during validation
 is rejected. Existing native one-node precommit hooks remain compatible.
 Bounded consumers must install the scope around callbacks as well as mutation
-entry points, sharing the work object with traversal. No scripting host installs
-this new scope yet.
+entry points, sharing the work object with traversal. Engine.Scripting now
+installs this scope for iterator-aware script DOM calls and shares native work
+with TreeWalker through its internal work adapter.
 TreeWalker and NodeIterator are native APIs; Engine.Scripting exposes the
-bounded TreeWalker subset, including callable/object filters, but does not
-expose NodeIterator. Attribute,
+bounded TreeWalker and NodeIterator subsets, including shared callable/object
+filters and prospective result/reference validation. Attribute,
 CDATA, entity and notation node types have no native node representation here.
 
 Mutable DOM objects are neither thread-safe nor IPC payloads. Events, observers,

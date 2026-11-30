@@ -422,7 +422,7 @@ current node. Recursive filtering of the same walker reports InvalidState.
 Internal bounded navigation counts traversal and sibling-search work and
 supports cancellation before publishing a new current node.
 
-`DomDocument.CreateNodeIterator` creates a native-only live previous/next
+`DomDocument.CreateNodeIterator` creates a live native previous/next
 cursor, initially positioned before its root. It supports the current native
 node types, `whatToShow`, and an optional native filter. `FILTER_SKIP` and
 `FILTER_REJECT` both omit only the candidate; neither prunes descendants.
@@ -451,8 +451,9 @@ Normalization also propagates its existing token through repair preflight.
 The internal prospective-cursor validator sees the result and repaired reference
 node/before-pointer after filtering, before publication; a cursor mutation
 inside that validator rejects publication. Public native signatures and ordinary
-unscoped behavior remain compatible. The scripting host does not install this
-scope or expose NodeIterator in this increment.
+unscoped behavior remain compatible. Engine.Scripting now installs this scope
+around iterator-aware script DOM calls and shares work with both traversal
+interfaces, including nested filters.
 
 The current increment exposes a bounded script-facing `TreeWalker` over this native cursor.
 Its `root` must be a branded node owned by the bound document; detached nodes
@@ -483,8 +484,21 @@ per task and 1,024 node-wrapper identities per host). Callback arguments cross
 only as primitive wrapper identities; no native node, CLR object, delegate or
 exception is exposed. Cursor updates are atomic: a failed or cancelled
 traversal does not publish an intermediate current node.
-Script-facing `NodeIterator`, `Range` and `MutationObserver` remain
-unsupported. Attribute, CDATA, entity and notation nodes are not represented
+The script-facing `NodeIterator` adds readonly root/reference/pointer/mask/filter,
+next/previous traversal including the root, and no-op detach. It shares the
+private callable/object filter bridge, but reject never prunes descendants.
+Live pre-removal repair applies to both pointer directions and active candidates.
+Result and prospective reference ownership/identity are checked before
+publication. Caught resource failures invalidate the task and cannot publish
+a traversal cursor, even when caught inside filters; completed callback
+mutations are not rolled back. Limits are 1,024 iterators/host (separate from
+walkers), 8,192 traversal units/navigation and preflight units/native mutation/
+registration, and 65,536 task-shared units across traversals, registry work and
+iterator-aware native mutation preflight. Registration may hit task work before
+lifetime retention. The existing callback/text/identity/deadline limits apply.
+See [NodeIterator scripting scope](scripting.md#bounded-live-nodeiterator).
+`Range` and `MutationObserver` remain unsupported.
+Attribute, CDATA, entity and notation nodes are not represented
 by the native DOM subset. See the cached DOM Standard
 [Traversal](../specs/cache/dom.html#traversal),
 [NodeIterator](../specs/cache/dom.html#interface-nodeiterator) and

@@ -122,8 +122,25 @@ retained walkers per host, 8,192 native traversal work units per call and
 65,536 shared per task, in addition to the shared 4,096 DOM bridge/callback
 operations per task and 1,024 node-wrapper identities per host. Callback,
 identity, traversal-work and timeout/cancellation limit failures latch task
-failure; cursor publication is atomic. NodeIterator, Range and MutationObserver
-remain deferred. See the cached DOM Standard
+failure; cursor publication is atomic. The NodeIterator increment adds
+`createNodeIterator`, readonly root/referenceNode/pointerBeforeReferenceNode/
+whatToShow/filter, nextNode/previousNode and compatibility no-op detach.
+Reject/skip do not prune descendants; live pre-removal repair follows both
+pointer directions and active filter candidates. It reuses this same private
+filter invoker, conversions, brands and exception transport.
+Limits are 1,024 retained iterators/host separately from walkers, 8,192 work
+units/navigation and per native mutation/registration preflight, and 65,536
+task-shared units across both traversals, registration/pruning and iterator-aware
+mutations. Every script DOM bridge call while iterators are retained installs
+the committed synchronous mutation scope, including nested filters.
+Registration work can exhaust a task before the lifetime cap. Shared callback,
+text, identity, deadline and cancellation budgets apply; failed preflight does
+not write tree/data/ownership/cursors. Prospective result/reference identities
+are reserved together before publication, and caught resource failures inside
+filters prevent publication and latch task failure. Already completed callback
+mutations are not rolled back. Disposal clears retention and the private invoker.
+No new CLR bridge is exposed. Full generated Web IDL/DOMException objects,
+Range and MutationObserver remain deferred. See the cached DOM Standard
 [Traversal](../../../specs/cache/dom.html#traversal),
 [NodeFilter](../../../specs/cache/dom.html#interface-nodefilter) and
 [TreeWalker](../../../specs/cache/dom.html#interface-treewalker) sections.

@@ -37,7 +37,7 @@ public sealed class V8ScriptHost : IDisposable
     private readonly ScriptObject? events;
     private readonly ScriptObject? moduleCompletion;
     private readonly ScriptObject? wrapNode;
-    private readonly ScriptObject? walkerFilterInvoker;
+    private readonly ScriptObject? traversalFilterInvoker;
     private readonly bool documentLifecycle;
     private const string PageWindowBootstrap = """
         (() => {
@@ -131,20 +131,20 @@ public sealed class V8ScriptHost : IDisposable
                 wrapNode = installDom.InvokeAsFunction(events, documentLifecycle, installClasses, documentUrl?.Href,
                     documentBaseUrlProvider is not null) as ScriptObject
                     ?? throw new InvalidOperationException("DOM bootstrap did not return its private wrapper lookup.");
-                walkerFilterInvoker = wrapNode.GetProperty("invokeTreeWalkerFilter") as ScriptObject
-                    ?? throw new InvalidOperationException("DOM bootstrap did not return its private TreeWalker filter callback.");
-                dom.SetWalkerFilterInvoker((walkerId, nodeIdentity) =>
+                traversalFilterInvoker = wrapNode.GetProperty("invokeTraversalFilter") as ScriptObject
+                    ?? throw new InvalidOperationException("DOM bootstrap did not return its private traversal filter callback.");
+                dom.SetTraversalFilterInvoker((filterKey, nodeIdentity) =>
                 {
-                    var result = walkerFilterInvoker.InvokeAsFunction(walkerId, nodeIdentity);
+                    var result = traversalFilterInvoker.InvokeAsFunction(filterKey, nodeIdentity);
                     return result is int code
                         ? code
-                        : throw new InvalidOperationException("Private TreeWalker filter returned a non-primitive result.");
+                        : throw new InvalidOperationException("Private traversal filter returned a non-primitive result.");
                 });
             }
             if (enableMicrotasks) { microtasks = (ScriptObject)engine.Evaluate(MicrotaskBindings.Bootstrap); }
             if (enableDocumentLifecycle) { moduleCompletion = (ScriptObject)engine.Evaluate(ModuleEvaluationBindings.Bootstrap); }
         }
-        catch { moduleCompletion?.Dispose(); walkerFilterInvoker?.Dispose(); wrapNode?.Dispose(); urls.Dispose(); dom?.Dispose(); engine.Dispose(); throw; }
+        catch { moduleCompletion?.Dispose(); traversalFilterInvoker?.Dispose(); wrapNode?.Dispose(); urls.Dispose(); dom?.Dispose(); engine.Dispose(); throw; }
     }
 
     public ScriptValue Evaluate(string source, CancellationToken cancellationToken = default)
@@ -484,10 +484,10 @@ public sealed class V8ScriptHost : IDisposable
 
     private void CheckExecutionDeadline()
     {
-        if (dom?.WalkerFailure is { } walkerFailure)
+        if (dom?.TraversalFailure is { } traversalFailure)
         {
             poisoned = true;
-            throw new ScriptLimitException(walkerFailure + "; isolate invalidated.");
+            throw new ScriptLimitException(traversalFailure + "; isolate invalidated.");
         }
         // Timer callbacks can be delayed; never accept an expired finite task at a checkpoint.
         if (Stopwatch.GetElapsedTime(executionStarted) < timeout) { return; }
@@ -576,7 +576,7 @@ public sealed class V8ScriptHost : IDisposable
                         try { microtasks?.Dispose(); }
                         finally
                         {
-                            try { walkerFilterInvoker?.Dispose(); }
+                            try { traversalFilterInvoker?.Dispose(); }
                             finally { wrapNode?.Dispose(); }
                         }
                     }

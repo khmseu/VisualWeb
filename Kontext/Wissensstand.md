@@ -256,8 +256,8 @@ zwei CPU-Druck-Skip-Meldungen trotz 0 gemeldeter Skips) bestanden.
 Der Schritt wurde als `20c34760` auf `origin/main` gepusht. Ein begrenztes
 Script-TreeWalker-Binding fuer null/undefined-Filter wurde als `b524467f`
 auf `origin/main` gepusht; Callable-Filter waren damals noch offen.
-Scriptseitiger NodeIterator, Range und MutationObserver bleiben offen. Die
-Facade nutzt native Traversal mit geteilten
+Scriptseitiger NodeIterator war damals noch offen; Range und MutationObserver
+bleiben offen. Die Facade nutzt native Traversal mit geteilten
 Work-Budgets, gepruefter Eigentuemerschaft und atomarer Cursor-Veroeffentlichung.
 Solution-Build (0 Warnungen), 100 DOM-Tests, 430 Scripting-Tests,
 Formatpruefung und lokaler sowie required-confined V8Smoke bestanden;
@@ -290,7 +290,7 @@ Das scriptseitige NodeIterator-Binding wurde vor Codeaenderungen angehalten:
 Native Iterator-Reparatur, Registrierung und Adoption brauchen atomare,
 abbrechbare Arbeitsvorpruefung, und die Cursor-Veroeffentlichung muss auch
 eine durch Filtermutation veraenderte Referenz pruefen. Das native
-Voraussetzungsinkrement wird bearbeitet. Laut Implementierungsbericht bestanden
+Voraussetzungsinkrement wurde bearbeitet. Laut Implementierungsbericht bestanden
 je 24 gezielte NodeIterator- und TreeWalker-Tests, 124 DOM- und 440
 Scripting-Tests sowie Solution-Build des unveraenderten Codes. Eine
 Formatpruefung ohne das vorgeschriebene `--exclude third_party` scheiterte
@@ -300,11 +300,26 @@ und 440 Scripting-Tests, Solution-Build mit null Warnungen und Fehlern sowie
 die korrekte Formatpruefung mit `--exclude third_party` bestanden. Der Review
 genehmigte das Inkrement. Der Solution-Volltest bestand mit 18.094 gemeldeten
 Tests; zwei CPU-Druck-Tests erzeugten Skip-Meldungen, obwohl der
-Browser-Runner null Skips meldete. Scripting-Integration und
-NodeIterator-Binding stehen noch aus; die Aenderungen sind uncommitted.
+Browser-Runner null Skips meldete. Das native Inkrement wurde als `377565ff`
+auf `origin/main` gepusht. Nach sauberem Push wurde laut
+Implementierungsbericht ein begrenztes scriptseitiges NodeIterator-Binding
+implementiert; 50 gezielte Iterator-/Walker-, 466 Scripting-, 152 DOM- und
+7.916 HTML-Tests, Solution-Build mit null Warnungen und Fehlern sowie
+Formatpruefung bestanden. Der Review genehmigte das Inkrement; ein empfohlener
+Test zum Austausch von `acceptNode` wurde ergaenzt; der Scripting-Testlauf
+bestand mit 466 Tests. Lokaler und required-confined V8Smoke bestanden ohne
+NodeIterator-spezifischen Smoke-Fall. Der Solution-Volltest endete mit
+Exitcode 1: Die Paint-Testentdeckung scheiterte an ungueltiger JSON-Ausgabe
+nach einer Thread-Wartemeldung; die anderen ausgegebenen Testprojekte
+bestanden. Zwei CPU-Druck-Tests erzeugten Skip-Meldungen trotz null gemeldeter
+Browser-Skips. Ein isolierter Paint-Testlauf bestand mit 90 Tests. Der
+erneute Solution-Volltest bestand mit 18.120 gemeldeten Tests; wiederum
+erschienen zwei CPU-Druck-Skip-Meldungen trotz null gemeldeter Browser-Skips.
+Die Aenderungen sind uncommitted.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
-[KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht).
+[KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
+[KP-676](./Kontextprotokoll.md#kp-676---iterator-vorpruefung-gepusht).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

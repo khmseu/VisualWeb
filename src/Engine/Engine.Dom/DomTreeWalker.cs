@@ -389,12 +389,13 @@ public sealed class DomTreeWalker
     }
 
     // Internal script integration: shared work persists even when traversal fails or returns null.
-    internal sealed class TraversalWork(int maxWork)
+    internal sealed class TraversalWork(int maxWork, DomNodeIterator.TraversalWork? shared = null)
     {
         internal int Used { get; private set; }
         internal void Consume()
         {
             if (Used >= maxWork) { throw new InvalidOperationException("TreeWalker traversal work limit exceeded."); }
+            shared?.Consume();
             Used++;
         }
     }
