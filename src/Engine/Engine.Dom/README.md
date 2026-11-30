@@ -29,15 +29,24 @@ Checked ToggleAttribute supports optional forced presence without replacing
 existing values. Ordered storage preserves replacement position and appends
 attributes after removal/readdition, consistently across native mutation paths.
 CharacterData Length/SubstringData/ReplaceData operate on UTF-16 code units,
-clamp counts and reject invalid offsets before mutation. Observers, live-range
-repair and processing-instruction pseudoattribute reactions remain deferred.
+clamp counts and reject invalid offsets before mutation.
+`DomDocument.CreateRange` creates a live native boundary range for the supported
+node types: Document, DocumentFragment, Element, Text, Comment and
+ProcessingInstruction; DocumentType is rejected as a boundary container.
+Boundary offsets are validated against child counts or UTF-16 CharacterData
+length; start/end setting, collapse and tree-order comparison are implemented.
+Weak range registrations are repaired transactionally by the
+existing internal bounded/cancellable mutation scope, when installed, for
+insertion, removal, replacement, moves, adoption, CharacterData replacement,
+splitText and normalize. A failed preflight publishes neither range repairs
+nor tree/data/ownership writes.
 Text SplitText/WholeText preserve UTF-16 data and concatenate contiguous Text
 siblings; splitting inserts a fresh suffix immediately after an attached node.
 Normalize removes empty descendant Text nodes and merges adjacent runs into
 the first nonempty identity. An iterative whole-subtree plan checks cancellation
 before any write; removed nodes retain data and ownership. A bounded internal
 overload shared with Engine.Scripting preflights traversal/storage/text-work
-budgets. No observer or live-range reactions are added.
+budgets. Normalize repairs live ranges in the same commit plan.
 IsEqualNode compares supported interface payloads, unordered attributes and
 ordered child trees iteratively, with optional cancellation and no mutations.
 Parent/identity/ownership/document mode are not structural equality criteria.
@@ -105,9 +114,11 @@ bounded TreeWalker and NodeIterator subsets, including shared callable/object
 filters and prospective result/reference validation. Attribute,
 CDATA, entity and notation node types have no native node representation here.
 
-Mutable DOM objects are neither thread-safe nor IPC payloads. Events, observers,
-ranges, shadow DOM, namespace APIs, custom elements and full script bindings are
-deferred. See the [HTML/DOM guide](../../../docs/html-dom.md).
+Mutable DOM objects are neither thread-safe nor IPC payloads. Events,
+MutationObserver, all other Range operations (including selection, point and
+content methods), Range script bindings, shadow DOM, namespace APIs, custom
+elements and generated Web IDL are deferred.
+See the [HTML/DOM guide](../../../docs/html-dom.md).
 The optional [scripting foundation](../../../docs/scripting.md) wraps a finite
 title/ID/textContent subset without importing these nodes as CLR objects.
 

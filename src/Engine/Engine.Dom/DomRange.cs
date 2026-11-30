@@ -1,0 +1,477 @@
+namespace VisualWeb.Engine.Dom;
+
+/// <summary>Which pair of boundary points to compare in <see cref="DomRange.CompareBoundaryPoints"/>.</summary>
+/// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-compareboundarypoints"/>.</remarks>
+public enum DomRangeBoundaryComparison
+{
+    StartToStart,
+    StartToEnd,
+    EndToEnd,
+    EndToStart
+}
+
+/// <summary>A live boundary range over the node types represented by Engine.Dom.</summary>
+/// <remarks>
+/// Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-range"/>.
+/// This native foundation supports creation, boundary setting/collapsing/comparison
+/// and live mutation repair only; content operations and scripting bindings are deferred.
+/// </remarks>
+public sealed class DomRange
+{
+    internal DomRangeRegistration Registration { get; }
+    internal DomDocument RegisteredDocument { get; private set; }
+    internal DomNode StartContainerValue { get; private set; }
+    internal int StartOffsetValue { get; private set; }
+    internal DomNode EndContainerValue { get; private set; }
+    internal int EndOffsetValue { get; private set; }
+
+    internal DomRange(DomDocument document)
+    {
+        RegisteredDocument = document;
+        StartContainerValue = EndContainerValue = document;
+        StartOffsetValue = EndOffsetValue = 0;
+        Registration = new DomRangeRegistration(this);
+        var plan = new DomNode.MutationPlan();
+        plan.Register(this, document);
+        plan.Commit();
+    }
+
+    /// <summary>The live start boundary container.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-startcontainer"/>.</remarks>
+    public DomNode StartContainer => StartContainerValue;
+
+    /// <summary>The live UTF-16 or child-list offset of the start boundary.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-startoffset"/>.</remarks>
+    public int StartOffset => StartOffsetValue;
+
+    /// <summary>The live end boundary container.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-endcontainer"/>.</remarks>
+    public DomNode EndContainer => EndContainerValue;
+
+    /// <summary>The live UTF-16 or child-list offset of the end boundary.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-endoffset"/>.</remarks>
+    public int EndOffset => EndOffsetValue;
+
+    /// <summary>Whether both boundary points are identical.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-collapsed"/>.</remarks>
+    public bool Collapsed => ReferenceEquals(StartContainerValue, EndContainerValue)
+        && StartOffsetValue == EndOffsetValue;
+
+    /// <summary>Set the start boundary, collapsing the other boundary when roots differ or order is inverted.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-setstart"/>.</remarks>
+    public void SetStart(DomNode node, uint offset) => SetBoundary(node, offset, start: true);
+
+    /// <summary>Set the end boundary, collapsing the other boundary when roots differ or order is inverted.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-setend"/>.</remarks>
+    public void SetEnd(DomNode node, uint offset) => SetBoundary(node, offset, start: false);
+
+    /// <summary>Collapse to the selected endpoint.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-collapse"/>.</remarks>
+    public void Collapse(bool toStart = true)
+    {
+        var plan = new DomNode.MutationPlan();
+        plan.Collapse(this, toStart);
+        plan.Commit();
+    }
+
+    /// <summary>Compare the selected boundary point of this range with one in another range.</summary>
+    /// <remarks>
+    /// Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-compareboundarypoints"/>.
+    /// Returns -1, 0, or 1. Distinct tree roots are rejected.
+    /// </remarks>
+    public int CompareBoundaryPoints(DomRangeBoundaryComparison comparison, DomRange sourceRange)
+    {
+        ArgumentNullException.ThrowIfNull(sourceRange);
+        var (thisNode, thisOffset, sourceNode, sourceOffset) = comparison switch
+        {
+            DomRangeBoundaryComparison.StartToStart =>
+                (StartContainerValue, StartOffsetValue, sourceRange.StartContainerValue, sourceRange.StartOffsetValue),
+            DomRangeBoundaryComparison.StartToEnd =>
+                (EndContainerValue, EndOffsetValue, sourceRange.StartContainerValue, sourceRange.StartOffsetValue),
+            DomRangeBoundaryComparison.EndToEnd =>
+                (EndContainerValue, EndOffsetValue, sourceRange.EndContainerValue, sourceRange.EndOffsetValue),
+            DomRangeBoundaryComparison.EndToStart =>
+                (StartContainerValue, StartOffsetValue, sourceRange.EndContainerValue, sourceRange.EndOffsetValue),
+            _ => throw new DomException(DomError.NotSupported, "Unknown Range boundary comparison mode.")
+        };
+        var budget = new DomNodeIterator.MutationBudget();
+        return Compare(thisNode, thisOffset, sourceNode, sourceOffset, budget);
+    }
+
+    internal static int CompareForMutation(DomNode a, int aOffset, DomNode b, int bOffset,
+        DomNodeIterator.MutationBudget? budget = null)
+        => Compare(a, aOffset, b, bOffset, budget ?? new DomNodeIterator.MutationBudget());
+
+    internal static bool SameRoot(DomNode a, DomNode b, DomNodeIterator.MutationBudget budget)
+        => ReferenceEquals(Root(a, budget), Root(b, budget));
+
+    internal void Assign(DomNode startContainer, int startOffset, DomNode endContainer, int endOffset)
+    {
+        StartContainerValue = startContainer;
+        StartOffsetValue = startOffset;
+        EndContainerValue = endContainer;
+        EndOffsetValue = endOffset;
+    }
+
+    internal void SetRegisteredDocument(DomDocument document) => RegisteredDocument = document;
+
+    private void SetBoundary(DomNode node, uint offset, bool start)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node is DomDocumentType)
+        {
+            throw new DomException(DomError.InvalidNodeType, "A doctype cannot be a Range boundary container.");
+        }
+        var max = node is DomCharacterData data ? data.Length : node.ChildNodes.Count;
+        if (offset > max)
+        {
+            throw new DomException(DomError.IndexSize, "Range boundary offset exceeds the node's length.");
+        }
+
+        var plan = new DomNode.MutationPlan();
+        plan.SetBoundary(this, node, (int)offset, start);
+        plan.Commit();
+    }
+
+    private static int Compare(DomNode a, int aOffset, DomNode b, int bOffset,
+        DomNodeIterator.MutationBudget budget)
+    {
+        if (ReferenceEquals(a, b)) { return aOffset.CompareTo(bOffset); }
+        if (!ReferenceEquals(Root(a, budget), Root(b, budget)))
+        {
+            throw new DomException(DomError.WrongDocument, "Range boundary points have different roots.");
+        }
+
+        if (IsAncestor(a, b, budget))
+        {
+            var child = ChildBelow(a, b, budget);
+            return aOffset <= Index(child, a, budget) ? -1 : 1;
+        }
+
+        if (IsAncestor(b, a, budget))
+        {
+            var child = ChildBelow(b, a, budget);
+            return bOffset <= Index(child, b, budget) ? 1 : -1;
+        }
+
+        var ancestors = new HashSet<DomNode>();
+        for (DomNode? current = a; current is not null; current = Parent(current, budget))
+        {
+            budget.Consume();
+            ancestors.Add(current);
+        }
+        DomNode? common = b;
+        while (common is not null && !ancestors.Contains(common))
+        {
+            budget.Consume();
+            common = Parent(common, budget);
+        }
+        if (common is null) { throw new DomException(DomError.WrongDocument, "Range boundary points have different roots."); }
+        var aChild = ChildBelow(common, a, budget);
+        var bChild = ChildBelow(common, b, budget);
+        return Index(aChild, common, budget).CompareTo(Index(bChild, common, budget));
+    }
+
+    private static DomNode Root(DomNode node, DomNodeIterator.MutationBudget budget)
+    {
+        while (Parent(node, budget) is { } parent) { node = parent; }
+        return node;
+    }
+
+    private static bool IsAncestor(DomNode ancestor, DomNode node, DomNodeIterator.MutationBudget budget)
+    {
+        for (DomNode? current = Parent(node, budget); current is not null; current = Parent(current, budget))
+        {
+            budget.Consume();
+            if (ReferenceEquals(current, ancestor)) { return true; }
+        }
+        return false;
+    }
+
+    private static DomNode ChildBelow(DomNode ancestor, DomNode node, DomNodeIterator.MutationBudget budget)
+    {
+        var child = node;
+        while (Parent(child, budget) is { } parent && !ReferenceEquals(parent, ancestor))
+        {
+            budget.Consume();
+            child = parent;
+        }
+        return child;
+    }
+
+    private static int Index(DomNode node, DomNode parent, DomNodeIterator.MutationBudget budget)
+    {
+        for (var index = 0; index < parent.ChildNodes.Count; index++)
+        {
+            budget.Consume();
+            if (ReferenceEquals(parent.ChildNodes[index], node)) { return index; }
+        }
+        throw new DomException(DomError.InvalidState, "Range boundary ancestry is inconsistent.");
+    }
+
+    private static DomNode? Parent(DomNode node, DomNodeIterator.MutationBudget budget)
+    {
+        budget.Consume();
+        return node.ParentNode;
+    }
+}
+
+internal sealed class DomRangeRegistration(DomRange range)
+{
+    internal readonly WeakReference<DomRange> Target = new(range);
+    internal DomRangeRegistration? Next;
+}
+
+internal sealed class DomRangeRegistry
+{
+    internal DomRangeRegistration? First;
+
+    internal DomRangeRegistryPlan Preflight(DomDocument document, DomNodeIterator.MutationBudget budget)
+        => new(this, document, budget);
+}
+
+internal sealed class DomRangeRegistryPlan
+{
+    private readonly DomRangeRegistry registry;
+    private readonly DomDocument document;
+    private readonly List<DomRangeState> states = [];
+
+    internal DomRangeRegistryPlan(DomRangeRegistry registry, DomDocument document, DomNodeIterator.MutationBudget budget)
+    {
+        this.registry = registry;
+        this.document = document;
+        budget.Consume();
+        for (var entry = registry.First; entry is not null; entry = entry.Next)
+        {
+            budget.Consume();
+            if (entry.Target.TryGetTarget(out var range)) { states.Add(new DomRangeState(range, budget)); }
+        }
+    }
+
+    internal void Add(DomRange range, DomNodeIterator.MutationBudget budget)
+    {
+        for (var index = 0; index < states.Count; index++) { budget.Consume(); }
+        states.Insert(0, new DomRangeState(range, budget));
+    }
+
+    internal DomRangeState Get(DomRange range, DomNodeIterator.MutationBudget budget)
+    {
+        foreach (var state in states)
+        {
+            budget.Consume();
+            if (ReferenceEquals(state.Range, range)) { return state; }
+        }
+        throw new DomException(DomError.InvalidState, "Range registration is missing from its node document.");
+    }
+
+    internal void Remove(DomNode node, DomNode parent, int index, DomNode.MutationPlan tree)
+    {
+        foreach (var state in states)
+        {
+            tree.Budget.Consume();
+            state.Remove(node, parent, index, tree);
+        }
+    }
+
+    internal void Insert(DomNode parent, int index, int count, DomNodeIterator.MutationBudget budget)
+    {
+        foreach (var state in states) { budget.Consume(); state.Insert(parent, index, count, budget); }
+    }
+
+    internal void ReplaceData(DomCharacterData node, int offset, int count, int insertedLength,
+        DomNodeIterator.MutationBudget budget)
+    {
+        foreach (var state in states) { budget.Consume(); state.ReplaceData(node, offset, count, insertedLength, budget); }
+    }
+
+    internal void SplitText(DomText node, DomText suffix, int offset, DomNodeIterator.MutationBudget budget)
+    {
+        foreach (var state in states) { budget.Consume(); state.SplitText(node, suffix, offset, budget); }
+    }
+
+    internal void MergeText(DomText removed, DomText survivor, int survivorLength, DomNode parent, int index,
+        DomNodeIterator.MutationBudget budget)
+    {
+        foreach (var state in states)
+        { budget.Consume(); state.MergeText(removed, survivor, survivorLength, parent, index, budget); }
+    }
+
+    internal void Move(DomNode subtree, DomDocument source, DomRangeRegistryPlan destination,
+        DomNode.MutationPlan tree)
+    {
+        for (var index = states.Count - 1; index >= 0; index--)
+        {
+            tree.Budget.Consume();
+            var state = states[index];
+            if (tree.Document(state.StartContainer) == source
+                && tree.IsAncestor(subtree, state.StartContainer)
+                && tree.IsAncestor(subtree, state.EndContainer))
+            {
+                tree.Charge(states.Count - index - 1);
+                tree.Charge(destination.states.Count);
+                states.RemoveAt(index);
+                destination.states.Insert(0, state);
+            }
+        }
+    }
+
+    internal void Move(DomRangeState state, DomRangeRegistryPlan destination,
+        DomNodeIterator.MutationBudget budget)
+    {
+        var index = 0;
+        while (index < states.Count)
+        {
+            budget.Consume();
+            if (ReferenceEquals(states[index], state)) { break; }
+            index++;
+        }
+        if (index == states.Count) { throw new DomException(DomError.InvalidState, "Range registration is missing from its node document."); }
+        for (var item = index + 1; item < states.Count; item++) { budget.Consume(); }
+        for (var item = 0; item < destination.states.Count; item++) { budget.Consume(); }
+        states.RemoveAt(index);
+        destination.states.Insert(0, state);
+    }
+
+    internal void PrepareCommit(DomNodeIterator.MutationBudget budget)
+    {
+        budget.Consume();
+        foreach (var state in states) { budget.Consume(); state.PrepareCommit(budget); }
+    }
+
+    internal void Commit()
+    {
+        registry.First = null;
+        for (var index = states.Count - 1; index >= 0; index--)
+        {
+            var state = states[index];
+            state.Commit();
+            state.Range.SetRegisteredDocument(document);
+            var entry = state.Range.Registration;
+            entry.Next = registry.First;
+            registry.First = entry;
+        }
+    }
+}
+
+internal sealed class DomRangeState
+{
+    internal DomRange Range { get; }
+    internal DomNode StartContainer { get; private set; }
+    internal int StartOffset { get; private set; }
+    internal DomNode EndContainer { get; private set; }
+    internal int EndOffset { get; private set; }
+
+    internal DomRangeState(DomRange range, DomNodeIterator.MutationBudget budget)
+    {
+        Range = range;
+        budget.Consume();
+        StartContainer = range.StartContainerValue;
+        budget.Consume();
+        StartOffset = range.StartOffsetValue;
+        budget.Consume();
+        EndContainer = range.EndContainerValue;
+        budget.Consume();
+        EndOffset = range.EndOffsetValue;
+    }
+
+    internal void SetBoundary(DomNode node, int offset, bool start, DomNodeIterator.MutationBudget budget)
+    {
+        budget.Consume();
+        budget.Consume();
+        if (start)
+        {
+            StartContainer = node;
+            StartOffset = offset;
+            if (!DomRange.SameRoot(StartContainer, EndContainer, budget)
+                || DomRange.CompareForMutation(StartContainer, StartOffset, EndContainer, EndOffset, budget) > 0)
+            { EndContainer = node; EndOffset = offset; }
+        }
+        else
+        {
+            EndContainer = node;
+            EndOffset = offset;
+            if (!DomRange.SameRoot(StartContainer, EndContainer, budget)
+                || DomRange.CompareForMutation(StartContainer, StartOffset, EndContainer, EndOffset, budget) > 0)
+            { StartContainer = node; StartOffset = offset; }
+        }
+    }
+
+    internal void Collapse(bool toStart, DomNodeIterator.MutationBudget budget)
+    {
+        budget.Consume();
+        budget.Consume();
+        if (toStart) { EndContainer = StartContainer; EndOffset = StartOffset; }
+        else { StartContainer = EndContainer; StartOffset = EndOffset; }
+    }
+
+    internal void Remove(DomNode removed, DomNode parent, int index, DomNode.MutationPlan tree)
+    {
+        tree.Budget.Consume();
+        if (ReferenceEquals(StartContainer, parent) && StartOffset > index) { StartOffset--; }
+        tree.Budget.Consume();
+        if (ReferenceEquals(EndContainer, parent) && EndOffset > index) { EndOffset--; }
+        if (tree.IsAncestor(removed, StartContainer)) { StartContainer = parent; StartOffset = index; }
+        if (tree.IsAncestor(removed, EndContainer)) { EndContainer = parent; EndOffset = index; }
+    }
+
+    internal void Insert(DomNode parent, int index, int count, DomNodeIterator.MutationBudget budget)
+    {
+        budget.Consume();
+        if (ReferenceEquals(StartContainer, parent) && StartOffset > index) { StartOffset += count; }
+        budget.Consume();
+        if (ReferenceEquals(EndContainer, parent) && EndOffset > index) { EndOffset += count; }
+    }
+
+    internal void ReplaceData(DomCharacterData node, int offset, int count, int insertedLength,
+        DomNodeIterator.MutationBudget budget)
+    {
+        budget.Consume();
+        if (ReferenceEquals(StartContainer, node) && StartOffset > offset)
+        {
+            StartOffset = StartOffset <= offset + count
+                ? offset
+                : StartOffset + insertedLength - count;
+        }
+        budget.Consume();
+        if (ReferenceEquals(EndContainer, node) && EndOffset > offset)
+        {
+            EndOffset = EndOffset <= offset + count
+                ? offset
+                : EndOffset + insertedLength - count;
+        }
+    }
+
+    internal void SplitText(DomText node, DomText suffix, int offset, DomNodeIterator.MutationBudget budget)
+    {
+        budget.Consume();
+        if (ReferenceEquals(StartContainer, node) && StartOffset > offset)
+        { StartContainer = suffix; StartOffset -= offset; }
+        budget.Consume();
+        if (ReferenceEquals(EndContainer, node) && EndOffset > offset)
+        { EndContainer = suffix; EndOffset -= offset; }
+    }
+
+    internal void MergeText(DomText removed, DomText survivor, int survivorLength, DomNode parent, int index,
+        DomNodeIterator.MutationBudget budget)
+    {
+        budget.Consume();
+        if (ReferenceEquals(StartContainer, removed))
+        { StartContainer = survivor; StartOffset += survivorLength; }
+        else if (ReferenceEquals(StartContainer, parent) && StartOffset == index)
+        { StartContainer = survivor; StartOffset = survivorLength; }
+        budget.Consume();
+        if (ReferenceEquals(EndContainer, removed))
+        { EndContainer = survivor; EndOffset += survivorLength; }
+        else if (ReferenceEquals(EndContainer, parent) && EndOffset == index)
+        { EndContainer = survivor; EndOffset = survivorLength; }
+    }
+
+    internal void PrepareCommit(DomNodeIterator.MutationBudget budget)
+    {
+        budget.Consume();
+        budget.Consume();
+        budget.Consume();
+    }
+
+    internal void Commit() => Range.Assign(StartContainer, StartOffset, EndContainer, EndOffset);
+}

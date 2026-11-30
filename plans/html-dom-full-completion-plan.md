@@ -138,12 +138,15 @@ record of its completed, bounded scope.
      iterator-aware mutations, plus existing callback/text/identity budgets.
      Creation charges registration work; caught failures inside callbacks
      prevent publication and latch task failure. Disposal clears host retention.
-     Range and MutationObserver remain unimplemented. DOMException objects remain
-     deferred. See the cached DOM Standard
+     A native live Range foundation supports validated boundaries, collapse,
+     comparison and atomic mutation repair; Range content operations and its
+     script binding remain unimplemented. MutationObserver and DOMException
+     objects remain deferred. See the cached DOM Standard
      [Traversal](../specs/cache/dom.html#traversal),
      [NodeFilter](../specs/cache/dom.html#interface-nodefilter),
      [TreeWalker](../specs/cache/dom.html#interface-treewalker) and
-     [NodeIterator](../specs/cache/dom.html#interface-nodeiterator).
+     [NodeIterator](../specs/cache/dom.html#interface-nodeiterator), and
+     [Range](../specs/cache/dom.html#interface-range).
    - **Files:** Engine.Dom, Engine.Scripting, their test projects and guides.
    - **Tests:** Traversal filtering and mutation; live-range boundary repair;
      observer ordering, microtask delivery and disconnection; wrapper identity,
@@ -162,10 +165,12 @@ record of its completed, bounded scope.
      normalization, adoption, exact exceptions/reentrancy, brands/privacy,
      shared exact registration/traversal/mutation/callback quotas, atomic
      failure, cancellation/deadline, identity publication and cleanup.
+     Native Range tests cover boundary validation and ordering, live repair,
+     UTF-16 offsets, shared work limits, cancellation and atomic failure.
    - **Steps:** The bounded TreeWalker filter increment, native NodeIterator
      repair prerequisite and bounded script NodeIterator are implemented.
-     Range and MutationObserver
-     require separate approved increments; neither is included here.
+     The native Range foundation is implemented; remaining Range operations,
+     its script binding and MutationObserver require separate increments.
      Establish their integration with all relevant mutation paths before
      claiming each interface is complete.
 

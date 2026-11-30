@@ -160,8 +160,14 @@ Iterator-aware script mutations install the native scope, including nested
 callbacks, sharing task work with registration and both traversals. Retention,
 callback/text/identity, cancellation/deadline, failure latching and atomic
 mutation/publication limits apply. See [NodeIterator](scripting.md#bounded-live-nodeiterator).
-Native and script-facing `Range` and `MutationObserver` remain unsupported;
-the rough DOM estimate is unchanged.
+The native `Range` foundation supports creation, validated live boundaries,
+collapse/comparison, and preflighted repair for the represented node types
+across checked tree and CharacterData mutations. Range content operations and
+all other Range members, script-facing Range, and `MutationObserver` remain
+unsupported.
+The rough DOM estimate is unchanged. The summary table's Range deferral refers
+to all other Range operations and scripting API, not the native foundation
+described here.
 
 Script-facing `Element.innerHTML` and `outerHTML` use context-sensitive
 [HTML fragment parsing](../specs/cache/html.html#parsing-html-fragments) and

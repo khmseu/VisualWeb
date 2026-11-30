@@ -5,7 +5,8 @@ namespace VisualWeb.Engine.Dom;
 /// <summary>Renderer-local nodes with checked, adopting tree mutations.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#concept-node-pre-insert">pre-insert</see>
 /// and <see href="https://dom.spec.whatwg.org/#concept-node-adopt">adopt</see>.
-/// No events, live ranges, observers, shadow DOM or custom-element reactions yet.</remarks>
+/// Mutations repair the supported native live Range subset; events, observers,
+/// shadow DOM and custom-element reactions are not implemented.</remarks>
 public abstract partial class DomNode
 {
     private readonly List<DomNode> children = [];
@@ -147,7 +148,17 @@ public abstract partial class DomNode
 }
 
 public enum DomNodeType { Element = 1, Text = 3, ProcessingInstruction = 7, Comment = 8, Document = 9, DocumentType = 10, DocumentFragment = 11 }
-public enum DomError { HierarchyRequest, NotFound, InvalidCharacter, NotSupported, IndexSize, InvalidState }
+public enum DomError
+{
+    HierarchyRequest,
+    NotFound,
+    InvalidCharacter,
+    NotSupported,
+    IndexSize,
+    InvalidState,
+    WrongDocument,
+    InvalidNodeType
+}
 public sealed class DomException(DomError error, string message) : InvalidOperationException(message)
 {
     public DomError Error { get; } = error;

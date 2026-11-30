@@ -36,23 +36,30 @@ and [replace](https://dom.spec.whatwg.org/#concept-node-replace) algorithms.
 
 ## Owners and prerequisites
 
-| ID      | Likely owner                                                      | Main prerequisite                                                                                                                                                                      |
-| ------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HDF-001 | Engine.Dom, Engine.Scripting, Engine.Css                          | Shadow-tree identity/lifecycle, slot assignment, event/style integration, and bounded bindings.                                                                                        |
-| HDF-002 | Engine.Dom, Engine.Scripting                                      | Defined live-range/observer lifetimes, mutation ordering, cancellation, and shared work limits.                                                                                        |
-| HDF-003 | Engine.Scripting                                                  | A stable common-interface inventory and reusable Web IDL conversion/prototype infrastructure.                                                                                          |
-| HDF-004 | VisualWeb.Browser, PageRendering, Engine.Net, IPC                 | Reviewed frame navigation/resource policy, renderer ownership, and process/isolation design.                                                                                           |
-| HDF-005 | Engine.Html, Engine.Dom, Engine.Css, Engine.Layout, Engine.Paint  | Namespace-preserving native elements/attributes, foreign-content insertion and breakout algorithms, exact HTML tree fixtures, then separately scoped SVG/MathML styling and rendering. |
-| HDF-006 | Engine.Paint, Platform backends, Engine.Scripting                 | Bounded graphics API, native ownership, raster/resource budgets, and platform validation.                                                                                              |
-| HDF-007 | Engine.Net, Platform backends, PageRendering                      | Supported codecs/backends, resource policy, media lifecycle, and native resource limits.                                                                                               |
-| HDF-008 | Engine.Net, VisualWeb.Browser, PageRendering                      | A separate reviewed Fetch/CSP/CORS policy and broker integration; no confinement or request-policy weakening.                                                                          |
-| HDF-009 | Engine.Scripting, VisualWeb.Browser, Platform backends            | Execution-context isolation, persistence policy, process/resource limits, and added standard sources.                                                                                  |
-| HDF-010 | PageRendering, Engine.Scripting, Engine.Net, Browser/IPC          | Concurrent broker requests, deferred classic/module ordering, async completion ordering, URL/CSP policy, shared budgets/deadlines, and transactional error behavior.                   |
-| HDF-011 | Engine.Html, Engine.Dom                                           | Focused fixture evidence and separate effort estimates for remaining table/recovery algorithms; promote only bounded, low-cost cases.                                                  |
-| HDF-012 | Platform backends and a separate accessibility workstream         | Cross-platform semantics, native API choice, target validation, and applicable standards inventory.                                                                                    |
-| HDF-013 | VisualWeb.Browser, PageRendering, Engine.Scripting, IPC           | Stable form-control identity and value reconciliation between browser-owned edits and renderer-owned DOM, plus transactional event/default ordering and bounded IPC.                   |
-| HDF-014 | VisualWeb.Browser, PageRendering, Engine.Layout, Engine.Scripting | A bounded reveal trigger/source, ancestor and rendering policy, `beforematch` ordering, and retained-page tests.                                                                       |
-| HDF-015 | Engine.Html, Engine.Dom, Engine.Scripting                         | Parent-derived fragment contexts, checked multi-node replace/insert operations, and transactional conversion/limit/cancellation tests.                                                 |
+| ID      | Likely owner                                                      | Main prerequisite                                                                                                                                                                                      |
+| ------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HDF-001 | Engine.Dom, Engine.Scripting, Engine.Css                          | Shadow-tree identity/lifecycle, slot assignment, event/style integration, and bounded bindings.                                                                                                        |
+| HDF-002 | Engine.Dom, Engine.Scripting                                      | Native Range boundary/weak-registration lifetime and atomic repair ordering are implemented; MutationObserver delivery/lifetime and any script-facing Range budget/identity plan remain prerequisites. |
+| HDF-003 | Engine.Scripting                                                  | A stable common-interface inventory and reusable Web IDL conversion/prototype infrastructure.                                                                                                          |
+| HDF-004 | VisualWeb.Browser, PageRendering, Engine.Net, IPC                 | Reviewed frame navigation/resource policy, renderer ownership, and process/isolation design.                                                                                                           |
+| HDF-005 | Engine.Html, Engine.Dom, Engine.Css, Engine.Layout, Engine.Paint  | Namespace-preserving native elements/attributes, foreign-content insertion and breakout algorithms, exact HTML tree fixtures, then separately scoped SVG/MathML styling and rendering.                 |
+| HDF-006 | Engine.Paint, Platform backends, Engine.Scripting                 | Bounded graphics API, native ownership, raster/resource budgets, and platform validation.                                                                                                              |
+| HDF-007 | Engine.Net, Platform backends, PageRendering                      | Supported codecs/backends, resource policy, media lifecycle, and native resource limits.                                                                                                               |
+| HDF-008 | Engine.Net, VisualWeb.Browser, PageRendering                      | A separate reviewed Fetch/CSP/CORS policy and broker integration; no confinement or request-policy weakening.                                                                                          |
+| HDF-009 | Engine.Scripting, VisualWeb.Browser, Platform backends            | Execution-context isolation, persistence policy, process/resource limits, and added standard sources.                                                                                                  |
+| HDF-010 | PageRendering, Engine.Scripting, Engine.Net, Browser/IPC          | Concurrent broker requests, deferred classic/module ordering, async completion ordering, URL/CSP policy, shared budgets/deadlines, and transactional error behavior.                                   |
+| HDF-011 | Engine.Html, Engine.Dom                                           | Focused fixture evidence and separate effort estimates for remaining table/recovery algorithms; promote only bounded, low-cost cases.                                                                  |
+| HDF-012 | Platform backends and a separate accessibility workstream         | Cross-platform semantics, native API choice, target validation, and applicable standards inventory.                                                                                                    |
+| HDF-013 | VisualWeb.Browser, PageRendering, Engine.Scripting, IPC           | Stable form-control identity and value reconciliation between browser-owned edits and renderer-owned DOM, plus transactional event/default ordering and bounded IPC.                                   |
+| HDF-014 | VisualWeb.Browser, PageRendering, Engine.Layout, Engine.Scripting | A bounded reveal trigger/source, ancestor and rendering policy, `beforematch` ordering, and retained-page tests.                                                                                       |
+| HDF-015 | Engine.Html, Engine.Dom, Engine.Scripting                         | Parent-derived fragment contexts, checked multi-node replace/insert operations, and transactional conversion/limit/cancellation tests.                                                                 |
+
+**HDF-002 status update:** the native live-Range foundation described below is
+implemented. All other Range operations (including selection, point/intersection
+queries, content operations and contextual-fragment methods), all script-facing
+Range bindings, and MutationObserver/delivery remain deferred. The original
+inventory row's Range deferral should be read with this narrower remaining
+scope.
 
 ## Phase 1 audit evidence
 
@@ -62,10 +69,11 @@ and [replace](https://dom.spec.whatwg.org/#concept-node-replace) algorithms.
   defers custom-element options; the existing DOM and scripting test projects
   contain no shadow-tree or custom-element suite.
 - **HDF-002:** [DomNode.cs](../src/Engine/Engine.Dom/DomNode.cs),
-  [DomCharacterData.cs](../src/Engine/Engine.Dom/DomCharacterData.cs), and
-  normalization document observer/live-range reactions as deferred. Existing
-  CharacterData, normalization, and tree-inspection tests cover adjacent
-  primitives, not MutationObserver or Range APIs.
+  [DomCharacterData.cs](../src/Engine/Engine.Dom/DomCharacterData.cs),
+  [DomRange.cs](../src/Engine/Engine.Dom/DomRange.cs), and normalization now
+  implement a native-only live Range foundation: creation, supported-node
+  boundary validation/setting, collapse and comparison, plus transactional
+  repair for checked tree/CharacterData mutation paths.
   The approved native NodeIterator prerequisite now supplies operation-wide
   cancellable work preflight for registration/pruning, adoption and repairs
   across checked mutation paths, plus prospective result/reference/pointer
@@ -79,7 +87,9 @@ and [replace](https://dom.spec.whatwg.org/#concept-node-replace) algorithms.
   cover live traversal/repair, callback conversion/mutation/reentrancy/errors,
   exact shared work/callback/retention limits, atomic failures, brands/ownership,
   prospective identity, cancellation/deadline, privacy and cleanup.
-  This increment adds neither Range nor MutationObserver.
+  The current native increment does not add any other Range members or script-
+  facing Range API. MutationObserver, delivery, and its lifetimes remain
+  deferred; existing DOMException objects and full Web IDL remain deferred.
 - **HDF-003:** The [scripting guide](../docs/scripting.md) describes bounded
   bindings and defers general Web IDL. Existing scripting tests cover selected
   interfaces and conversion behavior, not generated interface-wide bindings.

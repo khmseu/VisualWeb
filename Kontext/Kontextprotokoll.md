@@ -19680,3 +19680,30 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   Aenderungen sind uncommitted.
 - Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
   Phase 3 und aktuelle Nutzeranweisung.
+
+### KP-677 - Script-NodeIterator gepusht
+
+- Dokumentiert am: 2026-11-30, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Das scriptseitige NodeIterator-Inkrement wurde als `880b7224` auf
+  `origin/main` gepusht. Der Commit-Hook formatierte den Standards-Guide
+  und das Deferred-Register und meldete anschliessend keine Probleme. Der
+  Arbeitsbaum war unmittelbar nach dem Push sauber.
+- Naechster Schritt: Ein natives Live-Range-Fundament mit begrenzter,
+  atomarer Mutationsreparatur wird als getrenntes Inkrement bearbeitet.
+  Implementierung und Verifikation stehen noch aus.
+- Zwischenstand: Laut Implementierungsbericht wurde ein natives
+  Live-Range-Fundament mit Boundary-Validierung, Vergleichen und Reparatur
+  bei Baum- und CharacterData-Mutationen implementiert. 165 DOM-, 7.916
+  HTML- und 466 Scripting-Tests, Solution-Build mit null Warnungen und
+  Fehlern sowie Formatpruefung bestanden. Der erste Review beanstandete die
+  Reihenfolge zweier Boundary-Vergleiche; der Abgleich mit dem lokalen
+  DOM-Standard zeigt jedoch, dass die Implementierung dessen ausdruecklicher
+  Zuordnung entspricht. Der Folge-Review zog den Befund zurueck und
+  genehmigte das Inkrement. Der Solution-Volltest bestand mit 18.133
+  gemeldeten Tests; zwei CPU-Druck-Tests erzeugten Skip-Meldungen trotz null
+  gemeldeter Browser-Skips. Weitere Range-Operationen und die Script-API
+  bleiben offen; das Inkrement ist uncommitted.
+- Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3 und aktuelle Nutzeranweisung.

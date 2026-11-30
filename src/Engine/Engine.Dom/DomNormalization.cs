@@ -7,7 +7,8 @@ public abstract partial class DomNode
     /// <summary>Remove empty descendant Text nodes and merge adjacent Text siblings.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-node-normalize">normalize</see>.
     /// The first nonempty Text identity survives; removed nodes retain their data and ownership.
-    /// Observer and live-range reactions are deferred. Cancellation precedes all writes.</remarks>
+    /// Registered native live ranges are repaired transactionally. Mutation observers remain deferred.
+    /// Cancellation precedes all writes.</remarks>
     public void Normalize(CancellationToken cancellationToken = default)
         => Normalize(int.MaxValue, int.MaxValue, null, cancellationToken);
 
@@ -16,6 +17,7 @@ public abstract partial class DomNode
         var plan = new MutationPlan(cancellationToken);
         var pending = new Stack<DomNode>();
         var updates = new List<(DomText Text, string Data)>();
+        var mergedRanges = new List<(DomText Removed, DomText Survivor, int SurvivorLength, DomNode Parent, int Index)>();
         var removals = new HashSet<DomNode>();
         var parents = new List<DomNode>();
         var count = 0;
@@ -30,8 +32,9 @@ public abstract partial class DomNode
             DomText? survivor = null;
             StringBuilder? merged = null;
             var removed = false;
-            foreach (var child in parent.children)
+            for (var childIndex = 0; childIndex < parent.children.Count; childIndex++)
             {
+                var child = parent.children[childIndex];
                 plan.Budget.Consume();
                 cancellationToken.ThrowIfCancellationRequested();
                 if (child is DomText text)
@@ -51,6 +54,7 @@ public abstract partial class DomNode
                             { throw new DomException(DomError.NotSupported, "DOM normalization text storage limit exceeded."); }
                             merged ??= new StringBuilder(survivor.Data);
                             merged.Append(text.Data);
+                            mergedRanges.Add((text, survivor, length, parent, childIndex));
                         }
                         removals.Add(text); removed = true;
                     }
@@ -77,6 +81,10 @@ public abstract partial class DomNode
         }
 
         // No callbacks or cancellation points in the bounded commit: preflight covers every run.
+        foreach (var (removed, survivor, length, parent, index) in mergedRanges)
+        {
+            plan.MergeText(removed, survivor, length, parent, index);
+        }
         foreach (var (text, data) in updates) { plan.UpdateText(text, data); }
         foreach (var parent in parents)
         {

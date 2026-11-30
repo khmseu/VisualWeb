@@ -10,6 +10,7 @@ public sealed class DomDocument() : DomNode(null)
     private readonly bool isTemplateContentsOwnerDocument;
     private DomDocument? templateContentsOwnerDocument;
     internal DomNodeIterator.IteratorRegistry NodeIterators { get; } = new();
+    internal DomRangeRegistry Ranges { get; } = new();
 
     internal DomDocument(bool isTemplateContentsOwnerDocument) : this()
     {
@@ -71,6 +72,11 @@ public sealed class DomDocument() : DomNode(null)
         ArgumentNullException.ThrowIfNull(root);
         return new DomNodeIterator(root, whatToShow, filter);
     }
+
+    /// <summary>Create a live native Range initially collapsed at this document's start.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-document-createrange"/>.
+    /// Content operations and scripting bindings are not implemented.</remarks>
+    public DomRange CreateRange() => new(this);
 
     internal DomDocument TemplateContentsOwnerDocument =>
         isTemplateContentsOwnerDocument ? this : templateContentsOwnerDocument ??= new DomDocument(true);

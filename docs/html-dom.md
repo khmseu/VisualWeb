@@ -497,7 +497,18 @@ registration, and 65,536 task-shared units across traversals, registry work and
 iterator-aware native mutation preflight. Registration may hit task work before
 lifetime retention. The existing callback/text/identity/deadline limits apply.
 See [NodeIterator scripting scope](scripting.md#bounded-live-nodeiterator).
-`Range` and `MutationObserver` remain unsupported.
+Engine.Dom now provides a native-only live `Range` foundation for supported
+node types (Document, DocumentFragment, Element, Text, Comment and
+ProcessingInstruction; DocumentType is explicitly rejected as a boundary
+container): document creation, validated start/end boundaries, collapse and
+boundary-point comparison, plus preflighted live repair across checked
+insertion/removal/replacement/moves/adoption, CharacterData replacement,
+`splitText` and `normalize`. Registered ranges share the existing internal
+operation-wide mutation work and cancellation scope; repair and tree/data/
+ownership writes commit together. This does not implement Range content
+operations, selection and point/intersection queries, contextual fragment or
+detach methods, any other Range members, script-facing Range bindings, or
+MutationObserver. No conformance claim beyond this subset is made.
 Attribute, CDATA, entity and notation nodes are not represented
 by the native DOM subset. See the cached DOM Standard
 [Traversal](../specs/cache/dom.html#traversal),
@@ -521,9 +532,10 @@ weakening the public API. Node/attribute case folding is ASCII-only.
 Child and attribute collections have read-only public views; node/data/attribute
 mutations remain explicit. These objects are **not thread-safe** and must not be
 shared between tabs, passed over IPC or treated as security principals.
-Mutation observers, native event machinery, ranges, shadow DOM, namespace-aware APIs,
-most special element behavior and full script bindings are deferred. Additional
-table/select template algorithms remain unsupported.
+MutationObserver, native event machinery, Range content operations and all Range
+script bindings, shadow DOM, namespace-aware APIs, most special element behavior
+and full generated Web IDL are deferred. Additional table/select template
+algorithms remain unsupported.
 
 <!-- markdownlint-disable-line MD033 --><a id="bounded-element-innerhtml-and-outerhtml"></a>
 
@@ -662,16 +674,18 @@ preflight. See HTML
 and [hidden attribute states](https://html.spec.whatwg.org/multipage/interaction.html#the-hidden-attribute)
 (local ID `html`).
 Phase 11m exposes CharacterData/nodeValue bindings using native UTF-16
-substring/replacement primitives. No observer, live-range or processing-
-instruction pseudoattribute reactions are implied.
+substring/replacement primitives. Native ReplaceData and reflected Data setters
+repair registered Range offsets in the same mutation plan; observers and
+processing-instruction pseudoattribute reactions are not implied.
 Phase 11n adds native/script Text splitting and contiguous wholeText reads.
 The script bridge preflights result identities and subtree limits before
-inserting a suffix; no live-range repair is implied.
+inserting a suffix; native splitText repairs registered Range boundaries.
 Phase 11o adds native/script Node normalization: remove empty descendant Text
 nodes and merge adjacent runs into the first nonempty identity, preserving
 detached node data/ownership. The iterative native plan preflights the entire
 subtree before mutation; the script bridge supplies finite traversal/storage
-and shared text-work limits. Observers/live-range reactions remain deferred.
+and shared text-work limits. Native Range endpoints are repaired during
+normalization; MutationObserver remains deferred.
 Phase 11p adds native/script structural equality: exact interface payloads,
 unordered attributes and ordered child trees. Native comparisons can span
 documents; script comparisons preserve single-document ownership and preflight
@@ -691,7 +705,8 @@ and instruction data reuse CharacterData, with pseudoattributes/reactions deferr
 Phase 11t exposes checked ChildNode.remove for Element, CharacterData and
 DocumentType with bounded parent-subtree preflight. Detached nodes keep
 ownership, children, data and listeners; Document/Fragment receivers reject.
-No observer, range or custom-element reactions are introduced.
+No observer or custom-element reactions are introduced; checked removal also
+performs the native live-Range repair described above.
 Phase 11u exposes live document.doctype and native name/publicId/systemId as
 readonly privately branded script getters. The lookup scans only document
 children; detached metadata retains its values and adopted wrappers reject.

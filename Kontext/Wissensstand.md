@@ -315,11 +315,23 @@ bestanden. Zwei CPU-Druck-Tests erzeugten Skip-Meldungen trotz null gemeldeter
 Browser-Skips. Ein isolierter Paint-Testlauf bestand mit 90 Tests. Der
 erneute Solution-Volltest bestand mit 18.120 gemeldeten Tests; wiederum
 erschienen zwei CPU-Druck-Skip-Meldungen trotz null gemeldeter Browser-Skips.
-Die Aenderungen sind uncommitted.
+Das NodeIterator-Inkrement wurde als `880b7224` auf `origin/main` gepusht.
+Nach sauberem Push wurde laut Implementierungsbericht ein natives
+Live-Range-Fundament mit Boundary-Validierung, Vergleichen und
+Mutationsreparatur implementiert. 165 DOM-, 7.916 HTML- und 466
+Scripting-Tests, Solution-Build mit null Warnungen und Fehlern sowie
+Formatpruefung bestanden. Ein erster Reviewfund zur Reihenfolge der
+Boundary-Vergleiche widerspricht der ausdruecklichen Zuordnung im lokalen
+DOM-Standard; der Folge-Review zog den Befund zurueck und genehmigte das
+Inkrement. Der Solution-Volltest bestand mit 18.133 gemeldeten Tests; zwei
+CPU-Druck-Tests erzeugten Skip-Meldungen trotz null gemeldeter Browser-Skips.
+Weitere Range-Operationen und die Script-API bleiben offen. Die Aenderungen
+sind uncommitted.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
-[KP-676](./Kontextprotokoll.md#kp-676---iterator-vorpruefung-gepusht).
+[KP-676](./Kontextprotokoll.md#kp-676---iterator-vorpruefung-gepusht) und
+[KP-677](./Kontextprotokoll.md#kp-677---script-nodeiterator-gepusht).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

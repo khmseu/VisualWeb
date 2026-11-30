@@ -12,7 +12,8 @@ public abstract partial class DomNode
         private readonly Dictionary<DomNode, DomNode?> parents = [];
         private readonly Dictionary<DomNode, DomDocument> documents = [];
         private readonly Dictionary<DomDocument, DomNodeIterator.RegistryPlan> registries = [];
-        private readonly List<(DomText Text, string Data)> textUpdates = [];
+        private readonly Dictionary<DomDocument, DomRangeRegistryPlan> rangeRegistries = [];
+        private readonly List<(DomCharacterData Node, string Data)> textUpdates = [];
 
         internal MutationPlan(CancellationToken cancellation = default) => Budget = new(cancellation);
 
@@ -92,14 +93,46 @@ public abstract partial class DomNode
             return registry;
         }
 
+        private DomRangeRegistryPlan RangeRegistry(DomDocument document)
+        {
+            Budget.Consume();
+            if (!rangeRegistries.TryGetValue(document, out var registry))
+            {
+                registry = document.Ranges.Preflight(document, Budget);
+                rangeRegistries.Add(document, registry);
+            }
+            return registry;
+        }
+
+        internal void Register(DomRange range, DomDocument document)
+            => RangeRegistry(document).Add(range, Budget);
+
+        internal void SetBoundary(DomRange range, DomNode node, int offset, bool start)
+        {
+            var oldRegistry = RangeRegistry(range.RegisteredDocument);
+            var state = oldRegistry.Get(range, Budget);
+            state.SetBoundary(node, offset, start, Budget);
+            var newDocument = Document(node);
+            if (newDocument != range.RegisteredDocument)
+            {
+                oldRegistry.Move(state, RangeRegistry(newDocument), Budget);
+            }
+        }
+
+        internal void Collapse(DomRange range, bool toStart)
+        {
+            RangeRegistry(range.RegisteredDocument).Get(range, Budget).Collapse(toStart, Budget);
+        }
+
         internal void Remove(DomNode node, int? knownIndex = null)
         {
             if (Parent(node) is not { } parent) { return; }
-            Registry(Document(node)).Remove(node, this);
             var list = Children(parent);
             var index = knownIndex ?? Index(list, node);
             if (index < 0 || index >= list.Count || list[index] != node)
             { throw new DomException(DomError.InvalidState, "Removal projection does not match its child index."); }
+            RangeRegistry(Document(node)).Remove(node, parent, index, this);
+            Registry(Document(node)).Remove(node, this);
             Charge(list.Count - index - 1);
             list.RemoveAt(index);
             parents[node] = null;
@@ -132,6 +165,12 @@ public abstract partial class DomNode
             while (pending.TryPop(out var entry))
             {
                 Budget.Consume();
+                var previousDocument = Document(entry.Node);
+                if (previousDocument != entry.Document)
+                {
+                    RangeRegistry(previousDocument).Move(entry.Node, previousDocument,
+                        RangeRegistry(entry.Document), this);
+                }
                 documents[entry.Node] = entry.Document;
                 foreach (var child in Children(entry.Node))
                 {
@@ -210,6 +249,13 @@ public abstract partial class DomNode
         {
             var inserted = Inserted(node);
             if (node is DomDocumentFragment) { Adopt(node, Document(parent)); }
+            if (inserted.Length != 0)
+            {
+                var position = reference is not null || children.ContainsKey(parent)
+                    ? reference is null ? Children(parent).Count : Index(Children(parent), reference)
+                    : parent.children.Count + (appended.TryGetValue(parent, out var additions) ? additions.Count : 0);
+                RangeRegistry(Document(parent)).Insert(parent, position, inserted.Length, Budget);
+            }
             foreach (var child in inserted)
             {
                 Budget.Consume();
@@ -287,6 +333,25 @@ public abstract partial class DomNode
             textUpdates.Add((text, data));
         }
 
+        internal void UpdateData(DomCharacterData node, string data)
+        {
+            Budget.Consume();
+            textUpdates.Add((node, data));
+        }
+
+        internal void ReplaceData(DomCharacterData node, int offset, int count, string data)
+        {
+            RangeRegistry(Document(node)).ReplaceData(node, offset, count, data.Length, Budget);
+            UpdateData(node, string.Concat(node.Data.AsSpan(0, offset), data.AsSpan(),
+                node.Data.AsSpan(offset + count)));
+        }
+
+        internal void SplitText(DomText node, DomText suffix, int offset)
+            => RangeRegistry(Document(node)).SplitText(node, suffix, offset, Budget);
+
+        internal void MergeText(DomText removed, DomText survivor, int survivorLength, DomNode parent, int index)
+            => RangeRegistry(Document(removed)).MergeText(removed, survivor, survivorLength, parent, index, Budget);
+
         internal void SetTitle(DomDocument document, string value)
         {
             DomElement? title = null;
@@ -353,13 +418,15 @@ public abstract partial class DomNode
             Charge(documents.Count);
             Charge(textUpdates.Count);
             foreach (var registry in registries.Values) { registry.PrepareCommit(Budget); }
+            foreach (var registry in rangeRegistries.Values) { registry.PrepareCommit(Budget); }
             Budget.CheckCancellation();
             foreach (var (node, list) in children) { node.children.Clear(); node.children.AddRange(list); }
             foreach (var (node, additions) in appended) { node.children.AddRange(additions); }
             foreach (var (node, parent) in parents) { node.ParentNode = parent; }
             foreach (var (node, document) in documents) { node.OwnerDocument = document; }
-            foreach (var (text, data) in textUpdates) { text.Data = data; }
+            foreach (var (text, data) in textUpdates) { text.SetDataDirect(data); }
             foreach (var registry in registries.Values) { registry.Commit(); }
+            foreach (var registry in rangeRegistries.Values) { registry.Commit(); }
         }
     }
 }

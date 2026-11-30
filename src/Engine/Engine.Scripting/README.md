@@ -140,7 +140,8 @@ are reserved together before publication, and caught resource failures inside
 filters prevent publication and latch task failure. Already completed callback
 mutations are not rolled back. Disposal clears retention and the private invoker.
 No new CLR bridge is exposed. Full generated Web IDL/DOMException objects,
-Range and MutationObserver remain deferred. See the cached DOM Standard
+script-facing Range operations and MutationObserver remain deferred; Engine.Dom
+provides only the documented native Range foundation. See the cached DOM Standard
 [Traversal](../../../specs/cache/dom.html#traversal),
 [NodeFilter](../../../specs/cache/dom.html#interface-nodefilter) and
 [TreeWalker](../../../specs/cache/dom.html#interface-treewalker) sections.

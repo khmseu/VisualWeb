@@ -1,6 +1,6 @@
 namespace VisualWeb.Engine.Dom;
 
-/// <summary>Text or comment data; changing data has no observer/event side effects yet.</summary>
+/// <summary>CharacterData content; edits repair native live ranges without observer/event side effects.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-characterdata">CharacterData</see>.</remarks>
 public abstract class DomCharacterData : DomNode
 {
@@ -17,11 +17,11 @@ public abstract class DomCharacterData : DomNode
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            data = value;
+            ReplaceData(0, uint.MaxValue, value);
         }
     }
 
-    public override string? TextContent { get => data; set => data = value ?? ""; }
+    public override string? TextContent { get => data; set => Data = value ?? ""; }
 
     /// <summary>Number of UTF-16 code units, not Unicode scalar values.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-characterdata-length">length</see>.</remarks>
@@ -35,14 +35,18 @@ public abstract class DomCharacterData : DomNode
         return data.Substring((int)offset, length);
     }
 
-    /// <summary>Replace code units after validating the offset, without observer/range reactions.</summary>
+    /// <summary>Replace code units after validating the offset and preflighting live range repair.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#concept-cd-replace">replace data</see>.</remarks>
     public void ReplaceData(uint offset, uint count, string value)
     {
         ArgumentNullException.ThrowIfNull(value);
         var length = CheckedCount(offset, count);
-        data = string.Concat(data.AsSpan(0, (int)offset), value.AsSpan(), data.AsSpan((int)offset + length));
+        var plan = new MutationPlan();
+        plan.ReplaceData(this, (int)offset, length, value);
+        plan.Commit();
     }
+
+    internal void SetDataDirect(string value) => data = value;
 
     private int CheckedCount(uint offset, uint count)
     {
@@ -59,13 +63,14 @@ public sealed class DomText : DomCharacterData
 
     /// <summary>Split at a UTF-16 offset, inserting the remainder immediately after this node.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-text-splittext">splitText</see>.
-    /// Observer and live-range reactions are deferred.</remarks>
+    /// Live ranges are repaired as part of the same bounded mutation plan.</remarks>
     public DomText SplitText(uint offset)
     {
         var plan = new MutationPlan();
         var remainder = SubstringData(offset, uint.MaxValue);
         var prefix = SubstringData(0, offset);
         var created = NodeDocument.CreateTextNode(remainder);
+        plan.SplitText(this, created, (int)offset);
         if (plan.Parent(this) is { } parent) { plan.Insert(parent, created, plan.Sibling(this, true)); }
         plan.UpdateText(this, prefix);
         plan.Commit();
