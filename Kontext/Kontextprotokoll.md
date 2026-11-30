@@ -19611,3 +19611,41 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   Skips meldete. Das Inkrement ist uncommitted.
 - Quelle: Commit-/Push-Ausgabe, [Deferred-Register](../plans/html-dom-deferred.md)
   HDF-002 und aktuelle Nutzeranweisung.
+
+### KP-675 - TreeWalker-Filter gepusht
+
+- Dokumentiert am: 2026-11-29, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Die scriptseitige TreeWalker-Filterunterstuetzung wurde als
+  `703698ac` auf `origin/main` gepusht. Der Commit-Hook formatierte den
+  Standards-Guide und das Deferred-Register und meldete anschliessend keine
+  Probleme. Der Arbeitsbaum war unmittelbar nach dem Push sauber.
+- Naechster Schritt: Das scriptseitige NodeIterator-Binding ueber das native
+  Fundament wird unter den bestehenden Bridge-, Traversal- und Aufgabenbudgets
+  bearbeitet. Seine Implementierung und Verifikation stehen noch aus.
+- Zwischenstand: Die Bindung wurde vor Codeaenderungen angehalten: Native
+  Iterator-Registrierung, Adoption und Pre-Removal-Reparatur sind nicht
+  durchgehend arbeitsbegrenzt und abbrechbar; nachtraegliche Fehler koennten
+  bei Normalize oder Replace-all partielle Mutationen hinterlassen. Zudem
+  muss die Veroeffentlichung sowohl Resultat als auch moeglicherweise durch
+  Filtermutation veraenderte Referenz pruefen. Ein natives Inkrement fuer
+  atomare, begrenzte Vorpruefung und Cursor-Veroeffentlichung wird
+  bearbeitet.
+- Validierung des unveraenderten Codes laut Implementierungsbericht: je 24
+  gezielte NodeIterator- und TreeWalker-Tests, 124 DOM- und 440 Scripting-Tests
+  sowie Solution-Build bestanden. Eine Formatpruefung ohne das im Repository
+  vorgeschriebene `--exclude third_party` scheiterte mit vendored
+  Formatdiagnosen; die korrekte Pruefung steht noch aus.
+- Folgeinkrement: Laut Implementierungsbericht wurde die native
+  Vorpruefung mit gemeinsamer Arbeitsbegrenzung und Cancellation sowie
+  atomar vorbereiteten Iterator-Reparaturen und Cursor-Pruefung implementiert.
+  28 gezielte Tests, 152 DOM-, 7.916 HTML- und 440 Scripting-Tests,
+  Solution-Build mit null Warnungen und Fehlern sowie die vorgeschriebene
+  Formatpruefung mit `--exclude third_party` bestanden. Der Review genehmigte
+  das Inkrement. Der Solution-Volltest bestand mit 18.094 gemeldeten Tests;
+  zwei CPU-Druck-Tests erzeugten Skip-Meldungen, obwohl der Browser-Runner
+  null Skips meldete. Die Scripting-Integration und das NodeIterator-Binding
+  fehlen. Das native Inkrement ist uncommitted.
+- Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3 und aktuelle Nutzeranweisung.

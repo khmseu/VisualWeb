@@ -57,15 +57,9 @@ public abstract partial class DomNode
                 return;
             }
 
-            foreach (var child in children.ToArray())
-            {
-                RemoveChild(child);
-            }
-
-            if (!string.IsNullOrEmpty(value))
-            {
-                AppendChild(NodeDocument.CreateTextNode(value));
-            }
+            var plan = new MutationPlan();
+            plan.SetText(this, value);
+            plan.Commit();
         }
     }
 
@@ -74,18 +68,9 @@ public abstract partial class DomNode
     public DomNode InsertBefore(DomNode node, DomNode? referenceChild)
     {
         ArgumentNullException.ThrowIfNull(node);
-        if (referenceChild is not null && referenceChild.ParentNode != this)
-        {
-            throw new DomException(DomError.NotFound, "Reference child is not a child of this node.");
-        }
-
-        if (referenceChild == node)
-        {
-            referenceChild = node.NextSibling;
-        }
-
-        ValidateInsertion(node, referenceChild, null);
-        InsertValidated(node, referenceChild);
+        var plan = new MutationPlan();
+        plan.Insert(this, node, referenceChild);
+        plan.Commit();
         return node;
     }
 
@@ -93,25 +78,9 @@ public abstract partial class DomNode
     {
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(child);
-        if (child.ParentNode != this)
-        {
-            throw new DomException(DomError.NotFound, "Replaced node is not a child of this node.");
-        }
-
-        if (node == child)
-        {
-            return child;
-        }
-
-        var reference = child.NextSibling;
-        if (reference == node)
-        {
-            reference = node.NextSibling;
-        }
-
-        ValidateInsertion(node, reference, child);
-        RemoveChild(child);
-        InsertValidated(node, reference);
+        var plan = new MutationPlan();
+        plan.Replace(this, node, child);
+        plan.Commit();
         return child;
     }
 
@@ -123,9 +92,9 @@ public abstract partial class DomNode
             throw new DomException(DomError.NotFound, "Removed node is not a child of this node.");
         }
 
-        DomNodeIterator.BeforeNodeRemoval(child);
-        children.Remove(child);
-        child.ParentNode = null;
+        var plan = new MutationPlan();
+        plan.Remove(child);
+        plan.Commit();
         return child;
     }
 
@@ -135,14 +104,9 @@ public abstract partial class DomNode
     internal void ReplaceAll(DomDocumentFragment fragment)
     {
         ArgumentNullException.ThrowIfNull(fragment);
-        if (ReferenceEquals(this, fragment))
-        {
-            throw Hierarchy("A node cannot replace its children with itself.");
-        }
-
-        ValidateInsertion(fragment, null, null);
-        foreach (var child in children.ToArray()) { RemoveChild(child); }
-        InsertValidated(fragment, null);
+        var plan = new MutationPlan();
+        plan.ReplaceAll(this, fragment);
+        plan.Commit();
     }
 
     /// <summary>Remove this ChildNode from its parent, or do nothing when detached.</summary>
@@ -174,86 +138,9 @@ public abstract partial class DomNode
 
     internal void Adopt(DomDocument document)
     {
-        ParentNode?.RemoveChild(this);
-        AdoptSubtree(this, document);
-    }
-
-    private static void AdoptSubtree(DomNode node, DomDocument document)
-    {
-        DomNodeIterator.MoveIteratorsForAdoption(node, node.NodeDocument, document);
-        var pending = new Stack<(DomNode Node, DomDocument Document)>();
-        pending.Push((node, document));
-        while (pending.TryPop(out var entry))
-        {
-            entry.Node.OwnerDocument = entry.Document;
-            for (var index = entry.Node.children.Count - 1; index >= 0; index--)
-            {
-                pending.Push((entry.Node.children[index], entry.Document));
-            }
-
-            if (entry.Node is DomTemplateElement template)
-            {
-                var contentDocument = entry.Document.TemplateContentsOwnerDocument;
-                DomNodeIterator.MoveIteratorsForAdoption(template.Content, template.Content.NodeDocument, contentDocument);
-                pending.Push((template.Content, contentDocument));
-            }
-        }
-    }
-
-    private void ValidateInsertion(DomNode node, DomNode? reference, DomNode? replaced)
-    {
-        if (this is not (DomDocument or DomDocumentFragment or DomElement)
-            || node is not (DomDocumentFragment or DomDocumentType or DomElement or DomCharacterData))
-        {
-            throw Hierarchy("This node type cannot participate in this insertion.");
-        }
-
-        var inserted = node is DomDocumentFragment ? node.children.ToArray() : [node];
-        for (DomNode? ancestor = this; ancestor is not null; ancestor = ancestor.ParentNode)
-        {
-            if (ancestor == node || inserted.Contains(ancestor))
-            {
-                throw Hierarchy("Insertion would create a cycle.");
-            }
-        }
-
-        if (this is not DomDocument)
-        {
-            if (inserted.Any(n => n is DomDocumentType))
-            {
-                throw Hierarchy("A doctype may only be inserted in a document.");
-            }
-
-            return;
-        }
-
-        var final = children.Where(n => n != replaced && !inserted.Contains(n)).ToList();
-        var index = reference is null ? final.Count : final.IndexOf(reference);
-        final.InsertRange(index, inserted);
-        if (final.Any(n => n is DomText)
-            || final.Count(n => n is DomElement) > 1 || final.Count(n => n is DomDocumentType) > 1
-            || final.FindIndex(n => n is DomDocumentType) is >= 0 and var doctype
-                && final.FindIndex(n => n is DomElement) is >= 0 and var element && doctype > element)
-        {
-            throw Hierarchy("A document allows one element after one optional doctype, and no text children.");
-        }
-    }
-
-    private void InsertValidated(DomNode node, DomNode? reference)
-    {
-        var inserted = node is DomDocumentFragment ? node.children.ToArray() : [node];
-        if (node is DomDocumentFragment)
-        {
-            node.Adopt(NodeDocument);
-        }
-
-        foreach (var child in inserted)
-        {
-            child.Adopt(NodeDocument);
-            var index = reference is null ? children.Count : children.IndexOf(reference);
-            children.Insert(index, child);
-            child.ParentNode = this;
-        }
+        var plan = new MutationPlan();
+        plan.Adopt(this, document);
+        plan.Commit();
     }
 
     private static DomException Hierarchy(string message) => new(DomError.HierarchyRequest, message);

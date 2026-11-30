@@ -145,7 +145,13 @@ documented in
 `DomDocument.CreateNodeIterator` implements live previous/next traversal for
 supported node types, DOM filter/mask behavior, and pre-removal
 reference/candidate repair across native removal and adoption. It has bounded
-internal traversal and cancellation hooks, but no script binding. Script-facing
+internal traversal and cancellation hooks, plus operation-wide bounded native
+registration/pruning, adoption and mutation-repair preflight. Checked mutation
+paths, including normalization and replace-all, stage all repair/tree/data/
+ownership writes before commit. An internal validator covers the prospective
+result and reference/pointer after filter mutation. These are internal opt-in
+work/cancellation mechanisms, not a new script API or general DOM transaction
+facility. There is still no script binding. Script-facing
 `NodeIterator` remains unsupported, as do native and script-facing `Range` and
 `MutationObserver`; the rough DOM estimate is unchanged.
 

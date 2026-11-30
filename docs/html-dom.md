@@ -435,6 +435,25 @@ current node document. Internal traversal counts tree and sibling-search work
 and supports cancellation without publishing an incomplete candidate.
 Native NodeIterator does not imply script exposure.
 
+The native prerequisite now provides operation-wide repair/registry preflight
+through an internal synchronous, thread-owned
+`DomNodeIterator.BeginMutationPreflight(maxWork, sharedWork, cancellation)` scope.
+It reuses the iterator's `TraversalWork` and cancellation checks; bounded
+callers must keep the scope active through filters and share that work with
+traversal. Registration/pruning and all checked mutation paths project tree,
+ownership, registry and reference/candidate changes before a callback-free
+commit. This includes fragment transfer, nested template-content adoption,
+replacement, replace-all, textContent/title, splitText and normalization.
+Registry entries (including dead ones), pointer snapshots, tree/sibling scans,
+list movement and publication are charged before writes. Work/cancellation
+failure leaves data, links, ownership, registry membership and pointers intact.
+Normalization also propagates its existing token through repair preflight.
+The internal prospective-cursor validator sees the result and repaired reference
+node/before-pointer after filtering, before publication; a cursor mutation
+inside that validator rejects publication. Public native signatures and ordinary
+unscoped behavior remain compatible. The scripting host does not install this
+scope or expose NodeIterator in this increment.
+
 The current increment exposes a bounded script-facing `TreeWalker` over this native cursor.
 Its `root` must be a branded node owned by the bound document; detached nodes
 and fragments are valid roots, while adopted wrappers remain with their

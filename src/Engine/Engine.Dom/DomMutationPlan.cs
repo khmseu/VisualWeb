@@ -1,0 +1,365 @@
+namespace VisualWeb.Engine.Dom;
+
+public abstract partial class DomNode
+{
+    // A synchronous, renderer-local projection. All scans, repairs and transfers
+    // happen before writes; commit contains no callbacks or cancellation points.
+    internal sealed class MutationPlan
+    {
+        internal DomNodeIterator.MutationBudget Budget { get; }
+        private readonly Dictionary<DomNode, List<DomNode>> children = [];
+        private readonly Dictionary<DomNode, List<DomNode>> appended = [];
+        private readonly Dictionary<DomNode, DomNode?> parents = [];
+        private readonly Dictionary<DomNode, DomDocument> documents = [];
+        private readonly Dictionary<DomDocument, DomNodeIterator.RegistryPlan> registries = [];
+        private readonly List<(DomText Text, string Data)> textUpdates = [];
+
+        internal MutationPlan(CancellationToken cancellation = default) => Budget = new(cancellation);
+
+        internal void Charge(int count)
+        {
+            for (var index = 0; index < count; index++) { Budget.Consume(); }
+        }
+
+        internal List<DomNode> Children(DomNode node)
+        {
+            Budget.Consume();
+            if (!children.TryGetValue(node, out var list))
+            {
+                list = [];
+                foreach (var child in node.children)
+                {
+                    Budget.Consume();
+                    list.Add(child);
+                }
+                if (appended.Remove(node, out var additions))
+                {
+                    foreach (var child in additions) { Budget.Consume(); list.Add(child); }
+                }
+                children.Add(node, list);
+            }
+            return list;
+        }
+
+        internal DomNode? Parent(DomNode node)
+        {
+            Budget.Consume();
+            return parents.TryGetValue(node, out var parent) ? parent : node.ParentNode;
+        }
+
+        internal DomDocument Document(DomNode node)
+        {
+            Budget.Consume();
+            return documents.TryGetValue(node, out var document) ? document : node.NodeDocument;
+        }
+
+        internal bool IsAncestor(DomNode ancestor, DomNode node)
+        {
+            for (DomNode? current = node; current is not null; current = Parent(current))
+            {
+                Budget.Consume();
+                if (current == ancestor) { return true; }
+            }
+            return false;
+        }
+
+        private int Index(List<DomNode> list, DomNode node)
+        {
+            for (var index = 0; index < list.Count; index++)
+            {
+                Budget.Consume();
+                if (list[index] == node) { return index; }
+            }
+            return -1;
+        }
+
+        internal DomNode? Sibling(DomNode node, bool next)
+        {
+            if (Parent(node) is not { } parent) { return null; }
+            var list = Children(parent);
+            var index = Index(list, node) + (next ? 1 : -1);
+            return index >= 0 && index < list.Count ? list[index] : null;
+        }
+
+        private DomNodeIterator.RegistryPlan Registry(DomDocument document)
+        {
+            Budget.Consume();
+            if (!registries.TryGetValue(document, out var registry))
+            {
+                registry = document.NodeIterators.Preflight(Budget);
+                registries.Add(document, registry);
+            }
+            return registry;
+        }
+
+        internal void Remove(DomNode node, int? knownIndex = null)
+        {
+            if (Parent(node) is not { } parent) { return; }
+            Registry(Document(node)).Remove(node, this);
+            var list = Children(parent);
+            var index = knownIndex ?? Index(list, node);
+            if (index < 0 || index >= list.Count || list[index] != node)
+            { throw new DomException(DomError.InvalidState, "Removal projection does not match its child index."); }
+            Charge(list.Count - index - 1);
+            list.RemoveAt(index);
+            parents[node] = null;
+        }
+
+        internal void Adopt(DomNode node, DomDocument document)
+        {
+            Remove(node);
+            AdoptSubtree(node, document);
+        }
+
+        private void MoveRegistry(DomNode node, DomDocument document)
+        {
+            var oldDocument = Document(node);
+            if (oldDocument != document)
+            {
+                Registry(oldDocument).Move(node, oldDocument, Registry(document), this);
+            }
+        }
+
+        private void AdoptSubtree(DomNode node, DomDocument document)
+        {
+            // Checked native mutations already maintain subtree ownership,
+            // including inert template documents. Same-document adoption does
+            // not require rewriting unchanged ownership or registry links.
+            if (Document(node) == document) { return; }
+            MoveRegistry(node, document);
+            var pending = new Stack<(DomNode Node, DomDocument Document)>();
+            pending.Push((node, document));
+            while (pending.TryPop(out var entry))
+            {
+                Budget.Consume();
+                documents[entry.Node] = entry.Document;
+                foreach (var child in Children(entry.Node))
+                {
+                    Budget.Consume();
+                    pending.Push((child, entry.Document));
+                }
+                if (entry.Node is DomTemplateElement template)
+                {
+                    // Resolve the inert document before commit. Allocation of an
+                    // otherwise inaccessible owner document is not a tree write.
+                    var contentDocument = entry.Document.TemplateContentsOwnerDocument;
+                    MoveRegistry(template.Content, contentDocument);
+                    pending.Push((template.Content, contentDocument));
+                }
+            }
+        }
+
+        private DomNode[] Inserted(DomNode node)
+        {
+            Budget.Consume();
+            if (node is not DomDocumentFragment) { return [node]; }
+            var list = Children(node);
+            Charge(list.Count);
+            return list.ToArray();
+        }
+
+        internal void ValidateInsertion(DomNode parent, DomNode node, DomNode? reference, DomNode? replaced)
+        {
+            Budget.Consume();
+            if (parent is not (DomDocument or DomDocumentFragment or DomElement)
+                || node is not (DomDocumentFragment or DomDocumentType or DomElement or DomCharacterData))
+            { throw Hierarchy("This node type cannot participate in this insertion."); }
+            var inserted = Inserted(node);
+            var set = new HashSet<DomNode>();
+            foreach (var child in inserted) { Budget.Consume(); set.Add(child); }
+            for (DomNode? ancestor = parent; ancestor is not null; ancestor = Parent(ancestor))
+            {
+                Budget.Consume();
+                if (ancestor == node || set.Contains(ancestor)) { throw Hierarchy("Insertion would create a cycle."); }
+            }
+            if (parent is not DomDocument)
+            {
+                foreach (var child in inserted)
+                {
+                    Budget.Consume();
+                    if (child is DomDocumentType) { throw Hierarchy("A doctype may only be inserted in a document."); }
+                }
+                return;
+            }
+            var final = new List<DomNode>();
+            foreach (var child in Children(parent))
+            {
+                Budget.Consume();
+                if (child != replaced && !set.Contains(child)) { final.Add(child); }
+            }
+            var index = reference is null ? final.Count : Index(final, reference);
+            Charge(final.Count - index);
+            Charge(inserted.Length);
+            final.InsertRange(index, inserted);
+            var element = -1;
+            var doctype = -1;
+            for (var i = 0; i < final.Count; i++)
+            {
+                Budget.Consume();
+                if (final[i] is DomText || (final[i] is DomElement && element >= 0)
+                    || (final[i] is DomDocumentType && doctype >= 0))
+                { throw Hierarchy("A document allows one element after one optional doctype, and no text children."); }
+                if (final[i] is DomElement) { element = i; }
+                if (final[i] is DomDocumentType) { doctype = i; }
+            }
+            if (doctype >= 0 && element >= 0 && doctype > element)
+            { throw Hierarchy("A document allows one element after one optional doctype, and no text children."); }
+        }
+
+        internal void InsertValidated(DomNode parent, DomNode node, DomNode? reference)
+        {
+            var inserted = Inserted(node);
+            if (node is DomDocumentFragment) { Adopt(node, Document(parent)); }
+            foreach (var child in inserted)
+            {
+                Budget.Consume();
+                Adopt(child, Document(parent));
+                if (reference is null && !children.ContainsKey(parent))
+                {
+                    // Stage tail insertions without copying the existing list.
+                    // A later read materializes the projection if necessary.
+                    if (!appended.TryGetValue(parent, out var additions))
+                    {
+                        additions = [];
+                        appended.Add(parent, additions);
+                    }
+                    additions.Add(child);
+                    parents[child] = parent;
+                    continue;
+                }
+                var list = Children(parent);
+                var index = reference is null ? list.Count : Index(list, reference);
+                Charge(list.Count - index);
+                list.Insert(index, child);
+                parents[child] = parent;
+            }
+        }
+
+        internal void Insert(DomNode parent, DomNode node, DomNode? reference)
+        {
+            if (reference is not null && Parent(reference) != parent)
+            { throw new DomException(DomError.NotFound, "Reference child is not a child of this node."); }
+            if (reference == node) { reference = Sibling(node, true); }
+            ValidateInsertion(parent, node, reference, null);
+            InsertValidated(parent, node, reference);
+        }
+
+        internal void Replace(DomNode parent, DomNode node, DomNode child)
+        {
+            if (Parent(child) != parent)
+            { throw new DomException(DomError.NotFound, "Replaced node is not a child of this node."); }
+            if (node == child) { return; }
+            var reference = Sibling(child, true);
+            if (reference == node) { reference = Sibling(node, true); }
+            ValidateInsertion(parent, node, reference, child);
+            Remove(child);
+            InsertValidated(parent, node, reference);
+        }
+
+        internal void ReplaceAll(DomNode parent, DomDocumentFragment fragment)
+        {
+            if (parent == fragment) { throw Hierarchy("A node cannot replace its children with itself."); }
+            ValidateInsertion(parent, fragment, null, null);
+            RemoveChildren(parent);
+            InsertValidated(parent, fragment, null);
+        }
+
+        private void RemoveChildren(DomNode parent)
+        {
+            var list = Children(parent);
+            Charge(list.Count);
+            foreach (var child in list.ToArray()) { Budget.Consume(); Remove(child); }
+        }
+
+        internal void SetText(DomNode parent, string? value)
+        {
+            RemoveChildren(parent);
+            if (!string.IsNullOrEmpty(value))
+            {
+                var text = Document(parent).CreateTextNode(value);
+                Insert(parent, text, null);
+            }
+        }
+
+        internal void UpdateText(DomText text, string data)
+        {
+            Budget.Consume();
+            textUpdates.Add((text, data));
+        }
+
+        internal void SetTitle(DomDocument document, string value)
+        {
+            DomElement? title = null;
+            var pending = new Stack<DomNode>();
+            PushChildren(document);
+            while (pending.TryPop(out var node))
+            {
+                Budget.Consume();
+                if (node is DomElement { LocalName: "title" } found) { title = found; break; }
+                PushChildren(node);
+            }
+            if (title is null)
+            {
+                DomElement? root = null, head = null;
+                foreach (var child in Children(document))
+                {
+                    Budget.Consume();
+                    if (child is DomElement element) { root = element; break; }
+                }
+                if (root is not null)
+                {
+                    foreach (var child in Children(root))
+                    {
+                        Budget.Consume();
+                        if (child is DomElement { LocalName: "head" } element) { head = element; break; }
+                    }
+                }
+                if (head is null) { return; }
+                title = document.CreateElement("title");
+                Insert(head, title, null);
+            }
+            SetText(title, value);
+
+            void PushChildren(DomNode node)
+            {
+                var list = Children(node);
+                for (var index = list.Count - 1; index >= 0; index--)
+                {
+                    Budget.Consume();
+                    pending.Push(list[index]);
+                }
+            }
+        }
+
+        internal void Commit()
+        {
+            // Account for publishing every projected field and list entry before
+            // the last cancellation check. List capacity is reserved pre-write.
+            foreach (var (node, list) in children)
+            {
+                Budget.Consume();
+                Charge(list.Count);
+                node.children.EnsureCapacity(list.Count);
+            }
+            foreach (var (node, additions) in appended)
+            {
+                Budget.Consume();
+                Charge(additions.Count);
+                var capacity = checked(node.children.Count + additions.Count);
+                if (node.children.Capacity < capacity) { Charge(node.children.Count); }
+                node.children.EnsureCapacity(capacity);
+            }
+            Charge(parents.Count);
+            Charge(documents.Count);
+            Charge(textUpdates.Count);
+            foreach (var registry in registries.Values) { registry.PrepareCommit(Budget); }
+            Budget.CheckCancellation();
+            foreach (var (node, list) in children) { node.children.Clear(); node.children.AddRange(list); }
+            foreach (var (node, additions) in appended) { node.children.AddRange(additions); }
+            foreach (var (node, parent) in parents) { node.ParentNode = parent; }
+            foreach (var (node, document) in documents) { node.OwnerDocument = document; }
+            foreach (var (text, data) in textUpdates) { text.Data = data; }
+            foreach (var registry in registries.Values) { registry.Commit(); }
+        }
+    }
+}

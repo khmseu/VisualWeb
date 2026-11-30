@@ -62,11 +62,13 @@ public sealed class DomText : DomCharacterData
     /// Observer and live-range reactions are deferred.</remarks>
     public DomText SplitText(uint offset)
     {
+        var plan = new MutationPlan();
         var remainder = SubstringData(offset, uint.MaxValue);
         var prefix = SubstringData(0, offset);
         var created = NodeDocument.CreateTextNode(remainder);
-        ParentNode?.InsertBefore(created, NextSibling);
-        Data = prefix;
+        if (plan.Parent(this) is { } parent) { plan.Insert(parent, created, plan.Sibling(this, true)); }
+        plan.UpdateText(this, prefix);
+        plan.Commit();
         return created;
     }
 

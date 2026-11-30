@@ -285,9 +285,26 @@ genehmigte das Inkrement; eine Dokumentationspraezisierung wurde vorgenommen.
 Lokale und required-confined V8Smoke bestanden ohne TreeWalker-spezifischen
 Smoke-Fall. Der Solution-Volltest bestand mit 18.066 gemeldeten Tests; zwei
 CPU-Druck-Tests erzeugten Skip-Meldungen, obwohl der Browser-Runner null
-Skips meldete. Das Inkrement ist uncommitted.
+Skips meldete. Das Inkrement wurde als `703698ac` auf `origin/main` gepusht.
+Das scriptseitige NodeIterator-Binding wurde vor Codeaenderungen angehalten:
+Native Iterator-Reparatur, Registrierung und Adoption brauchen atomare,
+abbrechbare Arbeitsvorpruefung, und die Cursor-Veroeffentlichung muss auch
+eine durch Filtermutation veraenderte Referenz pruefen. Das native
+Voraussetzungsinkrement wird bearbeitet. Laut Implementierungsbericht bestanden
+je 24 gezielte NodeIterator- und TreeWalker-Tests, 124 DOM- und 440
+Scripting-Tests sowie Solution-Build des unveraenderten Codes. Eine
+Formatpruefung ohne das vorgeschriebene `--exclude third_party` scheiterte
+mit vendored Formatdiagnosen. Laut Implementierungsbericht wurde danach die
+native Voraussetzung implementiert; 28 gezielte Tests, 152 DOM-, 7.916 HTML-
+und 440 Scripting-Tests, Solution-Build mit null Warnungen und Fehlern sowie
+die korrekte Formatpruefung mit `--exclude third_party` bestanden. Der Review
+genehmigte das Inkrement. Der Solution-Volltest bestand mit 18.094 gemeldeten
+Tests; zwei CPU-Druck-Tests erzeugten Skip-Meldungen, obwohl der
+Browser-Runner null Skips meldete. Scripting-Integration und
+NodeIterator-Binding stehen noch aus; die Aenderungen sind uncommitted.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
-[KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht).
+[KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
+[KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

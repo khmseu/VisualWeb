@@ -36,14 +36,9 @@ public sealed class DomDocument() : DomNode(null)
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            var title = Descendants().OfType<DomElement>().FirstOrDefault(e => e.LocalName == "title");
-            if (title is null)
-            {
-                if (Head is not { } head) { return; }
-                title = CreateElement("title");
-                head.AppendChild(title);
-            }
-            title.TextContent = value;
+            var plan = new MutationPlan();
+            plan.SetTitle(this, value);
+            plan.Commit();
         }
     }
 

@@ -21,7 +21,12 @@ public sealed class DomNodeIterator
         WhatToShow = whatToShow;
         this.filter = filter;
         registration = new Registration(this);
-        root.NodeDocument.NodeIterators.Register(this);
+        var budget = new MutationBudget();
+        var plan = root.NodeDocument.NodeIterators.Preflight(budget);
+        plan.Add(this, budget);
+        plan.PrepareCommit(budget);
+        budget.CheckCancellation();
+        plan.Commit();
     }
 
     /// <summary>The traversal root; identity is preserved while detached.</summary>
@@ -69,7 +74,22 @@ public sealed class DomNodeIterator
         };
     }
 
-    private DomNode? Traverse(bool next, TraversalBudget budget, Action<DomNode>? beforeCommit = null)
+    internal DomNode? Traverse(string operation, int maxWork, TraversalWork shared,
+        CancellationToken cancellationToken, Action<DomNode, DomNode, bool> validateProspectiveCursor)
+    {
+        ArgumentNullException.ThrowIfNull(shared);
+        ArgumentNullException.ThrowIfNull(validateProspectiveCursor);
+        var budget = new TraversalBudget(maxWork, cancellationToken, shared);
+        return operation switch
+        {
+            "next" => Traverse(true, budget, validateProspectiveCursor: validateProspectiveCursor),
+            "previous" => Traverse(false, budget, validateProspectiveCursor: validateProspectiveCursor),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+    }
+
+    private DomNode? Traverse(bool next, TraversalBudget budget, Action<DomNode>? beforeCommit = null,
+        Action<DomNode, DomNode, bool>? validateProspectiveCursor = null)
     {
         var candidate = new Candidate(reference, candidateReference);
         candidateReference = candidate;
@@ -116,6 +136,12 @@ public sealed class DomNodeIterator
                 if (filterResult == DomFilterResult.Accept)
                 {
                     beforeCommit?.Invoke(node);
+                    var prospective = candidate.Pointer;
+                    validateProspectiveCursor?.Invoke(node, prospective.Node, prospective.PointerBefore);
+                    if (validateProspectiveCursor is not null && prospective != candidate.Pointer)
+                    {
+                        throw new DomException(DomError.InvalidState, "NodeIterator cursor changed during precommit validation.");
+                    }
                     budget.CheckCancellation();
                     reference = candidate.Pointer;
                     result = node;
@@ -220,90 +246,7 @@ public sealed class DomNodeIterator
         return false;
     }
 
-    internal static void BeforeNodeRemoval(DomNode node)
-        => node.NodeDocument.NodeIterators.BeforeNodeRemoval(node);
-
-    internal static void MoveIteratorsForAdoption(DomNode subtree, DomDocument oldDocument, DomDocument newDocument)
-    {
-        if (!ReferenceEquals(oldDocument, newDocument))
-        {
-            oldDocument.NodeIterators.MoveSubtree(subtree, newDocument);
-        }
-    }
-
-    private void AdjustForPreRemoval(DomNode toBeRemovedNode)
-    {
-        reference = AdjustPointer(reference, toBeRemovedNode);
-        for (var candidate = candidateReference; candidate is not null; candidate = candidate.Previous)
-        {
-            candidate.Pointer = AdjustPointer(candidate.Pointer, toBeRemovedNode);
-        }
-    }
-
-    private NodePointer AdjustPointer(NodePointer pointer, DomNode toBeRemovedNode)
-    {
-        if (!IsInclusiveAncestor(toBeRemovedNode, pointer.Node)
-            || IsInclusiveAncestor(toBeRemovedNode, Root))
-        {
-            return pointer;
-        }
-
-        if (pointer.PointerBefore && FindFollowingOutsideSubtree(toBeRemovedNode) is { } following)
-        {
-            return new NodePointer(following, PointerBefore: true);
-        }
-
-        var previousSibling = toBeRemovedNode.PreviousSibling;
-        var newNode = previousSibling is null
-            ? toBeRemovedNode.ParentNode
-            : LastInclusiveDescendant(previousSibling);
-        return newNode is null ? pointer : new NodePointer(newNode, PointerBefore: false);
-    }
-
-    private DomNode? FindFollowingOutsideSubtree(DomNode node)
-    {
-        while (!ReferenceEquals(node, Root))
-        {
-            if (node.NextSibling is { } sibling)
-            {
-                return sibling;
-            }
-
-            if (node.ParentNode is not { } parent)
-            {
-                return null;
-            }
-
-            node = parent;
-        }
-
-        return null;
-    }
-
-    private static DomNode LastInclusiveDescendant(DomNode node)
-    {
-        while (node.LastChild is { } child)
-        {
-            node = child;
-        }
-
-        return node;
-    }
-
-    private static bool IsInclusiveAncestor(DomNode ancestor, DomNode node)
-    {
-        for (DomNode? current = node; current is not null; current = current.ParentNode)
-        {
-            if (ReferenceEquals(current, ancestor))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private sealed class Registration(DomNodeIterator iterator)
+    internal sealed class Registration(DomNodeIterator iterator)
     {
         internal readonly WeakReference<DomNodeIterator> Target = new(iterator);
         internal Registration? Next;
@@ -320,100 +263,206 @@ public sealed class DomNodeIterator
     /// <summary>Per-node-document weak collection used by the native pre-remove algorithm.</summary>
     internal sealed class IteratorRegistry
     {
-        private Registration? first;
+        internal Registration? first;
 
-        internal void Register(DomNodeIterator iterator)
-        {
-            PruneCollected();
-            iterator.registration.Next = first;
-            first = iterator.registration;
-        }
+        internal RegistryPlan Preflight(MutationBudget budget) => new(this, budget);
+    }
 
-        internal void BeforeNodeRemoval(DomNode node)
+    internal sealed class RegistryPlan
+    {
+        private readonly IteratorRegistry registry;
+        private readonly List<IteratorState> states = [];
+
+        internal RegistryPlan(IteratorRegistry registry, MutationBudget budget)
         {
-            Registration? previous = null;
-            var entry = first;
-            while (entry is not null)
+            this.registry = registry;
+            budget.Consume(); // Registry head, including an empty registry.
+            for (var entry = registry.first; entry is not null; entry = entry.Next)
             {
-                var next = entry.Next;
-                if (!entry.Target.TryGetTarget(out var iterator))
+                budget.Consume(); // Dead registrations are charged before pruning.
+                if (entry.Target.TryGetTarget(out var iterator))
                 {
-                    Unlink(entry, previous);
+                    states.Add(new IteratorState(iterator, budget));
                 }
-                else
-                {
-                    iterator.AdjustForPreRemoval(node);
-                    previous = entry;
-                }
-
-                entry = next;
             }
         }
 
-        internal void MoveSubtree(DomNode subtree, DomDocument newDocument)
+        internal void Add(DomNodeIterator iterator, MutationBudget budget)
         {
-            Registration? previous = null;
-            var entry = first;
-            while (entry is not null)
-            {
-                var next = entry.Next;
-                if (!entry.Target.TryGetTarget(out var iterator))
-                {
-                    Unlink(entry, previous);
-                }
-                else if (ReferenceEquals(iterator.Root.NodeDocument, subtree.NodeDocument)
-                    && IsInclusiveAncestor(subtree, iterator.Root))
-                {
-                    Unlink(entry, previous);
-                    newDocument.NodeIterators.Link(entry);
-                }
-                else
-                {
-                    previous = entry;
-                }
+            for (var index = 0; index < states.Count; index++) { budget.Consume(); }
+            states.Insert(0, new IteratorState(iterator, budget));
+        }
 
-                entry = next;
+        internal void PrepareCommit(MutationBudget budget)
+        {
+            foreach (var state in states)
+            {
+                budget.Consume();
+                state.PrepareCommit(budget);
             }
         }
 
-        private void PruneCollected()
+        internal void Remove(DomNode node, DomNode.MutationPlan tree)
         {
-            Registration? previous = null;
-            var entry = first;
-            while (entry is not null)
+            foreach (var state in states)
             {
-                var next = entry.Next;
-                if (!entry.Target.TryGetTarget(out _))
-                {
-                    Unlink(entry, previous);
-                }
-                else
-                {
-                    previous = entry;
-                }
-
-                entry = next;
+                tree.Budget.Consume();
+                state.Repair(node, tree);
             }
         }
 
-        private void Link(Registration entry)
+        internal void Move(DomNode subtree, DomDocument oldDocument, RegistryPlan destination, DomNode.MutationPlan tree)
         {
-            entry.Next = first;
-            first = entry;
+            for (var index = states.Count - 1; index >= 0; index--)
+            {
+                tree.Budget.Consume();
+                var state = states[index];
+                if (tree.Document(state.Iterator.Root) == oldDocument && tree.IsAncestor(subtree, state.Iterator.Root))
+                {
+                    // Charge shifted entries in both projected lists before writing them.
+                    tree.Charge(states.Count - index - 1);
+                    tree.Charge(destination.states.Count);
+                    states.RemoveAt(index);
+                    destination.states.Insert(0, state);
+                }
+            }
         }
 
-        private void Unlink(Registration entry, Registration? previous)
+        internal void Commit()
         {
-            if (previous is null)
+            registry.first = null;
+            for (var index = states.Count - 1; index >= 0; index--)
             {
-                first = entry.Next;
+                var state = states[index];
+                state.Commit();
+                var entry = state.Iterator.registration;
+                entry.Next = registry.first;
+                registry.first = entry;
             }
-            else
-            {
-                previous.Next = entry.Next;
-            }
+        }
+    }
 
-            entry.Next = null;
+    private sealed class IteratorState
+    {
+        internal DomNodeIterator Iterator { get; }
+        private NodePointer pointer;
+        private readonly List<(Candidate Candidate, NodePointer Pointer)> candidates = [];
+
+        internal IteratorState(DomNodeIterator iterator, MutationBudget? budget = null)
+        {
+            Iterator = iterator;
+            budget?.Consume();
+            pointer = iterator.reference;
+            for (var candidate = iterator.candidateReference; candidate is not null; candidate = candidate.Previous)
+            {
+                budget?.Consume();
+                candidates.Add((candidate, candidate.Pointer));
+            }
+        }
+
+        internal void Repair(DomNode removed, DomNode.MutationPlan tree)
+        {
+            pointer = Adjust(pointer, removed, tree);
+            for (var index = 0; index < candidates.Count; index++)
+            {
+                tree.Budget.Consume();
+                var item = candidates[index];
+                candidates[index] = (item.Candidate, Adjust(item.Pointer, removed, tree));
+            }
+        }
+
+        private NodePointer Adjust(NodePointer value, DomNode removed, DomNode.MutationPlan tree)
+        {
+            if (!tree.IsAncestor(removed, value.Node) || tree.IsAncestor(removed, Iterator.Root)) { return value; }
+            if (value.PointerBefore)
+            {
+                var node = removed;
+                while (node != Iterator.Root)
+                {
+                    if (tree.Sibling(node, true) is { } following) { return new(following, true); }
+                    if (tree.Parent(node) is not { } parent) { break; }
+                    node = parent;
+                }
+            }
+            var previous = tree.Sibling(removed, false);
+            var replacement = previous ?? tree.Parent(removed);
+            if (previous is not null)
+            {
+                while (tree.Children(replacement!).LastOrDefault() is { } child) { replacement = child; }
+            }
+            return replacement is null ? value : new(replacement, false);
+        }
+
+        internal void Commit()
+        {
+            Iterator.reference = pointer;
+            foreach (var (candidate, value) in candidates) { candidate.Pointer = value; }
+        }
+
+        internal void PrepareCommit(MutationBudget budget)
+        {
+            foreach (var candidate in candidates) { budget.Consume(); }
+        }
+    }
+
+    [ThreadStatic]
+    private static MutationScope? mutationScope;
+
+    /// <summary>Internal thread-local budget for synchronous native operations; never a script facade.</summary>
+    internal static IDisposable BeginMutationPreflight(int maxWork, TraversalWork shared, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(shared);
+        if (maxWork < 0) { throw new ArgumentOutOfRangeException(nameof(maxWork)); }
+        return new MutationScope(maxWork, shared, cancellationToken);
+    }
+
+    private sealed class MutationScope : IDisposable
+    {
+        internal int MaxWork { get; }
+        internal TraversalWork Shared { get; }
+        internal CancellationToken Cancellation { get; }
+        private readonly MutationScope? previous;
+        private readonly int thread = Environment.CurrentManagedThreadId;
+        private bool disposed;
+
+        internal MutationScope(int maxWork, TraversalWork shared, CancellationToken cancellation)
+        {
+            MaxWork = maxWork; Shared = shared; Cancellation = cancellation;
+            previous = mutationScope; mutationScope = this;
+        }
+
+        public void Dispose()
+        {
+            if (disposed) { return; }
+            if (thread != Environment.CurrentManagedThreadId || mutationScope != this)
+            { throw new InvalidOperationException("Mutation preflight scopes must be disposed on their owning thread in nesting order."); }
+            mutationScope = previous; disposed = true;
+        }
+    }
+
+    internal sealed class MutationBudget
+    {
+        private readonly TraversalBudget work;
+        private readonly CancellationToken cancellation;
+
+        internal MutationBudget(CancellationToken cancellationToken = default)
+        {
+            cancellation = cancellationToken;
+            var scope = mutationScope;
+            work = new TraversalBudget(scope?.MaxWork ?? int.MaxValue, scope?.Cancellation ?? default, scope?.Shared);
+            CheckCancellation();
+        }
+
+        internal void CheckCancellation()
+        {
+            cancellation.ThrowIfCancellationRequested();
+            work.CheckCancellation();
+        }
+
+        internal void Consume()
+        {
+            CheckCancellation();
+            work.Consume();
         }
     }
 

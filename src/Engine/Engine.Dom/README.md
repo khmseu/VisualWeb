@@ -77,6 +77,28 @@ does not prune its descendants. Pre-removal pointer repair is integrated with
 checked removal/replacement, moves/adoption, replace-all, text-content changes
 and normalization; iterator registrations follow the root's current node
 document. Internal traversal supports shared work limits and cancellation.
+The native prerequisite adds operation-wide mutation preflight: an internal,
+synchronous thread-owned `DomNodeIterator.BeginMutationPreflight` scope supplies
+a per-operation maximum, the existing shared `TraversalWork`, and cancellation.
+Registration/pruning, removal repairs (including active candidates), moves and
+adoption are projected before any tree, data, ownership or cursor writes.
+Insertion/replacement, fragment transfer, replace-all, textContent, title,
+splitText and normalization use this projection. Normalization's existing
+cancellation token also covers repair planning. Publication is a bounded,
+callback-free commit after the final cancellation check; failure during
+preflight leaves the original observable state intact.
+Work charges include registry entries (even collected ones), pointer snapshots,
+ancestry/child/sibling scans, projected list movement and publication. Tail
+insertion avoids copying unchanged siblings; reverse normalization removals use
+their already-known indices. Public native entry points retain their signatures
+and do not acquire a new finite quota without the internal scope.
+An additional internal traversal validator receives both the returned node and
+the prospective reference node/before-pointer after filter mutation. It runs
+before cursor publication; changing that prospective position during validation
+is rejected. Existing native one-node precommit hooks remain compatible.
+Bounded consumers must install the scope around callbacks as well as mutation
+entry points, sharing the work object with traversal. No scripting host installs
+this new scope yet.
 TreeWalker and NodeIterator are native APIs; Engine.Scripting exposes the
 bounded TreeWalker subset, including callable/object filters, but does not
 expose NodeIterator. Attribute,

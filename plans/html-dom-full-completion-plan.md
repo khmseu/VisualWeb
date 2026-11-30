@@ -121,7 +121,14 @@ record of its completed, bounded scope.
      1,024 node-wrapper identities/host. Ownership, cancellation, timeout,
      failure latching and atomic cursor publication apply. Native
      DomNodeIterator supports filtered previous/next traversal and live
-     pre-removal pointer repair for supported node types; its script binding
+     pre-removal pointer repair for supported node types. The native prerequisite
+     now stages operation-wide registration/pruning, adoption and mutation
+     repairs before any writes, including normalization, replace-all, fragment
+     transfer, nested template contents, title/textContent and splitText.
+     An internal synchronous thread-owned scope supplies per-operation and
+     shared traversal work/cancellation; it is not installed by the scripting
+     host yet. Prospective precommit validation covers the result and repaired
+     reference/pointer after filter mutation. Its script binding
      remains unimplemented. Script-facing NodeIterator, Range and
      MutationObserver remain unimplemented. DOMException objects remain
      deferred. See the cached DOM Standard
@@ -137,9 +144,13 @@ record of its completed, bounded scope.
      reentrancy, ownership, identity, work/callback and retention limits,
      cancellation, timeout, failure latching and atomic cursor publication.
      Native NodeIterator tests cover filtering, mutation repair, reentrancy,
-     work limits and cancellation.
+     work limits and cancellation. Native prerequisite tests exercise every
+     work-failure boundary across applicable mutation paths, registry pruning/
+     membership and ownership atomicity, cancellation, shared/per-operation
+     budgets and prospective cursor validation in both directions.
    - **Steps:** Define lifetimes and shared budgets; complete the bounded
-     TreeWalker filter increment, then implement and test NodeIterator, Range
+     TreeWalker filter increment and native NodeIterator repair prerequisite,
+     then implement and test the bounded script NodeIterator, Range
      and MutationObserver in separate increments.
      Establish their integration with all relevant mutation paths before
      claiming each interface is complete.

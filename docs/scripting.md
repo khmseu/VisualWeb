@@ -933,6 +933,14 @@ Sources: cached `dom`, [Node](https://dom.spec.whatwg.org/#interface-node),
 
 ## Bounded live TreeWalker
 
+The native NodeIterator prerequisite now includes operation-wide work/
+cancellation preflight for registry and mutation repairs, and prospective
+result/reference/pointer validation. These internal hooks are not installed by
+this host yet; they do not expose `createNodeIterator` or a script NodeIterator.
+The separate bounded binding increment must integrate scope lifetime, shared
+work, callbacks, ownership, failure latching and disposal through the existing
+private primitive bridge. See [HTML and DOM](html-dom.md).
+
 Bound document facades expose `createTreeWalker(root, whatToShow, filter)`
 over the native `DomTreeWalker`. The root must be a branded node owned by the
 bound document; detached nodes and fragments are valid roots, and adopting a

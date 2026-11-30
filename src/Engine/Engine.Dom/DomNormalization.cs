@@ -13,6 +13,7 @@ public abstract partial class DomNode
 
     internal void Normalize(int maxNodes, int maxTextCharacters, Action<string>? checkText, CancellationToken cancellationToken)
     {
+        var plan = new MutationPlan(cancellationToken);
         var pending = new Stack<DomNode>();
         var updates = new List<(DomText Text, string Data)>();
         var removals = new HashSet<DomNode>();
@@ -21,6 +22,7 @@ public abstract partial class DomNode
         pending.Push(this);
         while (pending.TryPop(out var parent))
         {
+            plan.Budget.Consume();
             cancellationToken.ThrowIfCancellationRequested();
             if (parent.children.Count > maxNodes - count)
             { throw new DomException(DomError.NotSupported, "DOM normalization subtree limit exceeded."); }
@@ -30,6 +32,7 @@ public abstract partial class DomNode
             var removed = false;
             foreach (var child in parent.children)
             {
+                plan.Budget.Consume();
                 cancellationToken.ThrowIfCancellationRequested();
                 if (child is DomText text)
                 {
@@ -74,18 +77,18 @@ public abstract partial class DomNode
         }
 
         // No callbacks or cancellation points in the bounded commit: preflight covers every run.
-        cancellationToken.ThrowIfCancellationRequested();
-        foreach (var (text, data) in updates) { text.Data = data; }
+        foreach (var (text, data) in updates) { plan.UpdateText(text, data); }
         foreach (var parent in parents)
         {
+            plan.Budget.Consume();
             for (var index = parent.children.Count - 1; index >= 0; index--)
             {
+                plan.Budget.Consume();
                 var child = parent.children[index];
                 if (!removals.Contains(child)) { continue; }
-                DomNodeIterator.BeforeNodeRemoval(child);
-                parent.children.RemoveAt(index);
-                child.ParentNode = null;
+                plan.Remove(child, index);
             }
         }
+        plan.Commit();
     }
 }

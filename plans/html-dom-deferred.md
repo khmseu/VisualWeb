@@ -66,6 +66,15 @@ and [replace](https://dom.spec.whatwg.org/#concept-node-replace) algorithms.
   normalization document observer/live-range reactions as deferred. Existing
   CharacterData, normalization, and tree-inspection tests cover adjacent
   primitives, not MutationObserver or Range APIs.
+  The approved native NodeIterator prerequisite now supplies operation-wide
+  cancellable work preflight for registration/pruning, adoption and repairs
+  across checked mutation paths, plus prospective result/reference/pointer
+  validation. [DomMutationPlan.cs](../src/Engine/Engine.Dom/DomMutationPlan.cs)
+  stages writes before commit; [IteratorMutationPreflightTests.cs](../tests/Engine.Dom.Tests/IteratorMutationPreflightTests.cs)
+  covers exact work failures, cancellation and atomic tree/data/ownership/
+  registry/cursor behavior. The internal thread-owned budget scope is not yet
+  wired into Engine.Scripting. Script-facing NodeIterator remains deferred;
+  this increment adds neither Range nor MutationObserver.
 - **HDF-003:** The [scripting guide](../docs/scripting.md) describes bounded
   bindings and defers general Web IDL. Existing scripting tests cover selected
   interfaces and conversion behavior, not generated interface-wide bindings.
