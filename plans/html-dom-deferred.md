@@ -60,7 +60,7 @@ binding described below are implemented. The script subset includes the
 collapsed/common-ancestor state, boundary setters and selection,
 collapse/comparison, independent cloning, no-op detach, point/intersection
 queries, Text-only `toString`, `deleteContents`, `insertNode`, `cloneContents`,
-`extractContents`, `createContextualFragment`, and the four constants. Stringification shares
+`extractContents`, `surroundContents`, `createContextualFragment`, and the four constants. Stringification shares
 the traversal and callback text budgets and limits output to 65,536 UTF-16
 code units. It shares operation-wide native preflight
 with checked tree/CharacterData mutations, plus the script host's identity,
@@ -70,7 +70,8 @@ iterator repairs. The script binding preflights resulting identity and
 CharacterData storage. Native `SurroundContents` additionally combines extraction,
 wrapper insertion and range selection in one atomic plan; later errors leave no
 partial tree writes, unlike the standard's sequential algorithm. Its script
-binding remains deferred. Contextual fragments use bounded HTML fragment parsing;
+binding preflights copied payloads, source and projected destination capacity,
+split storage and boundary identity. Contextual fragments use bounded HTML fragment parsing;
 inserted scripts stay inert and Trusted Types are unsupported. Other Range content
 operations, other unlisted Range operations, and
 MutationObserver/delivery remain deferred. No full Range conformance is

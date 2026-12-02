@@ -191,7 +191,7 @@ internal sealed class DomBindings : IDisposable
                     or "range-set-end-after" or "range-select-node" or "range-select-contents"
                     or "range-clone" or "range-common-ancestor" or "range-is-point" or "range-compare-point"
                     or "range-intersects" or "range-detach" or "range-stringify" or "range-delete-contents" or "range-insert-node"
-                    or "range-clone-contents" or "range-extract-contents" or "range-contextual-fragment"
+                    or "range-clone-contents" or "range-extract-contents" or "range-contextual-fragment" or "range-surround-contents"
                     => RangeOperation(operation, handle, other, reference, name, value),
                 "iterator-root" or "iterator-reference" or "iterator-pointer" or "iterator-mask" or "iterator-filter"
                     or "iterator-detach" or "iterator-next" or "iterator-previous"
@@ -1097,6 +1097,33 @@ internal sealed class DomBindings : IDisposable
                 { throw new ScriptLimitException("DOM destination subtree limit exceeded."); }
             }
         }
+
+    }
+
+    private void CheckProjectedSurrounding(DomNode.MutationPlan plan, DomNode parent)
+    {
+        var ancestors = 0;
+        for (DomNode? node = parent; node is not null; node = plan.Parent(node))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (++ancestors > MaxNodes) { throw new ScriptLimitException("DOM ancestor scan limit exceeded."); }
+        }
+        var pending = new Stack<DomNode>();
+        var count = 0;
+        Push(parent);
+        while (pending.TryPop(out var node))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            count++;
+            Push(node);
+        }
+        void Push(DomNode node)
+        {
+            var children = plan.Children(node);
+            if ((long)pending.Count + children.Count + count > MaxNodes)
+            { throw new ScriptLimitException("DOM destination subtree limit exceeded."); }
+            for (var index = children.Count - 1; index >= 0; index--) { pending.Push(children[index]); }
+        }
     }
     public void Dispose()
     {
@@ -1274,6 +1301,34 @@ internal sealed class DomBindings : IDisposable
                     CommitRangeIdentities([fragment, range.StartContainer, range.EndContainer], reservation
                         ?? throw new InvalidOperationException("Range extraction identities were not preflighted."));
                     return WrapperIdentity(identities[fragment], fragment);
+                }
+            case "range-surround-contents":
+                {
+                    var node = Node(other);
+                    List<DomNode>? reservation = null;
+                    var copiedNodes = 1;
+                    range.SurroundContents(node, clone =>
+                    {
+                        if (++copiedNodes > MaxNodes) { throw new ScriptLimitException("DOM clone traversal limit exceeded."); }
+                        CheckNodePayload(clone);
+                    }, (parent, child, text) =>
+                    {
+                        if (text is not null && text.Length > MaxTextCharacters)
+                        { throw new ScriptLimitException("DOM Text split storage limit exceeded."); }
+                        CheckAncestors(parent);
+                        foreach (var descendant in Traverse(parent)) { cancellation.ThrowIfCancellationRequested(); }
+                        foreach (var descendant in Traverse(child)) { cancellation.ThrowIfCancellationRequested(); }
+                        if (child.ParentNode?.ChildNodes.Count > MaxNodes)
+                        { throw new ScriptLimitException("DOM source child scan limit exceeded."); }
+                    }, (plan, parent, _) =>
+                    {
+                        CheckProjectedSurrounding(plan, parent);
+                        reservation = ReserveRangeIdentities([parent]);
+                        CheckWalkerDeadline();
+                    }, cancellation);
+                    CommitRangeIdentities([range.StartContainer, range.EndContainer], reservation
+                        ?? throw new InvalidOperationException("Range surrounding endpoints were not preflighted."));
+                    return "";
                 }
             case "range-contextual-fragment":
                 {
@@ -1681,6 +1736,10 @@ internal sealed class DomBindings : IDisposable
             }});
             define(rangePrototype, 'extractContents', {enumerable: true, value: function() {
                 return wrap(call('range-extract-contents', rangeBrand(this)));
+            }});
+            define(rangePrototype, 'surroundContents', {enumerable: true, value: function(node) {
+                const id = rangeBrand(this); required(arguments.length, 1);
+                call('range-surround-contents', id, '', brand(node));
             }});
             define(rangePrototype, 'createContextualFragment', {enumerable: true, value: function(markup) {
                 const id = rangeBrand(this); required(arguments.length, 1);

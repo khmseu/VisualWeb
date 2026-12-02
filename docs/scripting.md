@@ -1050,7 +1050,7 @@ create a range collapsed at `(document, 0)`. Readonly live properties include
 `selectNodeContents`, `collapse` (default `toStart=false)`,
 `compareBoundaryPoints`, `cloneRange`, no-op `detach`, `isPointInRange`,
 `comparePoint`, `intersectsNode`, `deleteContents`, `insertNode`, `cloneContents`,
-`extractContents`, `createContextualFragment`, and the `toString`
+`extractContents`, `surroundContents`, `createContextualFragment`, and the `toString`
 stringifier. The four Range comparison constants are
 available on the interface object and range prototype. Boundary containers are
 limited to native Document, DocumentFragment, Element, Text, Comment, and
@@ -1107,6 +1107,14 @@ cloning; partial CharacterData charges the complete source value. Work,
 cancellation, deadline and caught-resource-failure latching apply before
 publication. Contained doctypes are rejected.
 
+`surroundContents` uses the atomic native extraction, wrapper clearing,
+insertion and selection plan. It checks copied payloads, original source and
+destination subtrees, Text split storage, projected destination capacity and
+boundary identity before commit. Fully contained nodes retain their identities
+and listeners. Work, cancellation, deadline and caught-resource-failure
+latching apply. Unlike the sequential standard algorithm, even later hierarchy
+failures leave the tree and live cursors unchanged.
+
 `createContextualFragment` uses the start Element, or the parent Element of a
 Text or Comment start; other starts and an HTML `html` context use a fresh
 `body` context. It returns a fresh detached fragment from the existing bounded
@@ -1129,6 +1137,7 @@ the cached DOM Standard
 [`insertNode`](../specs/cache/dom.html#dom-range-insertnode) and
 [`cloneContents`](../specs/cache/dom.html#dom-range-clonecontents) and
 [`extractContents`](../specs/cache/dom.html#dom-range-extractcontents) and
+[`surroundContents`](../specs/cache/dom.html#dom-range-surroundcontents) and
 HTML [`createContextualFragment`](../specs/cache/html.html#dom-range-createcontextualfragment).
 
 ## Live bounded class tokens (phase 11j)

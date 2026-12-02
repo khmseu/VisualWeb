@@ -9,6 +9,184 @@ public sealed class DomRangeBindingTests
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void SurroundContentsPreservesNodeIdentityListenersAndLiveRanges()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument(), enableEvents: true);
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root=document.createDocumentFragment(), text=document.createTextNode('abcdef'),
+                    selected=document.createElement('selected'), wrapper=document.createElement('wrapper'),
+                    old=document.createTextNode('old'), range=document.createRange(), other=document.createRange();
+                root.appendChild(text); root.appendChild(selected); wrapper.appendChild(old);
+                let hits=0; selected.addEventListener('ping',()=>hits++);
+                range.selectNode(selected); other.selectNodeContents(selected);
+                if(range.surroundContents(wrapper)!==undefined || root.lastChild!==wrapper ||
+                    wrapper.firstChild!==selected || old.parentNode!==null ||
+                    range.startContainer!==root || range.startOffset!==1 || range.endOffset!==2 ||
+                    other.startContainer!==root || other.startOffset!==1) return false;
+                selected.dispatchEvent(new Event('ping'));
+                try { Range.prototype.surroundContents.call({}, wrapper); return false; }
+                catch(e) { if(!(e instanceof TypeError)) return false; }
+                try { range.surroundContents(); return false; }
+                catch(e) { if(!(e instanceof TypeError)) return false; }
+                return hits===1 && Range.prototype.surroundContents.length===1;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Theory]
+    [InlineData(1020, true)]
+    [InlineData(1021, false)]
+    public void SurroundContentsReservesProjectedParentIdentityBeforeMutation(int retained, bool succeeds)
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abc");
+        var marker = document.CreateElement("marker");
+        marker.SetAttribute("id", "marker");
+        root.AppendChild(text);
+        root.AppendChild(marker);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let marker=document.getElementById('marker'), text=marker.previousSibling,
+                wrapper=document.createElement('wrapper'), range=document.createRange();
+            range.setStart(text,1);range.setEnd(text,2);
+            """, Cancellation);
+        host.ExecuteClassic($"for(let i=0;i<{retained};i++)document.createTextNode('');", Cancellation);
+        if (succeeds)
+        {
+            host.ExecuteClassic("range.surroundContents(wrapper);", Cancellation);
+            Assert.Equal(1024, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+            Assert.Equal("a", text.Data);
+            Assert.Equal("b", root.ChildNodes[1].TextContent);
+            Assert.Same(root, Native(host, 0).StartContainer);
+        }
+        else
+        {
+            var count = ((System.Collections.IList)Field(Bindings(host), "nodes")).Count;
+            Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("try{range.surroundContents(wrapper)}catch(e){}", Cancellation));
+            Assert.Equal(count, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+            Assert.Equal([text, marker], root.ChildNodes);
+            Assert.Equal("abc", text.Data);
+            Assert.Same(text, Native(host, 0).StartContainer);
+            Assert.Equal(1, Native(host, 0).StartOffset);
+            Assert.Equal(2, Native(host, 0).EndOffset);
+        }
+    }
+
+    [Theory]
+    [InlineData(65536, true)]
+    [InlineData(65537, false)]
+    public void SurroundContentsChecksCopiedAndSplitTextBeforeMutation(int length, bool succeeds)
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode(new string('x', length));
+        root.AppendChild(text);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let text=document.documentElement.firstChild, wrapper=document.createElement('wrapper'),
+                range=document.createRange();range.setStart(text,1);range.setEnd(text,2);
+            """, Cancellation);
+        if (succeeds)
+        {
+            host.ExecuteClassic("range.surroundContents(wrapper);", Cancellation);
+            Assert.Equal("x", root.ChildNodes[1].TextContent);
+            Assert.Equal(length - 2, root.LastChild!.TextContent!.Length);
+        }
+        else
+        {
+            Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("try{range.surroundContents(wrapper)}catch(e){}", Cancellation));
+            Assert.Equal([text], root.ChildNodes);
+            Assert.Equal(length, text.Length);
+            Assert.Same(text, Native(host, 0).StartContainer);
+        }
+    }
+
+    [Fact]
+    public void SurroundContentsRejectsInvalidContainmentAndAdoptedWrapper()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var child = document.CreateElement("child");
+        var text = document.CreateTextNode("abc");
+        var end = document.CreateTextNode("def");
+        child.AppendChild(text);
+        root.AppendChild(child);
+        root.AppendChild(end);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        Assert.True(host.Evaluate("""
+            (()=>{const r=document.createRange(), root=document.documentElement,
+                text=root.firstChild.firstChild, end=root.lastChild, wrapper=document.createElement('wrapper');
+                r.setStart(text,1);r.setEnd(end,1);
+                try{r.surroundContents(wrapper);return false}
+                catch(e){return e instanceof TypeError && root.firstChild.firstChild===text &&
+                    text.data==='abc' && end.data==='def'}})()
+            """, Cancellation).Boolean);
+        host.ExecuteClassic("let wrapper=document.createElement('wrapper'), r=document.createRange();", Cancellation);
+        var wrapper = Assert.IsType<DomElement>(((System.Collections.IList)Field(Bindings(host), "nodes"))[
+            ((System.Collections.IList)Field(Bindings(host), "nodes")).Count - 1]);
+        new DomDocument().AdoptNode(wrapper);
+        Assert.True(host.Evaluate("""
+            (()=>{try{r.surroundContents(wrapper);return false}catch(e){return e instanceof TypeError}})()
+            """, Cancellation).Boolean);
+        Assert.Equal([child, end], root.ChildNodes);
+    }
+
+    [Fact]
+    public void SurroundContentsKeepsExistingWrapperAndTreeUnchangedWhenWorkIsExhausted()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abc");
+        root.AppendChild(text);
+        for (var index = 0; index < 3000; index++) { root.AppendChild(document.CreateComment("")); }
+        var wrapper = document.CreateElement("wrapper");
+        var old = document.CreateTextNode("old");
+        wrapper.AppendChild(old);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let root=document.documentElement, text=root.firstChild, r=document.createRange(),
+                wrapper=document.createElement('unused');r.setStart(text,1);r.setEnd(text,2);
+            """, Cancellation);
+        // Bind the existing wrapper without traversing the large destination.
+        root.InsertBefore(wrapper, root.FirstChild);
+        host.ExecuteClassic("wrapper=root.firstChild;", Cancellation);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("try{r.surroundContents(wrapper)}catch(e){}", Cancellation));
+        Assert.Same(wrapper, root.FirstChild);
+        Assert.Same(old, wrapper.FirstChild);
+        Assert.Equal("abc", text.Data);
+        Assert.Same(text, Native(host, 0).StartContainer);
+        Assert.Equal(1, Native(host, 0).StartOffset);
+        Assert.Equal(2, Native(host, 0).EndOffset);
+    }
+
+    [Fact]
+    public void SurroundContentsCancellationDoesNotModifyTree()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abc");
+        root.AppendChild(text);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let text=document.documentElement.firstChild, wrapper=document.createElement('wrapper'),
+                range=document.createRange();range.setStart(text,1);range.setEnd(text,2);
+            """, Cancellation);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => host.ExecuteClassic("range.surroundContents(wrapper)", canceled.Token));
+        Assert.Equal([text], root.ChildNodes);
+        Assert.Equal("abc", text.Data);
+        Assert.Same(text, Native(host, 0).StartContainer);
+    }
+
+    [Fact]
     public void ContextualFragmentUsesStartNodeContextAndReturnsDetachedInertContent()
     {
         var document = new DomDocument();

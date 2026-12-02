@@ -152,7 +152,7 @@ record of its completed, bounded scope.
      script binding exposes the `Range()` constructor and `document.createRange`,
      live endpoint/collapsed/common-ancestor properties, supported boundary
      setters/selection, collapse/comparison, clone/no-op detach, point/
-     intersection queries, `toString`, `deleteContents`, `insertNode`, `cloneContents`, `extractContents`, `createContextualFragment` and constants. Deletion
+     intersection queries, `toString`, `deleteContents`, `insertNode`, `cloneContents`, `extractContents`, `surroundContents`, `createContextualFragment` and constants. Deletion
      reserves its resulting identity and checks edited CharacterData storage
      before native commit. Insertion checks source/destination capacity, Text
      split storage and projected endpoint identity before native commit. Content
@@ -164,7 +164,9 @@ record of its completed, bounded scope.
      Native `SurroundContents` composes extraction, wrapper replacement,
      insertion and selection in one mutation plan, rejecting partial non-Text
      containment. Unlike sequential standard steps, later hierarchy failures
-     leave the original tree and cursors unchanged; script exposure is deferred.
+     leave the original tree and cursors unchanged. Script surrounding checks
+     copied payloads, source and projected destination capacity, Text split
+     storage and boundary identity before commit.
      Stringification uses the
      shared traversal/text budgets and a 65,536 UTF-16-unit output limit. It shares operation-wide cancellable
      mutation preflight and wrapper identity/ownership guards. Other Range
@@ -209,9 +211,8 @@ record of its completed, bounded scope.
      The native and bounded script Range foundations—including boundary/
      selection/point inspection, clone/detach, stringification and live mutation repair—are
      implemented with shared mutation preflight. Native and bounded script
-     `deleteContents`, `insertNode`, `cloneContents`, `extractContents` and script
-     `createContextualFragment` are implemented. Native `SurroundContents` is
-     implemented; its script binding remains a separate increment.
+     `deleteContents`, `insertNode`, `cloneContents`, `extractContents`,
+     `surroundContents` and script `createContextualFragment` are implemented.
      Other Range content operations, remaining Range members and MutationObserver
      require separate increments; no full Range or DOM conformance is claimed.
 

@@ -515,7 +515,6 @@ Surrounding rejects partially contained non-Text nodes and invalid parent
 types, clears and inserts the wrapper, moves selected content and selects the
 wrapper in one transaction. Unlike the standard's sequential algorithm,
 later hierarchy failures leave the original tree and cursors unchanged.
-The script facade does not yet expose `surroundContents`.
 Live repair is preflighted across
 checked insertion/removal/replacement/moves/adoption, CharacterData
 replacement, `splitText` and `normalize`. Registered ranges share the existing
@@ -529,7 +528,7 @@ properties, boundary setters and selection (`setStart`, `setEnd`,
 `selectNodeContents`), `collapse`, `compareBoundaryPoints`, `cloneRange`,
 no-op `detach`, point/intersection queries (`isPointInRange`, `comparePoint`,
 `intersectsNode`), `toString`, `deleteContents`, `insertNode`, `cloneContents`,
-`extractContents`, `createContextualFragment` and the four Range constants. It uses the same supported-node
+`extractContents`, `surroundContents`, `createContextualFragment` and the four Range constants. It uses the same supported-node
 set, validates both endpoints, preflights prospective wrapper identities and
 shares iterator traversal/registration/mutation budgets. Stringification is
 limited to 65,536 UTF-16 output code units, with task-shared text and traversal
@@ -540,7 +539,9 @@ preflights subtree capacity, split storage and projected endpoint identities bef
 the same atomic native commit. Script cloning checks copied payloads, result
 identity and the shared work/text/deadline limits before publishing its detached
 fragment. Script extraction reserves the result and projected boundary identities
-together and checks copied payloads before the transactional mutation. The host retains
+together and checks copied payloads before the transactional mutation. Script
+surrounding also checks split storage, source and projected destination capacity
+and resulting boundary identity before its atomic commit. The host retains
 ranges strongly only for their bounded lifetime; native registry links are
 weak. Contextual fragments use bounded context-sensitive HTML parsing;
 inserted scripts remain inert and Trusted Types are unsupported. Other content

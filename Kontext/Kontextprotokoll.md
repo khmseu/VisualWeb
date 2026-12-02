@@ -20103,3 +20103,29 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
   [Tests](../tests/Engine.Dom.Tests/RangeTests.cs),
   [DOM-Standard](../specs/cache/dom.html#dom-range-surroundcontents).
+
+### KP-698 - Script Range-Umhuellung
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen, dieselben Dateien erneut
+  stagen und gegebenenfalls committen/pushen; bei sauberem Arbeitsbaum fortsetzen.
+- Belegt: Die native Umhuellung wurde als `677879bf` nach `origin/main`
+  gepusht; der Hook pruefte zehn Dateien ohne Befund. Erneutes Stagen ergab
+  keine Aenderung, der zweite Push war aktuell und der Arbeitsbaum sauber.
+- Umsetzung: Das Script-Binding fuer `surroundContents` erweitert den privaten
+  Primitive-Bridge um den bestehenden atomaren nativen Plan. Vor dem Commit
+  werden kopierte Nutzdaten, alte Quell- und Zielbaeume, projizierte
+  Zielkapazitaet, Text-Split-Speicher, Endpunktidentitaet, Cancellation und
+  Deadline geprueft. Verschobene Knoten und Listener behalten ihre Identitaet.
+  Auch spaete Fehler veroeffentlichen keine Teilmutation; anders als der
+  sequentielle Standardalgorithmus.
+- Validierung bisher: Acht fokussierte Faelle bestanden nach erwarteten Fehlern
+  wegen des zuvor fehlenden API. 204 DOM- und 531 Scripting-Tests,
+  Solution-Build, Formatpruefung, lokale sowie confined V8-Smokes und der
+  serialisierte Solution-Volltest mit 18.237 gemeldeten Erfolgen bestanden.
+  Zwei CPU-Druck-Tests gaben Skip-Meldungen trotz null gemeldeter Browser-Skips
+  aus.
+- Quellen: [Binding](../src/Engine/Engine.Scripting/DomBindings.cs),
+  [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
+  [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs) und
+  [DOM-Standard](../specs/cache/dom.html#dom-range-surroundcontents).

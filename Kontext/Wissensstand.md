@@ -441,9 +441,17 @@ nicht-Text-Knoten ab. Anders als die sequentielle Standardfolge veroeffentlicht
 auch ein spaeterer Hierarchiefehler keine Teilmutation. Sieben fokussierte
 Faelle, 204 DOM-Tests, Solution-Build, Formatpruefung und der serialisierte
 Solution-Volltest mit 18.229 gemeldeten Erfolgen bestanden. Zwei CPU-Druck-
-Tests gaben Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Das
-Script-Binding, weitere Range-Operationen und MutationObserver bleiben offen
-(KP-697).
+Tests gaben Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Das native
+Inkrement wurde als `677879bf` nach `origin/main` gepusht. Das anschliessende
+Script-Binding fuer `surroundContents` nutzt denselben atomaren Plan und prueft
+kopierte Nutzdaten, Quell- und projizierte Zielkapazitaet, Text-Split-Speicher
+und Endpunktidentitaet vor dem Commit. Verschobene Knoten und Listener behalten
+ihre Identitaet; Ressourcengrenzen und Cancellation verhindern Teilmutationen.
+Acht fokussierte Faelle, 204 DOM- und 531 Scripting-Tests, Solution-Build,
+Formatpruefung, lokale sowie confined V8-Smokes und der serialisierte
+Solution-Volltest mit 18.237 gemeldeten Erfolgen bestanden. Zwei CPU-Druck-Tests
+gaben Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Weitere
+Range-Operationen und MutationObserver bleiben offen (KP-697/KP-698).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -468,7 +476,8 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-694](./Kontextprotokoll.md#kp-694---script-range-inhaltsextraktion) und
 [KP-695](./Kontextprotokoll.md#kp-695---script-range-kontextfragmente) und
 [KP-696](./Kontextprotokoll.md#kp-696---projizierte-characterdata-operationen) und
-[KP-697](./Kontextprotokoll.md#kp-697---native-range-umhuellung).
+[KP-697](./Kontextprotokoll.md#kp-697---native-range-umhuellung) und
+[KP-698](./Kontextprotokoll.md#kp-698---script-range-umhuellung).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

@@ -393,6 +393,11 @@ public sealed class DomRange
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-surroundcontents"/>.
     /// Failed preflight leaves the tree and live cursors unchanged.</remarks>
     public void SurroundContents(DomNode newParent, CancellationToken cancellationToken = default)
+        => SurroundContents(newParent, null, null, null, cancellationToken);
+
+    internal void SurroundContents(DomNode newParent, Action<DomNode>? checkClone,
+        Action<DomNode, DomNode, DomText?>? preflight,
+        Action<DomNode.MutationPlan, DomNode, DomNode>? beforeCommit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(newParent);
         var plan = new DomNode.MutationPlan(cancellationToken);
@@ -404,10 +409,10 @@ public sealed class DomRange
         if (newParent is DomDocument or DomDocumentType or DomDocumentFragment)
         { throw new DomException(DomError.InvalidNodeType, "This node type cannot surround a Range."); }
 
-        var fragment = StageExtractContents(plan, null);
+        var fragment = StageExtractContents(plan, checkClone);
         plan.RemoveChildren(newParent);
         var (start, offset) = plan.RangeStart(this);
-        StageInsertNode(plan, newParent, start, offset, null);
+        StageInsertNode(plan, newParent, start, offset, preflight);
         plan.Insert(newParent, fragment, null);
         var parent = plan.Parent(newParent)
             ?? throw new DomException(DomError.InvalidState, "Surrounding node has no projected parent.");
@@ -415,6 +420,7 @@ public sealed class DomRange
         if (index < 0) { throw new DomException(DomError.InvalidState, "Surrounding node is absent from its parent."); }
         plan.SetRangePoint(this, parent, index);
         plan.SetRangeEndIfCollapsed(this, parent, index + 1);
+        beforeCommit?.Invoke(plan, parent, newParent);
         plan.Commit();
 
         void CheckPartial(DomNode node)
