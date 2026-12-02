@@ -211,7 +211,10 @@ public sealed class DomRange
     /// <summary>Insert a node at the start, splitting Text and repairing live ranges atomically.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-insertnode"/>.
     /// Fragment children and moved nodes are inserted using the same bounded mutation plan.</remarks>
-    public void InsertNode(DomNode node)
+    public void InsertNode(DomNode node) => InsertNode(node, null, null, null);
+
+    internal void InsertNode(DomNode node, Action<DomNode, DomNode, DomText?>? preflight,
+        Action<DomNode, DomNode>? reserveEndpoints, Action? beforeCommit)
     {
         ArgumentNullException.ThrowIfNull(node);
         var plan = new DomNode.MutationPlan();
@@ -228,6 +231,7 @@ public sealed class DomRange
             ?? throw new DomException(DomError.InvalidState, "Range reference has no parent.");
         var validationReference = ReferenceEquals(node, reference) ? plan.Sibling(node, true) : reference;
         plan.ValidateInsertion(parent, node, validationReference, null);
+        preflight?.Invoke(parent, node, start as DomText);
         if (start is DomText text) { reference = plan.SplitTextNode(text, StartOffsetValue); }
         if (ReferenceEquals(node, reference)) { reference = plan.Sibling(node, true); }
         plan.Remove(node);
@@ -237,6 +241,12 @@ public sealed class DomRange
         var newOffset = checked(index + (node is DomDocumentFragment ? plan.Children(node).Count : 1));
         plan.Insert(parent, node, reference);
         plan.SetRangeEndIfCollapsed(this, parent, newOffset);
+        if (reserveEndpoints is not null)
+        {
+            var (startNode, endNode) = plan.RangeEndpoints(this);
+            reserveEndpoints(startNode, endNode);
+        }
+        beforeCommit?.Invoke();
         plan.Commit();
     }
 

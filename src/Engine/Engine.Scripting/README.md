@@ -101,12 +101,14 @@ Phase 11v adds shallow/deep cloneNode on branded non-Document wrappers.
 It preflights the copied tree, per-element attributes, shared primitive text,
 identity and cancellation before detached native cloning. Parent links and
 listeners do not copy; cloning Document facades is explicitly unsupported.
-Phase 11x binds only the native live-Range subset: `document.createRange`,
-readonly live endpoints/collapsed state, `setStart`, `setEnd`, `collapse`,
-`compareBoundaryPoints`, and the four constants. Range registration and
+The bounded native live-Range subset exposes `Range`, `document.createRange`,
+live endpoints, selection and inspection, stringification, `deleteContents`,
+`insertNode` and the four comparison constants. Insertion preflights source and
+destination capacity, Text split storage and projected endpoint identities before
+the native commit. Range registration and
 iterator-aware mutations share the private primitive-only bridge's bounded
 work, identity, ownership, cancellation/deadline and failure-latching rules.
-Range content operations and other members, DOMException objects, and
+Other Range content operations and members, DOMException objects, and
 MutationObserver remain deferred.
 The current increment exposes a bounded script-facing TreeWalker over native
 DomTreeWalker: all seven navigation methods, readonly root/whatToShow/filter

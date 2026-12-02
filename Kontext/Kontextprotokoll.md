@@ -19897,3 +19897,33 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
   [Range-Tests](../tests/Engine.Dom.Tests/RangeTests.cs),
   [Script-Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs).
+
+### KP-688 - Native Range-Einfuegung gepusht
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Die native Range-Einfuegung wurde als `23adb94f` nach `origin/main`
+  gepusht; der Hook pruefte 12 Dateien ohne Befund. Der Arbeitsbaum war
+  unmittelbar danach sauber.
+- Naechstes Inkrement: Separates begrenztes Script-Binding fuer native
+  Range-Insertion mit transaktionaler Vorpruefung.
+- Quellen: Commit-/Push-Ausgabe und
+  [Abschlussplan](../plans/html-dom-full-completion-plan.md) Phase 3.
+
+### KP-689 - Script-Range-Einfuegung
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Belegt: `Range.insertNode` verwendet die native transaktionale Einfuegung.
+  Vor Publikation werden Quell-/Zielbaumkapazitaet, Textsplit-Speicher,
+  projizierte Endpunktidentitaeten, Ownership und Deadline geprueft. Tests
+  decken Splits, Moves und Fragmente, lebende Range-/Iteratorreparatur,
+  Grenzen, Branding, Ownership, Cancellation und atomare Fehler ab.
+- Validierung: Solution-Build, 183 DOM- und 498 Scripting-Tests,
+  Formatpruefung und beide V8-Smokes bestanden. Der serialisierte Solution-
+  Volltest meldete 18.183 bestandene Tests; zwei CPU-Druck-Tests gaben
+  Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Das Inkrement ist
+  uncommitted.
+- Quellen: [DOM-Standard](../specs/cache/dom.html#dom-range-insertnode),
+  [Script-Binding](../src/Engine/Engine.Scripting/DomBindings.cs) und
+  [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs).

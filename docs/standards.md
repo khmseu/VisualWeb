@@ -168,13 +168,14 @@ repair for represented node types across checked tree and CharacterData
 mutations. The bounded script binding exposes the `Range()` constructor and
 `document.createRange()`, live readonly endpoints/collapsed/common-ancestor
 properties, boundary setters and selection, collapse/comparison, cloning,
-no-op detach, point/intersection queries, `toString`, `deleteContents`, and the four constants. It uses
+no-op detach, point/intersection queries, `toString`, `deleteContents`, `insertNode`, and the four constants. It uses
 wrapper identity/ownership preflight and shared cancellable mutation budgets.
 Stringification shares the traversal and text budgets and is limited to 65,536
 UTF-16 output code units.
 Deletion checks prospective boundary identity and edited CharacterData storage
-before the native transactional mutation.
-Script Range insertion, other Range content operations and unlisted Range members, plus
+before the native transactional mutation. Insertion checks subtree capacity,
+split storage and projected endpoint identity before native publication.
+Other Range content operations and unlisted Range members, plus
 `MutationObserver`, remain unsupported. The rough DOM estimate is unchanged.
 Only remaining Range operations are deferred; the documented subset above is
 implemented. See

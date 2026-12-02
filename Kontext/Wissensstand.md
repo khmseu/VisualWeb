@@ -378,9 +378,15 @@ und Fragmente mit transaktionaler Vorpruefung und korrigiert angehaengte
 Parent- sowie detached Text-Boundaries beim Split. Solution-Build, 182 DOM-
 und 488 Scripting-Tests, Formatpruefung und beide V8-Smokes bestanden. Der
 Solution-Volltest meldete 18.172 bestandene Tests; zwei CPU-Druck-Tests gaben
-Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Das Inkrement ist
-uncommitted; Script-Insertion, Inhaltsextraktion, Kontextfragmente und
-MutationObserver bleiben offen.
+Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Das native Inkrement
+wurde als `23adb94f` nach `origin/main` gepusht. Nach sauberem Push wurde
+`Range.insertNode` als separates Script-Binding implementiert: Grenzen fuer
+Quell-/Zielbaum, Textsplit-Speicher und projizierte Endpunktidentitaeten werden
+vor dem nativen atomaren Commit geprueft. Solution-Build, 183 DOM- und 498
+Scripting-Tests, Formatpruefung und beide V8-Smokes bestanden. Der serialisierte
+Solution-Volltest meldete 18.183 bestandene Tests; zwei CPU-Druck-Tests gaben
+Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Das Inkrement ist uncommitted;
+Inhaltsextraktion, Kontextfragmente und MutationObserver bleiben offen.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -395,7 +401,9 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-684](./Kontextprotokoll.md#kp-684---native-inhaltsloeschung-gepusht) und
 [KP-685](./Kontextprotokoll.md#kp-685---script-range-inhaltsloeschung) und
 [KP-686](./Kontextprotokoll.md#kp-686---script-inhaltsloeschung-gepusht) und
-[KP-687](./Kontextprotokoll.md#kp-687---native-range-einfuegung).
+[KP-687](./Kontextprotokoll.md#kp-687---native-range-einfuegung) und
+[KP-688](./Kontextprotokoll.md#kp-688---native-range-einfuegung-gepusht) und
+[KP-689](./Kontextprotokoll.md#kp-689---script-range-einfuegung).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

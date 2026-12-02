@@ -1049,7 +1049,7 @@ create a range collapsed at `(document, 0)`. Readonly live properties include
 `setStartBefore`, `setStartAfter`, `setEndBefore`, `setEndAfter`, `selectNode`,
 `selectNodeContents`, `collapse` (default `toStart=false)`,
 `compareBoundaryPoints`, `cloneRange`, no-op `detach`, `isPointInRange`,
-`comparePoint`, `intersectsNode`, `deleteContents`, and the `toString`
+`comparePoint`, `intersectsNode`, `deleteContents`, `insertNode`, and the `toString`
 stringifier. The four Range comparison constants are
 available on the interface object and range prototype. Boundary containers are
 limited to native Document, DocumentFragment, Element, Text, Comment, and
@@ -1083,7 +1083,13 @@ identity, checks ownership and the shared deadline, and limits each resulting
 CharacterData value to **65,536 UTF-16 code units**. Storage, work, identity,
 cancellation or deadline failure cannot publish partial deletion.
 
-Only this subset is bound. Range content extraction/insertion,
+`insertNode` preflights the destination and source subtrees, Text split storage,
+projected endpoint ownership/identities and deadline before the native mutation
+commits. A split is limited to **65,536 UTF-16 code units** in the original Text.
+Moves, fragments, live Range and NodeIterator repairs share the same operation
+work scope; caught resource failures cannot publish partial insertion.
+
+Only this subset is bound. Range content extraction,
 contextual fragments and all other unlisted Range members remain deferred.
 Errors use the existing bounded bridge mapping, not DOMException objects;
 generated Web IDL and unsupported node representations remain deferred. See
@@ -1091,7 +1097,8 @@ the cached DOM Standard
 [Range](../specs/cache/dom.html#interface-range) and
 [boundary point algorithms](../specs/cache/dom.html#concept-range-bp) and
 [Range stringifier](../specs/cache/dom.html#dom-range-stringifier), and
-[`deleteContents`](../specs/cache/dom.html#dom-range-deletecontents).
+[`deleteContents`](../specs/cache/dom.html#dom-range-deletecontents) and
+[`insertNode`](../specs/cache/dom.html#dom-range-insertnode).
 
 ## Live bounded class tokens (phase 11j)
 

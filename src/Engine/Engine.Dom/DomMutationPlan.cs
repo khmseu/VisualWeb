@@ -184,6 +184,12 @@ public abstract partial class DomNode
             RangeRegistry(range.RegisteredDocument).Get(range, Budget).SetEndIfCollapsed(node, offset, Budget);
         }
 
+        internal (DomNode Start, DomNode End) RangeEndpoints(DomRange range)
+        {
+            var state = RangeRegistry(range.RegisteredDocument).Get(range, Budget);
+            return (state.StartContainer, state.EndContainer);
+        }
+
         internal void Remove(DomNode node, int? knownIndex = null)
         {
             if (Parent(node) is not { } parent) { return; }

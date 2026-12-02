@@ -5,6 +5,23 @@ namespace VisualWeb.Engine.Dom.Tests;
 public sealed class RangeTests
 {
     [Fact]
+    public void InsertNodeCommitGuardCannotPublishProjectedChanges()
+    {
+        var fixture = InsertionFixture();
+        DomNode? start = null, end = null;
+        Assert.Throws<InvalidOperationException>(() => fixture.Range.InsertNode(fixture.Moved,
+            null, (a, b) => { start = a; end = b; },
+            () => throw new InvalidOperationException("commit guard")));
+        Assert.Same(fixture.Text, start);
+        Assert.Same(fixture.Root, end);
+        Assert.Equal([fixture.Text, fixture.Moved], fixture.Root.ChildNodes);
+        Assert.Equal("abcd", fixture.Text.Data);
+        Assert.True(fixture.Range.Collapsed);
+        Assert.Same(fixture.Moved, fixture.Other.StartContainer);
+        Assert.Same(fixture.Moved, fixture.Iterator.ReferenceNode);
+    }
+
+    [Fact]
     public void InsertNodeSplitsTextAndRepairsRangesAtBothTextAndParentBoundaries()
     {
         var document = new DomDocument();

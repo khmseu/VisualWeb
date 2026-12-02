@@ -517,15 +517,17 @@ properties, boundary setters and selection (`setStart`, `setEnd`,
 `setStartBefore`/`After`, `setEndBefore`/`After`, `selectNode`,
 `selectNodeContents`), `collapse`, `compareBoundaryPoints`, `cloneRange`,
 no-op `detach`, point/intersection queries (`isPointInRange`, `comparePoint`,
-`intersectsNode`), `toString`, `deleteContents` and the four Range constants. It uses the same supported-node
+`intersectsNode`), `toString`, `deleteContents`, `insertNode` and the four Range constants. It uses the same supported-node
 set, validates both endpoints, preflights prospective wrapper identities and
 shares iterator traversal/registration/mutation budgets. Stringification is
 limited to 65,536 UTF-16 output code units, with task-shared text and traversal
 budgets; it excludes Comment and ProcessingInstruction data. Script deletion
 preflights the resulting boundary identity, deadline and each edited
-CharacterData storage value (65,536 UTF-16 units) before native commit. The host retains
+CharacterData storage value (65,536 UTF-16 units) before native commit. Script insertion
+preflights subtree capacity, split storage and projected endpoint identities before
+the same atomic native commit. The host retains
 ranges strongly only for their bounded lifetime; native registry links are
-weak. Content extraction, script Range insertion, contextual-fragment operations
+weak. Content extraction, contextual-fragment operations
 and other unlisted Range operations, plus MutationObserver, remain deferred.
 DOMException objects, generated Web IDL and unsupported node representations
 are not implied. No conformance claim beyond the documented subset is made.

@@ -9,6 +9,191 @@ public sealed class DomRangeBindingTests
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void InsertNodeSplitsTextMovesNodesAndTransfersFragmentsWithLiveRepair()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument(), enableEvents: true);
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root=document.createElement('root'), text=document.createTextNode('A🐈B'),
+                    moved=document.createElement('moved'), range=document.createRange(), other=document.createRange();
+                root.appendChild(text); root.appendChild(moved);
+                let events=0;
+                moved.addEventListener('ping',()=>events++);
+                const iterator=document.createNodeIterator(root);
+                iterator.nextNode(); iterator.nextNode(); iterator.nextNode();
+                range.setStart(text,2); range.setEnd(text,3);
+                other.setStart(root,1);
+                if(range.insertNode(moved)!==undefined) return false;
+                const suffix=moved.nextSibling;
+                if(text.data!=='A\uD83D' || suffix.data!=='\uDC08B' ||
+                    range.startContainer!==text || range.startOffset!==2 ||
+                    range.endContainer!==suffix || range.endOffset!==1 ||
+                    other.startOffset!==3 || iterator.referenceNode!==suffix) return false;
+                moved.dispatchEvent(new Event('ping'));
+                const fragment=document.createDocumentFragment(), a=document.createElement('a'),
+                    b=document.createElement('b');
+                fragment.appendChild(a); fragment.appendChild(b);
+                range.setStart(root,1); range.collapse(true); range.insertNode(fragment);
+                if(fragment.firstChild!==null || a.nextSibling!==b || b.nextSibling!==moved ||
+                    range.startContainer!==root || range.startOffset!==1 ||
+                    range.endContainer!==root || range.endOffset!==3 || events!==1) return false;
+                return Range.prototype.insertNode.length===1;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void InsertNodeValidatesBrandsAndHierarchyBeforeMutation()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root=document.createElement('root'), text=document.createTextNode('abcd'),
+                    range=document.createRange();
+                root.appendChild(text); range.setStart(text,2);
+                for (const action of [
+                    ()=>Range.prototype.insertNode.call({},root), ()=>range.insertNode(),
+                    ()=>range.insertNode(null), ()=>range.insertNode({}),
+                    ()=>range.insertNode(root), ()=>range.insertNode(text)
+                ]) {
+                    try { action(); return false; } catch(e) { if(!(e instanceof TypeError)) return false; }
+                }
+                return text.data==='abcd' && root.firstChild===text && root.lastChild===text &&
+                    range.startContainer===text && range.startOffset===2 && range.collapsed;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Theory]
+    [InlineData(true, 1020, true)]
+    [InlineData(false, 1020, true)]
+    [InlineData(true, 1021, false)]
+    [InlineData(false, 1021, false)]
+    public void InsertNodeReservesProjectedParentOrSuffixIdentityBeforeMutation(bool collapsed, int retained, bool succeeds)
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abcd");
+        var marker = document.CreateElement("marker");
+        marker.SetAttribute("id", "marker");
+        root.AppendChild(text);
+        root.AppendChild(marker);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let marker=document.getElementById('marker'), text=marker.previousSibling,
+                inserted=document.createElement('inserted'), range=document.createRange();
+            range.setStart(text,1);
+            """, Cancellation);
+        if (!collapsed) { host.ExecuteClassic("range.setEnd(text,3);", Cancellation); }
+        host.ExecuteClassic($"let retained=[];for(let n=0;n<{retained};n++) retained.push(document.createElement('x'));", Cancellation);
+        if (succeeds)
+        {
+            host.ExecuteClassic("range.insertNode(inserted);", Cancellation);
+            Assert.Equal(1024, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+            Assert.Equal("a", text.Data);
+            Assert.Equal(4, root.ChildNodes.Count);
+            Assert.True(host.Evaluate(collapsed
+                ? "range.endContainer===marker.parentNode && range.endOffset===2"
+                : "range.endContainer===inserted.nextSibling && range.endOffset===2", Cancellation).Boolean);
+            return;
+        }
+        Assert.Equal(1024, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+            try { range.insertNode(inserted); } catch(e) {}
+            """, Cancellation));
+        Assert.Equal([text, marker], root.ChildNodes);
+        Assert.Equal("abcd", text.Data);
+        Assert.Same(text, Native(host, 0).StartContainer);
+        Assert.Same(text, Native(host, 0).EndContainer);
+        Assert.Equal(collapsed ? 1 : 3, Native(host, 0).EndOffset);
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void InsertNodeWorkFailureDoesNotPublishTreeOrRangeRepairs()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        document.AppendChild(root);
+        for (var index = 0; index < 4000; index++) { root.AppendChild(document.CreateComment("x")); }
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let root=document.documentElement, range=document.createRange(), inserted=document.createElement('x');
+            range.setStart(root,0);
+            """, Cancellation);
+        var children = root.ChildNodes.ToArray();
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+            try { range.insertNode(inserted); } catch(e) {}
+            """, Cancellation));
+        Assert.Equal(children, root.ChildNodes);
+        Assert.Same(root, Native(host, 0).StartContainer);
+        Assert.Equal(0, Native(host, 0).StartOffset);
+        Assert.True(Native(host, 0).Collapsed);
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Theory]
+    [InlineData(65536, true)]
+    [InlineData(65537, false)]
+    public void InsertNodeChecksSplitStorageBeforeMutation(int length, bool succeeds)
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode(new string('x', length));
+        root.AppendChild(text);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let root=document.documentElement,text=root.firstChild,range=document.createRange(),
+                inserted=document.createElement('inserted');
+            range.setStart(text,1);
+            """, Cancellation);
+        if (succeeds)
+        {
+            host.ExecuteClassic("range.insertNode(inserted);", Cancellation);
+            Assert.Equal(1, text.Length);
+            Assert.Equal(length - 1, Assert.IsType<DomText>(root.LastChild).Length);
+        }
+        else
+        {
+            Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic(
+                "try { range.insertNode(inserted); } catch(e) {}", Cancellation));
+            Assert.Equal(length, text.Length);
+            Assert.Equal([text], root.ChildNodes);
+            Assert.True(Native(host, 0).Collapsed);
+        }
+    }
+
+    [Fact]
+    public void InsertNodeRejectsAdoptedOperandAndHonorsCancellation()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var child = document.CreateElement("child");
+        root.AppendChild(child);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let root=document.documentElement, child=root.firstChild, range=document.createRange();
+            range.setStart(root,0);
+            """, Cancellation);
+        using (var canceled = new CancellationTokenSource())
+        {
+            canceled.Cancel();
+            Assert.Throws<OperationCanceledException>(() => host.ExecuteClassic("range.insertNode(child)", canceled.Token));
+        }
+        Assert.Equal([child], root.ChildNodes);
+        var foreign = new DomDocument();
+        foreign.AdoptNode(child);
+        Assert.True(host.Evaluate("""
+            (()=>{try { range.insertNode(child); return false; }
+                catch(e) { return e instanceof TypeError && range.startOffset===0; }})()
+            """, Cancellation).Boolean);
+        Assert.Empty(root.ChildNodes);
+    }
+
+    [Fact]
     public void DeleteContentsUsesLiveRangesAndIteratorsAndPreservesDetachedListeners()
     {
         using var host = new V8ScriptHost(document: new DomDocument(), enableEvents: true);

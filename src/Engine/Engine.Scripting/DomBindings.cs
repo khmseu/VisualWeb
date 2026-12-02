@@ -189,7 +189,7 @@ internal sealed class DomBindings : IDisposable
                     or "range-set-start-before" or "range-set-start-after" or "range-set-end-before"
                     or "range-set-end-after" or "range-select-node" or "range-select-contents"
                     or "range-clone" or "range-common-ancestor" or "range-is-point" or "range-compare-point"
-                    or "range-intersects" or "range-detach" or "range-stringify" or "range-delete-contents"
+                    or "range-intersects" or "range-detach" or "range-stringify" or "range-delete-contents" or "range-insert-node"
                     => RangeOperation(operation, handle, other, reference, name, value),
                 "iterator-root" or "iterator-reference" or "iterator-pointer" or "iterator-mask" or "iterator-filter"
                     or "iterator-detach" or "iterator-next" or "iterator-previous"
@@ -1054,6 +1054,21 @@ internal sealed class DomBindings : IDisposable
     }
     private static string Mutate(string operation, DomNode parent, DomNode child, DomNode? reference)
     {
+        CheckMutation(operation, parent, child, reference, split: false);
+        switch (operation)
+        {
+            case "append": parent.AppendChild(child); break;
+            case "insert": parent.InsertBefore(child, reference); break;
+            case "remove": parent.RemoveChild(child); break;
+            case "replace":
+                if (reference is null) { throw new InvalidOperationException("replaceChild requires an existing child."); }
+                parent.ReplaceChild(child, reference); break;
+        }
+        return "";
+    }
+
+    private static void CheckMutation(string operation, DomNode parent, DomNode child, DomNode? reference, bool split)
+    {
         CheckAncestors(parent);
         _ = Traverse(parent).Count();
         _ = Traverse(child).Count();
@@ -1068,22 +1083,14 @@ internal sealed class DomBindings : IDisposable
             }
             if (child is not DomDocumentFragment) { Add(child); }
             foreach (var node in Traverse(child)) { Add(node); }
+            if (split && destination.Count >= MaxNodes)
+            { throw new ScriptLimitException("DOM destination subtree limit exceeded."); }
             void Add(DomNode node)
             {
                 if (destination.Add(node) && destination.Count > MaxNodes)
                 { throw new ScriptLimitException("DOM destination subtree limit exceeded."); }
             }
         }
-        switch (operation)
-        {
-            case "append": parent.AppendChild(child); break;
-            case "insert": parent.InsertBefore(child, reference); break;
-            case "remove": parent.RemoveChild(child); break;
-            case "replace":
-                if (reference is null) { throw new InvalidOperationException("replaceChild requires an existing child."); }
-                parent.ReplaceChild(child, reference); break;
-        }
-        return "";
     }
     public void Dispose()
     {
@@ -1214,6 +1221,23 @@ internal sealed class DomBindings : IDisposable
                     {
                         CommitRangeIdentities([range.StartContainer, range.EndContainer], reservation);
                     }
+                    return "";
+                }
+            case "range-insert-node":
+                {
+                    var node = Node(other);
+                    List<DomNode>? reservation = null;
+                    range.InsertNode(node,
+                        (parent, child, text) =>
+                        {
+                            if (text is not null && text.Length > MaxTextCharacters)
+                            { throw new ScriptLimitException("DOM Text split storage limit exceeded."); }
+                            CheckMutation("insert", parent, child, null, text is not null);
+                        },
+                        (start, end) => reservation = ReserveRangeIdentities([start, end]),
+                        CheckWalkerDeadline);
+                    CommitRangeIdentities([range.StartContainer, range.EndContainer], reservation
+                        ?? throw new InvalidOperationException("Range insertion endpoints were not preflighted."));
                     return "";
                 }
             case "range-is-point":
@@ -1595,6 +1619,10 @@ internal sealed class DomBindings : IDisposable
             }});
             define(rangePrototype, 'deleteContents', {enumerable: true, value: function() {
                 call('range-delete-contents', rangeBrand(this));
+            }});
+            define(rangePrototype, 'insertNode', {enumerable: true, value: function(node) {
+                const id = rangeBrand(this); required(arguments.length, 1);
+                call('range-insert-node', id, '', brand(node));
             }});
             freeze(rangePrototype);
             freeze(Range);
