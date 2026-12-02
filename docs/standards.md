@@ -169,7 +169,7 @@ mutations. The bounded script binding exposes the `Range()` constructor and
 `document.createRange()`, live readonly endpoints/collapsed/common-ancestor
 properties, boundary setters and selection, collapse/comparison, cloning,
 no-op detach, point/intersection queries, `toString`, `deleteContents`, `insertNode`,
-`cloneContents`, `extractContents`, and the four constants. It uses
+`cloneContents`, `extractContents`, `createContextualFragment`, and the four constants. It uses
 wrapper identity/ownership preflight and shared cancellable mutation budgets.
 Stringification shares the traversal and text budgets and is limited to 65,536
 UTF-16 output code units.
@@ -178,7 +178,10 @@ before the native transactional mutation. Insertion checks subtree capacity,
 split storage and projected endpoint identity before native publication.
 Script content cloning checks copied payloads, work and output identity before
 publishing a detached fragment. Script extraction reserves result and boundary
-identities and checks copied payloads before committing. Other Range content operations and unlisted Range members, plus
+identities and checks copied payloads before committing. Contextual fragments use
+the bounded HTML fragment parser with start-node context selection; inserted
+scripts stay inert, and Trusted Types and custom-element reactions are deferred.
+Other Range content operations and unlisted Range members, plus
 `MutationObserver`, remain unsupported. The rough DOM estimate is unchanged.
 Only remaining Range operations are deferred; the documented subset above is
 implemented. See

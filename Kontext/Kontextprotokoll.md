@@ -20031,3 +20031,27 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
   [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs) und
   [DOM-Standard](../specs/cache/dom.html#dom-range-extractcontents).
+
+### KP-695 - Script-Range-Kontextfragmente
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen, danach dieselben Dateien
+  erneut stagen und gegebenenfalls committen/pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Die Script-Extraktion wurde als `e387ef5a` nach `origin/main`
+  gepusht. Erneutes Stagen ergab keine Aenderung; der zweite Push war aktuell.
+  Der Arbeitsbaum war danach sauber.
+- Umsetzung: `Range.createContextualFragment` nutzt die Start-Element- bzw.
+  Text/Comment-Parent-Kontextwahl oder einen frischen Body, den bestehenden
+  begrenzten HTML-Parser und die private Bridge. Dynamisch eingefuegte Scripts
+  bleiben bewusst inert; Trusted Types und Custom-Element-Reaktionen fehlen.
+  Parserlimitfehler werden auch bei Abfangen fuer die Aufgabe festgehalten.
+- Validierung bisher: Neue fokussierte Tests schlugen vor der Implementierung
+  erwartungsgemaess fehl; danach bestanden sie. Solution-Build, 523 Scripting-
+  Tests, Formatpruefung und lokale sowie confined V8-Smokes bestanden.
+  Der parallele Solution-Volltest scheiterte an einem Browser-V8-Deadlinefehler;
+  der serialisierte Lauf bestand mit 18.219 gemeldeten Erfolgen. Zwei CPU-Druck-
+  Tests gaben Skip-Meldungen trotz null gemeldeter Browser-Skips aus.
+- Quellen: [Binding](../src/Engine/Engine.Scripting/DomBindings.cs),
+  [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs) und
+  [HTML-Standard](../specs/cache/html.html#dom-range-createcontextualfragment).

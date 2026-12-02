@@ -417,8 +417,17 @@ prueft kopierte Nutzdaten vor dem nativen Commit. Solution-Build, 194 DOM-,
 Solution-Volltest meldete 18.213 bestandene Tests; zwei CPU-Druck-Tests gaben
 Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Ein fokussierter Test scheiterte zunaechst,
 weil seine Erfolgsassertion bei erschoepftem Identitaetsbudget einen weiteren
-Wrapper anforderte; die korrigierte Assertion bestand. Weitere Range-
-Operationen, Kontextfragmente und MutationObserver bleiben offen.
+Wrapper anforderte; die korrigierte Assertion bestand. Das Script-Inkrement
+wurde als `e387ef5a` nach `origin/main` gepusht. Danach wurde das begrenzte
+Script-`createContextualFragment` implementiert: Startknoten und ggf. dessen
+Elementparent bestimmen den Kontext, sonst wird `body` verwendet. Es nutzt
+den bestehenden begrenzten HTML-Fragmentparser; eingefuegte Scripts bleiben
+inert, Trusted Types und Custom-Element-Reaktionen sind nicht implementiert.
+Build, 523 Scripting-Tests, Formatpruefung und beide V8-Smokes bestanden.
+Der parallele Solution-Volltest scheiterte an einem Browser-V8-Deadlinefehler;
+der serialisierte Lauf bestand mit 18.219 gemeldeten Erfolgen. Zwei CPU-Druck-
+Tests gaben Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Weitere
+Range-Operationen und MutationObserver bleiben offen (KP-695).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -440,7 +449,8 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-691](./Kontextprotokoll.md#kp-691---native-range-inhaltsklonierung) und
 [KP-692](./Kontextprotokoll.md#kp-692---script-range-inhaltsklonierung) und
 [KP-693](./Kontextprotokoll.md#kp-693---native-range-inhaltsextraktion) und
-[KP-694](./Kontextprotokoll.md#kp-694---script-range-inhaltsextraktion).
+[KP-694](./Kontextprotokoll.md#kp-694---script-range-inhaltsextraktion) und
+[KP-695](./Kontextprotokoll.md#kp-695---script-range-kontextfragmente).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

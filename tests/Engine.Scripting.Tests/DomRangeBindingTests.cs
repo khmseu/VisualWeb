@@ -9,6 +9,124 @@ public sealed class DomRangeBindingTests
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void ContextualFragmentUsesStartNodeContextAndReturnsDetachedInertContent()
+    {
+        var document = new DomDocument();
+        using var host = new V8ScriptHost(document: document);
+        Assert.True(host.Evaluate("""
+            (() => {
+                const range=document.createRange(), table=document.createElement('table'),
+                    text=document.createTextNode('x'), comment=document.createComment('x'),
+                    fragment=document.createDocumentFragment(), html=document.createElement('html');
+                table.appendChild(text); table.appendChild(comment);
+                range.selectNodeContents(table);
+                const a=range.createContextualFragment('<tr><td>A</td></tr>');
+                range.setStart(text,0);
+                const b=range.createContextualFragment('<tr><td>B</td></tr>');
+                range.setStart(comment,0);
+                const c=range.createContextualFragment('<tr><td>C</td></tr>');
+                range.selectNodeContents(fragment);
+                const d=range.createContextualFragment('<p>D<script>globalThis.ran=true</script></p>');
+                document.appendChild(html); range.selectNodeContents(html);
+                const e=range.createContextualFragment('<p>E</p>');
+                range.selectNodeContents(document);
+                const f=range.createContextualFragment('<p>F</p>');
+                fragment.appendChild(d);
+                return a.firstChild.localName==='tbody' && b.firstChild.localName==='tbody' &&
+                    c.firstChild.localName==='tbody' && fragment.firstChild.localName==='p' &&
+                    e.firstChild.localName==='p' && f.firstChild.localName==='p' &&
+                    a.ownerDocument===document && a.parentNode===null && typeof ran==='undefined' &&
+                    Range.prototype.createContextualFragment.length===1;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void ContextualFragmentChecksBrandConversionAndUnsupportedContext()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const range=document.createRange(), frame=document.createElement('frame');
+                let converted=false, brand=false, missing=false, symbol=false, unsupported=false;
+                try { Range.prototype.createContextualFragment.call({}, {toString(){converted=true;return ''}}); }
+                catch(e) { brand=e instanceof TypeError; }
+                try { range.createContextualFragment(); } catch(e) { missing=e instanceof TypeError; }
+                try { range.createContextualFragment(Symbol()); } catch(e) { symbol=e instanceof TypeError; }
+                range.selectNodeContents(frame);
+                try { range.createContextualFragment('<b>bad</b>'); }
+                catch(e) { unsupported=e instanceof TypeError && e.message.includes('not implemented'); }
+                range.selectNodeContents(document);
+                const a=range.createContextualFragment(null), b=range.createContextualFragment(undefined);
+                const table=document.createElement('table');
+                const c=range.createContextualFragment({toString(){
+                    range.selectNodeContents(table); return '<tr><td>changed</td></tr>';
+                }});
+                return brand && missing && symbol && unsupported && !converted &&
+                    a.textContent==='null' && b.textContent==='undefined' && a!==b &&
+                    c.firstChild.localName==='tbody';
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Theory]
+    [InlineData(1023, true)]
+    [InlineData(1024, false)]
+    public void ContextualFragmentIdentityLimitLatchesEvenWhenCaught(int retained, bool succeeds)
+    {
+        var document = new DomDocument();
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic($"let range=document.createRange(); for(let i=0;i<{retained};i++)document.createTextNode('');", Cancellation);
+        if (succeeds)
+        {
+            host.ExecuteClassic("let result=range.createContextualFragment('<p>x</p>');", Cancellation);
+            Assert.Equal(1024, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+        }
+        else
+        {
+            Assert.Throws<ScriptLimitException>(() =>
+                host.ExecuteClassic("try{range.createContextualFragment('<p>x</p>')}catch(e){}", Cancellation));
+        }
+        Assert.Empty(document.ChildNodes);
+        Assert.Same(document, Native(host, 0).StartContainer);
+    }
+
+    [Fact]
+    public void ContextualFragmentParserLimitLatchesWithoutPublishingAResult()
+    {
+        var document = new DomDocument();
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("let range=document.createRange();", Cancellation);
+        var count = ((System.Collections.IList)Field(Bindings(host), "nodes")).Count;
+        Assert.Throws<ScriptLimitException>(() =>
+            host.ExecuteClassic("try{range.createContextualFragment('<b>'.repeat(513))}catch(e){}", Cancellation));
+        Assert.Equal(count, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+        Assert.Empty(document.ChildNodes);
+        Assert.Same(document, Native(host, 0).StartContainer);
+    }
+
+    [Fact]
+    public void ContextualFragmentRejectsAdoptedRangesAndCancellation()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("let range=document.createRange(), root=document.documentElement;", Cancellation);
+        root.Remove();
+        host.ExecuteClassic("range.selectNodeContents(root);", Cancellation);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => host.ExecuteClassic("range.createContextualFragment('<b>x</b>')", canceled.Token));
+        new DomDocument().AdoptNode(root);
+        Assert.True(host.Evaluate("""
+            (()=>{try {range.createContextualFragment('<b>x</b>');return false}
+                catch(e){return e instanceof TypeError}})()
+            """, Cancellation).Boolean);
+        Assert.Empty(root.ChildNodes);
+    }
+
+    [Fact]
     public void ExtractContentsMovesExistingWrappersAndPreservesListenersWhileRepairingCursors()
     {
         using var host = new V8ScriptHost(document: new DomDocument(), enableEvents: true);

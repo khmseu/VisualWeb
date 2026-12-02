@@ -43,6 +43,7 @@ namespace VisualWeb.Engine.Scripting;
 /// <see href="https://html.spec.whatwg.org/multipage/semantics.html#dom-base-href">base href</see>,
 /// <see href="https://html.spec.whatwg.org/multipage/semantics.html#dom-base-target">base target</see>,
 /// <see href="https://html.spec.whatwg.org/multipage/parsing.html#the-insertadjacenthtml()-method">insertAdjacentHTML</see>,
+/// <see href="https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-range-createcontextualfragment">Range.createContextualFragment</see>,
 /// <see href="https://dom.spec.whatwg.org/#dom-element-tagname">Element names</see>,
 /// <see href="https://dom.spec.whatwg.org/#dom-element-getattributenames">attribute name snapshots</see>,
 /// <see href="https://dom.spec.whatwg.org/#dom-element-hasattributes">attribute presence</see>,
@@ -190,7 +191,7 @@ internal sealed class DomBindings : IDisposable
                     or "range-set-end-after" or "range-select-node" or "range-select-contents"
                     or "range-clone" or "range-common-ancestor" or "range-is-point" or "range-compare-point"
                     or "range-intersects" or "range-detach" or "range-stringify" or "range-delete-contents" or "range-insert-node"
-                    or "range-clone-contents" or "range-extract-contents"
+                    or "range-clone-contents" or "range-extract-contents" or "range-contextual-fragment"
                     => RangeOperation(operation, handle, other, reference, name, value),
                 "iterator-root" or "iterator-reference" or "iterator-pointer" or "iterator-mask" or "iterator-filter"
                     or "iterator-detach" or "iterator-next" or "iterator-previous"
@@ -1274,6 +1275,23 @@ internal sealed class DomBindings : IDisposable
                         ?? throw new InvalidOperationException("Range extraction identities were not preflighted."));
                     return WrapperIdentity(identities[fragment], fragment);
                 }
+            case "range-contextual-fragment":
+                {
+                    if (nodes.Count >= MaxHandles) { throw new ScriptLimitException("DOM wrapper identity limit exceeded."); }
+                    var context = range.StartContainer switch
+                    {
+                        DomElement element => element,
+                        DomText or DomComment => range.StartContainer.ParentNode as DomElement,
+                        _ => null
+                    };
+                    if (context is null || context is { LocalName: "html", NamespaceUri: DomElement.HtmlNamespace })
+                    { context = document.CreateElement("body"); }
+                    DomDocumentFragment fragment;
+                    try { fragment = ParseMarkupFragment(value, context, "createContextualFragment"); }
+                    catch (HtmlLimitException exception) { throw new ScriptLimitException(exception.Message, exception); }
+                    CheckWalkerDeadline();
+                    return Identity(fragment);
+                }
             case "range-is-point":
                 {
                     var node = Node(other);
@@ -1663,6 +1681,10 @@ internal sealed class DomBindings : IDisposable
             }});
             define(rangePrototype, 'extractContents', {enumerable: true, value: function() {
                 return wrap(call('range-extract-contents', rangeBrand(this)));
+            }});
+            define(rangePrototype, 'createContextualFragment', {enumerable: true, value: function(markup) {
+                const id = rangeBrand(this); required(arguments.length, 1);
+                return wrap(call('range-contextual-fragment', id, `${markup}`));
             }});
             freeze(rangePrototype);
             freeze(Range);

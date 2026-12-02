@@ -151,17 +151,18 @@ record of its completed, bounded scope.
      script binding exposes the `Range()` constructor and `document.createRange`,
      live endpoint/collapsed/common-ancestor properties, supported boundary
      setters/selection, collapse/comparison, clone/no-op detach, point/
-     intersection queries, `toString`, `deleteContents`, `insertNode`, `cloneContents`, `extractContents` and constants. Deletion
+     intersection queries, `toString`, `deleteContents`, `insertNode`, `cloneContents`, `extractContents`, `createContextualFragment` and constants. Deletion
      reserves its resulting identity and checks edited CharacterData storage
      before native commit. Insertion checks source/destination capacity, Text
      split storage and projected endpoint identity before native commit. Content
      cloning checks copied payload, work and result identity before publication.
      Extraction reserves the fragment and projected boundaries together and
      checks partial-copy payloads before the native commit.
+     Contextual fragments use bounded context-sensitive HTML parsing with inert
+     inserted scripts; Trusted Types and custom-element reactions stay deferred.
      Stringification uses the
      shared traversal/text budgets and a 65,536 UTF-16-unit output limit. It shares operation-wide cancellable
-     mutation preflight and wrapper identity/ownership guards. Content
-     contextual fragments, other Range
+     mutation preflight and wrapper identity/ownership guards. Other Range
      operations, MutationObserver and DOMException objects remain deferred.
      See the cached DOM Standard
      [Traversal](../specs/cache/dom.html#traversal),
@@ -203,9 +204,10 @@ record of its completed, bounded scope.
      The native and bounded script Range foundations—including boundary/
      selection/point inspection, clone/detach, stringification and live mutation repair—are
      implemented with shared mutation preflight. Native and bounded script
-     `deleteContents`, `insertNode`, `cloneContents` and `extractContents` are implemented;
+     `deleteContents`, `insertNode`, `cloneContents`, `extractContents` and script
+     `createContextualFragment` are implemented;
      other Range content operations,
-     contextual fragments, remaining Range members and MutationObserver
+     remaining Range members and MutationObserver
      require separate increments; no full Range or DOM conformance is claimed.
 
 4. **Phase 4: Reveal and form interaction** — HDF-014 and HDF-013; high.

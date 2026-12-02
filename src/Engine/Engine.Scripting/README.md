@@ -103,12 +103,14 @@ identity and cancellation before detached native cloning. Parent links and
 listeners do not copy; cloning Document facades is explicitly unsupported.
 The bounded native live-Range subset exposes `Range`, `document.createRange`,
 live endpoints, selection and inspection, stringification, `deleteContents`,
-`insertNode`, `cloneContents`, `extractContents` and the four comparison constants. Insertion preflights source and
+`insertNode`, `cloneContents`, `extractContents`, `createContextualFragment` and the four comparison constants. Insertion preflights source and
 destination capacity, Text split storage and projected endpoint identities before
 the native commit. Content cloning bounds copied node payloads and shared work
 before publishing a fresh detached fragment; partial data charges the full source.
 Extraction reserves result and projected boundary identities together and checks
 partial-copy payloads before the native transaction; fully contained nodes move.
+Contextual fragments use the bounded HTML parser and start-node context;
+inserted scripts remain inert, and Trusted Types are unsupported.
 Range registration and
 iterator-aware mutations share the private primitive-only bridge's bounded
 work, identity, ownership, cancellation/deadline and failure-latching rules.
