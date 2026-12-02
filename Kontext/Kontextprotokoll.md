@@ -20079,3 +20079,27 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
   [Tests](../tests/Engine.Dom.Tests/RangeTests.cs),
   [DOM-Standard](../specs/cache/dom.html#dom-range-surroundcontents).
+
+### KP-697 - Native Range-Umhuellung
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen, dieselben Dateien erneut
+  stagen und gegebenenfalls committen/pushen; bei sauberem Arbeitsbaum fortsetzen.
+- Belegt: Die CharacterData-Vorbedingung wurde als `97299db0` nach
+  `origin/main` gepusht. Der Hook pruefte sieben Dateien ohne Befund; erneutes
+  Stagen ergab keine Aenderung, der zweite Push war aktuell und der Arbeitsbaum
+  sauber.
+- Umsetzung: Native `SurroundContents` plant Extraktion, Leeren des Wrappers,
+  Einfuegen, Live-Cursor-Reparatur und Selektion gemeinsam. Teilweise
+  enthaltene nicht-Text-Knoten und ungueltige Wrappertypen werden abgewiesen.
+  Abweichend vom sequentiellen Standardalgorithmus bleiben auch bei spaeteren
+  Hierarchiefehlern Baum und Cursor unveraendert. Das Script-Binding fehlt noch.
+- Validierung bisher: Die neuen Tests scheiterten vor der Implementierung am
+  fehlenden API; danach bestanden sieben fokussierte Faelle und 204 DOM-Tests,
+  einschliesslich aller Arbeitsgrenzen des getesteten Falls und Cancellation.
+  Solution-Build, Formatpruefung und der serialisierte Solution-Volltest mit
+  18.229 gemeldeten Erfolgen bestanden. Zwei CPU-Druck-Tests gaben Skip-
+  Meldungen trotz null gemeldeter Browser-Skips aus.
+- Quellen: [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
+  [Tests](../tests/Engine.Dom.Tests/RangeTests.cs),
+  [DOM-Standard](../specs/cache/dom.html#dom-range-surroundcontents).

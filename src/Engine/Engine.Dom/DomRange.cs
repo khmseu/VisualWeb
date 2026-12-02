@@ -15,8 +15,8 @@ public enum DomRangeBoundaryComparison
 /// <summary>A live boundary range over the node types represented by Engine.Dom.</summary>
 /// <remarks>
 /// Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-range"/>.
-/// The subset includes boundary selection, point inspection, stringification
-/// deletion, native insertion, content cloning and extraction. Other content and contextual-fragment operations remain unsupported.
+/// The subset includes boundary selection, point inspection, stringification,
+/// deletion, insertion, content cloning, extraction and surrounding. Native contextual-fragment operations remain unsupported.
 /// </remarks>
 public sealed class DomRange
 {
@@ -298,6 +298,24 @@ public sealed class DomRange
         Action<DomDocumentFragment, DomNode, DomNode>? beforeCommit, CancellationToken cancellationToken)
     {
         var plan = new DomNode.MutationPlan(cancellationToken);
+        var fragment = StageExtractContents(plan, checkClone);
+        if (Collapsed)
+        {
+            beforeCommit?.Invoke(fragment, StartContainerValue, EndContainerValue);
+            plan.Budget.CheckCancellation();
+            return fragment;
+        }
+        if (beforeCommit is not null)
+        {
+            var (start, end) = plan.RangeEndpoints(this);
+            beforeCommit(fragment, start, end);
+        }
+        plan.Commit();
+        return fragment;
+    }
+
+    private DomDocumentFragment StageExtractContents(DomNode.MutationPlan plan, Action<DomNode>? checkClone)
+    {
         var budget = plan.Budget;
         var start = StartContainerValue;
         var startOffset = StartOffsetValue;
@@ -306,7 +324,6 @@ public sealed class DomRange
         var fragment = start.NodeDocument.CreateDocumentFragment();
         if (Collapsed)
         {
-            beforeCommit?.Invoke(fragment, start, end);
             budget.CheckCancellation();
             return fragment;
         }
@@ -318,12 +335,6 @@ public sealed class DomRange
             clone.SetDataDirect(same.Data.Substring(startOffset, endOffset - startOffset));
             plan.Insert(fragment, clone, null);
             plan.ReplaceData(same, startOffset, endOffset - startOffset, "");
-            if (beforeCommit is not null)
-            {
-                var (projectedStart, projectedEnd) = plan.RangeEndpoints(this);
-                beforeCommit(fragment, projectedStart, projectedEnd);
-            }
-            plan.Commit();
             return fragment;
         }
 
@@ -375,13 +386,47 @@ public sealed class DomRange
                 pending.Push((child, clone, 0));
             }
         }
-        if (beforeCommit is not null)
-        {
-            var (finalStart, finalEnd) = plan.RangeEndpoints(this);
-            beforeCommit(fragment, finalStart, finalEnd);
-        }
-        plan.Commit();
         return fragment;
+    }
+
+    /// <summary>Wrap the selected content in a node, repairing live ranges atomically.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-surroundcontents"/>.
+    /// Failed preflight leaves the tree and live cursors unchanged.</remarks>
+    public void SurroundContents(DomNode newParent, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(newParent);
+        var plan = new DomNode.MutationPlan(cancellationToken);
+        var budget = plan.Budget;
+        budget.CheckCancellation();
+        var ancestor = CommonAncestor(StartContainerValue, EndContainerValue, budget);
+        CheckPartial(StartContainerValue);
+        CheckPartial(EndContainerValue);
+        if (newParent is DomDocument or DomDocumentType or DomDocumentFragment)
+        { throw new DomException(DomError.InvalidNodeType, "This node type cannot surround a Range."); }
+
+        var fragment = StageExtractContents(plan, null);
+        plan.RemoveChildren(newParent);
+        var (start, offset) = plan.RangeStart(this);
+        StageInsertNode(plan, newParent, start, offset, null);
+        plan.Insert(newParent, fragment, null);
+        var parent = plan.Parent(newParent)
+            ?? throw new DomException(DomError.InvalidState, "Surrounding node has no projected parent.");
+        var index = plan.Index(plan.Children(parent), newParent);
+        if (index < 0) { throw new DomException(DomError.InvalidState, "Surrounding node is absent from its parent."); }
+        plan.SetRangePoint(this, parent, index);
+        plan.SetRangeEndIfCollapsed(this, parent, index + 1);
+        plan.Commit();
+
+        void CheckPartial(DomNode node)
+        {
+            for (DomNode? current = node; current is not null && !ReferenceEquals(current, ancestor);
+                current = Parent(current, budget))
+            {
+                budget.Consume();
+                if (current is not DomText)
+                { throw new DomException(DomError.InvalidState, "A non-Text node is partially contained in the Range."); }
+            }
+        }
     }
 
     /// <summary>Insert a node at the start, splitting Text and repairing live ranges atomically.</summary>
@@ -394,7 +439,19 @@ public sealed class DomRange
     {
         ArgumentNullException.ThrowIfNull(node);
         var plan = new DomNode.MutationPlan();
-        var start = StartContainerValue;
+        StageInsertNode(plan, node, StartContainerValue, StartOffsetValue, preflight);
+        if (reserveEndpoints is not null)
+        {
+            var (startNode, endNode) = plan.RangeEndpoints(this);
+            reserveEndpoints(startNode, endNode);
+        }
+        beforeCommit?.Invoke();
+        plan.Commit();
+    }
+
+    private void StageInsertNode(DomNode.MutationPlan plan, DomNode node, DomNode start, int startOffset,
+        Action<DomNode, DomNode, DomText?>? preflight)
+    {
         if (start is DomComment or DomProcessingInstruction || ReferenceEquals(start, node)
             || (start is DomText && plan.Parent(start) is null))
         {
@@ -402,13 +459,13 @@ public sealed class DomRange
         }
 
         DomNode? reference = start is DomText ? start
-            : StartOffsetValue < plan.Children(start).Count ? plan.Children(start)[StartOffsetValue] : null;
+            : startOffset < plan.Children(start).Count ? plan.Children(start)[startOffset] : null;
         var parent = reference is null ? start : plan.Parent(reference)
             ?? throw new DomException(DomError.InvalidState, "Range reference has no parent.");
         var validationReference = ReferenceEquals(node, reference) ? plan.Sibling(node, true) : reference;
         plan.ValidateInsertion(parent, node, validationReference, null);
         preflight?.Invoke(parent, node, start as DomText);
-        if (start is DomText text) { reference = plan.SplitTextNode(text, StartOffsetValue); }
+        if (start is DomText text) { reference = plan.SplitTextNode(text, startOffset); }
         if (ReferenceEquals(node, reference)) { reference = plan.Sibling(node, true); }
         plan.Remove(node);
         var siblings = plan.Children(parent);
@@ -417,13 +474,6 @@ public sealed class DomRange
         var newOffset = checked(index + (node is DomDocumentFragment ? plan.Children(node).Count : 1));
         plan.Insert(parent, node, reference);
         plan.SetRangeEndIfCollapsed(this, parent, newOffset);
-        if (reserveEndpoints is not null)
-        {
-            var (startNode, endNode) = plan.RangeEndpoints(this);
-            reserveEndpoints(startNode, endNode);
-        }
-        beforeCommit?.Invoke();
-        plan.Commit();
     }
 
     internal void DeleteContents(Action<DomNode>? reserveBoundary, Action<int>? checkStorage, Action? beforeCommit)

@@ -141,7 +141,8 @@ record of its completed, bounded scope.
      The native live Range foundation now also supports atomic node/content
      selection, before/after boundaries, cloning, common-ancestor lookup and
      point/intersection queries, Text-only stringification and transactional
-     native `DeleteContents`, `InsertNode`, `CloneContents` and `ExtractContents` over represented node types.
+     native `DeleteContents`, `InsertNode`, `CloneContents`, `ExtractContents`
+     and `SurroundContents` over represented node types.
      Cloning returns detached partial-ancestor and contained-subtree copies,
      including template contents; contained doctypes are rejected. Extraction
      moves fully contained nodes, copies partial boundary structure and repairs
@@ -160,9 +161,10 @@ record of its completed, bounded scope.
      checks partial-copy payloads before the native commit.
      Contextual fragments use bounded context-sensitive HTML parsing with inert
      inserted scripts; Trusted Types and custom-element reactions stay deferred.
-     As a prerequisite for a future composed `surroundContents` transaction,
-     the native mutation plan now applies successive CharacterData edits and
-     splits to projected data without publishing intermediate writes.
+     Native `SurroundContents` composes extraction, wrapper replacement,
+     insertion and selection in one mutation plan, rejecting partial non-Text
+     containment. Unlike sequential standard steps, later hierarchy failures
+     leave the original tree and cursors unchanged; script exposure is deferred.
      Stringification uses the
      shared traversal/text budgets and a 65,536 UTF-16-unit output limit. It shares operation-wide cancellable
      mutation preflight and wrapper identity/ownership guards. Other Range
@@ -208,9 +210,9 @@ record of its completed, bounded scope.
      selection/point inspection, clone/detach, stringification and live mutation repair—are
      implemented with shared mutation preflight. Native and bounded script
      `deleteContents`, `insertNode`, `cloneContents`, `extractContents` and script
-     `createContextualFragment` are implemented;
-     other Range content operations,
-     remaining Range members and MutationObserver
+     `createContextualFragment` are implemented. Native `SurroundContents` is
+     implemented; its script binding remains a separate increment.
+     Other Range content operations, remaining Range members and MutationObserver
      require separate increments; no full Range or DOM conformance is claimed.
 
 4. **Phase 4: Reveal and form interaction** — HDF-014 and HDF-013; high.

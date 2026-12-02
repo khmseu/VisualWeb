@@ -191,6 +191,12 @@ public abstract partial class DomNode
             return (state.StartContainer, state.EndContainer);
         }
 
+        internal (DomNode Node, int Offset) RangeStart(DomRange range)
+        {
+            var state = RangeRegistry(range.RegisteredDocument).Get(range, Budget);
+            return (state.StartContainer, state.StartOffset);
+        }
+
         internal void Remove(DomNode node, int? knownIndex = null)
         {
             if (Parent(node) is not { } parent) { return; }
@@ -377,7 +383,7 @@ public abstract partial class DomNode
             InsertValidated(parent, fragment, null);
         }
 
-        private void RemoveChildren(DomNode parent)
+        internal void RemoveChildren(DomNode parent)
         {
             var list = Children(parent);
             Charge(list.Count);

@@ -5,6 +5,240 @@ namespace VisualWeb.Engine.Dom.Tests;
 public sealed class RangeTests
 {
     [Fact]
+    public void SurroundContentsWrapsPartialTextAndRepairsLiveRanges()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abcdef");
+        var wrapper = document.CreateElement("span");
+        root.AppendChild(text);
+        document.AppendChild(root);
+        var range = document.CreateRange();
+        range.SetStart(text, 1);
+        range.SetEnd(text, 3);
+        var other = document.CreateRange();
+        other.SetStart(text, 5);
+        other.SetEnd(text, 6);
+
+        range.SurroundContents(wrapper, TestContext.Current.CancellationToken);
+
+        Assert.Equal("a", text.Data);
+        Assert.Equal("bc", wrapper.TextContent);
+        Assert.Equal("def", root.LastChild!.TextContent);
+        Assert.Equal([text, wrapper, root.LastChild], root.ChildNodes);
+        Assert.Same(root, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        Assert.Equal(2, range.EndOffset);
+        Assert.Same(root.LastChild, other.StartContainer);
+        Assert.Equal(2, other.StartOffset);
+        Assert.Equal(3, other.EndOffset);
+    }
+
+    [Fact]
+    public void SurroundContentsMovesExistingParentAndClearsItsChildren()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var first = document.CreateElement("first");
+        var selected = document.CreateElement("selected");
+        var wrapper = document.CreateElement("wrapper");
+        var old = document.CreateTextNode("old");
+        wrapper.AppendChild(old);
+        root.AppendChild(first);
+        root.AppendChild(selected);
+        root.AppendChild(wrapper);
+        document.AppendChild(root);
+        var range = document.CreateRange();
+        range.SelectNode(selected);
+        var iterator = document.CreateNodeIterator(root);
+        Assert.Same(root, iterator.NextNode());
+        Assert.Same(first, iterator.NextNode());
+        Assert.Same(selected, iterator.NextNode());
+
+        range.SurroundContents(wrapper, TestContext.Current.CancellationToken);
+
+        Assert.Equal([first, wrapper], root.ChildNodes);
+        Assert.Same(selected, wrapper.FirstChild);
+        Assert.Null(old.ParentNode);
+        Assert.Same(root, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        Assert.Same(root, range.EndContainer);
+        Assert.Equal(2, range.EndOffset);
+        Assert.Same(first, iterator.ReferenceNode);
+    }
+
+    [Fact]
+    public void SurroundContentsRejectsPartialNonTextAndInvalidParentsWithoutMutation()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var child = document.CreateElement("child");
+        var text = document.CreateTextNode("abc");
+        var end = document.CreateTextNode("def");
+        child.AppendChild(text);
+        root.AppendChild(child);
+        root.AppendChild(end);
+        document.AppendChild(root);
+        var range = document.CreateRange();
+        range.SetStart(text, 1);
+        range.SetEnd(end, 1);
+        var fragment = document.CreateDocumentFragment();
+        Assert.Equal(DomError.InvalidState, Assert.Throws<DomException>(
+            () => range.SurroundContents(fragment, TestContext.Current.CancellationToken)).Error);
+        range.SelectNodeContents(root);
+        Assert.Equal(DomError.InvalidNodeType, Assert.Throws<DomException>(
+            () => range.SurroundContents(fragment, TestContext.Current.CancellationToken)).Error);
+        Assert.Equal(DomError.HierarchyRequest, Assert.Throws<DomException>(
+            () => range.SurroundContents(document.CreateTextNode("parent"), TestContext.Current.CancellationToken)).Error);
+        Assert.Equal([child, end], root.ChildNodes);
+        Assert.Equal("abc", text.Data);
+        Assert.Equal("def", end.Data);
+        Assert.Same(root, range.StartContainer);
+        Assert.Equal(0, range.StartOffset);
+        Assert.Equal(2, range.EndOffset);
+    }
+
+    [Fact]
+    public void SurroundContentsCanceledBeforeCommitLeavesTreeAndRangeUnchanged()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abcdef");
+        var wrapper = document.CreateElement("wrapper");
+        root.AppendChild(text);
+        document.AppendChild(root);
+        var range = document.CreateRange();
+        range.SetStart(text, 1);
+        range.SetEnd(text, 3);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => range.SurroundContents(wrapper, canceled.Token));
+        Assert.Equal("abcdef", text.Data);
+        Assert.Equal([text], root.ChildNodes);
+        Assert.Empty(wrapper.ChildNodes);
+        Assert.Same(text, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        Assert.Equal(3, range.EndOffset);
+    }
+
+    [Fact]
+    public void SurroundContentsSupportsCollapsedRangesAndSelectedWrapper()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abc");
+        var wrapper = document.CreateElement("wrapper");
+        wrapper.AppendChild(document.CreateTextNode("old"));
+        root.AppendChild(text);
+        root.AppendChild(wrapper);
+        document.AppendChild(root);
+        var range = document.CreateRange();
+        range.SetStart(text, 1);
+        range.Collapse();
+        var empty = document.CreateElement("empty");
+        range.SurroundContents(empty, TestContext.Current.CancellationToken);
+        Assert.Equal("a", text.Data);
+        Assert.Equal("bc", root.ChildNodes[2].TextContent);
+        Assert.Empty(empty.ChildNodes);
+        Assert.Equal(1, range.StartOffset);
+        Assert.Equal(2, range.EndOffset);
+
+        range.SelectNode(wrapper);
+        range.SurroundContents(wrapper, TestContext.Current.CancellationToken);
+        Assert.Same(wrapper, root.LastChild);
+        Assert.Empty(wrapper.ChildNodes);
+        Assert.Same(root, range.StartContainer);
+        Assert.Equal(3, range.StartOffset);
+        Assert.Equal(4, range.EndOffset);
+    }
+
+    [Fact]
+    public void SurroundContentsAdoptsForeignWrapperAndRejectsSelectedDoctype()
+    {
+        var document = new DomDocument();
+        var doctype = document.CreateDocumentType("html");
+        var root = document.CreateElement("root");
+        var selected = document.CreateElement("selected");
+        root.AppendChild(selected);
+        document.AppendChild(doctype);
+        document.AppendChild(root);
+        var foreign = new DomDocument();
+        var wrapper = foreign.CreateElement("wrapper");
+        var old = foreign.CreateTextNode("old");
+        wrapper.AppendChild(old);
+        var range = document.CreateRange();
+        range.SelectNode(doctype);
+        Assert.Equal(DomError.HierarchyRequest, Assert.Throws<DomException>(
+            () => range.SurroundContents(wrapper, TestContext.Current.CancellationToken)).Error);
+        Assert.Same(foreign, wrapper.OwnerDocument);
+        Assert.Same(old, wrapper.FirstChild);
+        Assert.Equal([doctype, root], document.ChildNodes);
+
+        range.SelectNode(selected);
+        range.SurroundContents(wrapper, TestContext.Current.CancellationToken);
+        Assert.Same(document, wrapper.OwnerDocument);
+        Assert.Same(foreign, old.OwnerDocument);
+        Assert.Null(old.ParentNode);
+        Assert.Same(selected, wrapper.FirstChild);
+        Assert.Same(wrapper, root.FirstChild);
+    }
+
+    [Fact]
+    public void SurroundContentsPreflightsEveryWorkBoundaryAtomically()
+    {
+        var fixture = Create();
+        var measured = new DomNodeIterator.TraversalWork(100_000);
+        using (DomNodeIterator.BeginMutationPreflight(100_000, measured, TestContext.Current.CancellationToken))
+        {
+            fixture.Range.SurroundContents(fixture.Wrapper, TestContext.Current.CancellationToken);
+        }
+        Assert.True(measured.Used > 0);
+        for (var limit = 0; limit < measured.Used; limit++)
+        {
+            fixture = Create();
+            var work = new DomNodeIterator.TraversalWork(limit);
+            using (DomNodeIterator.BeginMutationPreflight(limit, work, TestContext.Current.CancellationToken))
+            {
+                Assert.Throws<InvalidOperationException>(() =>
+                    fixture.Range.SurroundContents(fixture.Wrapper, TestContext.Current.CancellationToken));
+            }
+            Assert.Equal(limit, work.Used);
+            Assert.Equal([fixture.Text], fixture.Root.ChildNodes);
+            Assert.Equal("abcdef", fixture.Text.Data);
+            Assert.Equal("old", fixture.Wrapper.TextContent);
+            Assert.Null(fixture.Wrapper.ParentNode);
+            Assert.Same(fixture.Text, fixture.Range.StartContainer);
+            Assert.Equal(1, fixture.Range.StartOffset);
+            Assert.Equal(3, fixture.Range.EndOffset);
+            Assert.Same(fixture.Text, fixture.Other.StartContainer);
+            Assert.Equal(5, fixture.Other.StartOffset);
+        }
+        fixture = Create();
+        using (DomNodeIterator.BeginMutationPreflight(measured.Used, new(measured.Used), TestContext.Current.CancellationToken))
+        {
+            fixture.Range.SurroundContents(fixture.Wrapper, TestContext.Current.CancellationToken);
+        }
+        Assert.Equal("bc", fixture.Wrapper.TextContent);
+
+        static (DomElement Root, DomText Text, DomElement Wrapper, DomRange Range, DomRange Other) Create()
+        {
+            var document = new DomDocument();
+            var root = document.CreateElement("root");
+            var text = document.CreateTextNode("abcdef");
+            var wrapper = document.CreateElement("wrapper");
+            wrapper.AppendChild(document.CreateTextNode("old"));
+            root.AppendChild(text);
+            document.AppendChild(root);
+            var range = document.CreateRange();
+            range.SetStart(text, 1);
+            range.SetEnd(text, 3);
+            var other = document.CreateRange();
+            other.SetStart(text, 5);
+            return (root, text, wrapper, range, other);
+        }
+    }
+
+    [Fact]
     public void MutationPlanComposesReplacementAndSplitAgainstProjectedText()
     {
         var document = new DomDocument();

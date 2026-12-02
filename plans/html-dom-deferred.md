@@ -67,7 +67,10 @@ with checked tree/CharacterData mutations, plus the script host's identity,
 ownership, cancellation/deadline and failure-latching limits. Native
 `DeleteContents` atomically preflights selected nodes, edits, and live range/
 iterator repairs. The script binding preflights resulting identity and
-CharacterData storage. Contextual fragments use bounded HTML fragment parsing;
+CharacterData storage. Native `SurroundContents` additionally combines extraction,
+wrapper insertion and range selection in one atomic plan; later errors leave no
+partial tree writes, unlike the standard's sequential algorithm. Its script
+binding remains deferred. Contextual fragments use bounded HTML fragment parsing;
 inserted scripts stay inert and Trusted Types are unsupported. Other Range content
 operations, other unlisted Range operations, and
 MutationObserver/delivery remain deferred. No full Range conformance is

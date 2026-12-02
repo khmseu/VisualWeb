@@ -434,8 +434,16 @@ projizierten Daten statt auf dem unveraenderten Ausgangswert. Nach erwarteten
 Fehlern vor der Korrektur bestanden die fokussierten Tests, der Solution-Build,
 197 DOM-Tests, die Formatpruefung und der serialisierte Solution-Volltest mit
 18.222 gemeldeten Erfolgen. Zwei CPU-Druck-Tests gaben Skip-Meldungen trotz
-null gemeldeter Browser-Skips aus. `surroundContents`, weitere Range-
-Operationen und MutationObserver bleiben offen (KP-696).
+null gemeldeter Browser-Skips aus. Diese Vorbedingung wurde als `97299db0` gepusht. Das native
+`SurroundContents` fuehrt Extraktion, Leeren des Wrappers, Einfuegen und
+Range-Selektion in einem MutationPlan aus; es weist teilweise enthaltene
+nicht-Text-Knoten ab. Anders als die sequentielle Standardfolge veroeffentlicht
+auch ein spaeterer Hierarchiefehler keine Teilmutation. Sieben fokussierte
+Faelle, 204 DOM-Tests, Solution-Build, Formatpruefung und der serialisierte
+Solution-Volltest mit 18.229 gemeldeten Erfolgen bestanden. Zwei CPU-Druck-
+Tests gaben Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Das
+Script-Binding, weitere Range-Operationen und MutationObserver bleiben offen
+(KP-697).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -459,7 +467,8 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-693](./Kontextprotokoll.md#kp-693---native-range-inhaltsextraktion) und
 [KP-694](./Kontextprotokoll.md#kp-694---script-range-inhaltsextraktion) und
 [KP-695](./Kontextprotokoll.md#kp-695---script-range-kontextfragmente) und
-[KP-696](./Kontextprotokoll.md#kp-696---projizierte-characterdata-operationen).
+[KP-696](./Kontextprotokoll.md#kp-696---projizierte-characterdata-operationen) und
+[KP-697](./Kontextprotokoll.md#kp-697---native-range-umhuellung).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

@@ -35,7 +35,8 @@ node types: Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is rejected as a boundary container.
 Boundary offsets are validated against child counts or UTF-16 CharacterData
 length; selection, inspection, cloning, collapse, tree-order comparison and
-Text-only stringification, native `CloneContents`, `ExtractContents`, `DeleteContents` and `InsertNode` are implemented.
+Text-only stringification, native `CloneContents`, `ExtractContents`, `DeleteContents`,
+`InsertNode` and `SurroundContents` are implemented.
 Cloning copies partial ancestor structure and selected CharacterData into a
 detached fragment, rejects contained doctypes and preserves template cloning;
 the original tree and live cursors are unchanged. Extraction moves fully contained
@@ -48,6 +49,11 @@ boundaries, excludes comments and processing instructions, and charges the
 internal traversal scope when installed.
 The internal mutation plan composes repeated CharacterData replacements and
 Text splits against projected data, retaining atomic publication and cursor repair.
+`SurroundContents` rejects partially contained non-Text nodes and invalid
+parent types, moves selected nodes into the replacement parent, and selects it.
+Extraction, clearing, insertion and live cursor repairs share one plan.
+Unlike the standard's sequential algorithm, any later hierarchy failure also
+leaves the original tree and live cursors unchanged. Script exposure remains deferred.
 Weak range registrations are repaired transactionally by the
 existing internal bounded/cancellable mutation scope, when installed, for
 insertion, removal, replacement, moves, adoption, CharacterData replacement,
