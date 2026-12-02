@@ -166,7 +166,10 @@ stringification, native content cloning, extraction, deletion, insertion and
 surrounding (including Text splits,
 moves and fragments), and preflighted
 repair for represented node types across checked tree and CharacterData
-mutations. The bounded script binding exposes the `Range()` constructor and
+mutations. Native `DomStaticRange` retains immutable boundaries and checks their
+current tree validity under the cancellable traversal scope; its constructor
+allows disconnected, reversed and out-of-bounds boundaries but rejects
+doctypes. Script `StaticRange` remains deferred. The bounded script binding exposes the `Range()` constructor and
 `document.createRange()`, live readonly endpoints/collapsed/common-ancestor
 properties, boundary setters and selection, collapse/comparison, cloning,
 no-op detach, point/intersection queries, `toString`, `deleteContents`, `insertNode`,

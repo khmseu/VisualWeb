@@ -213,7 +213,9 @@ record of its completed, bounded scope.
      implemented with shared mutation preflight. Native and bounded script
      `deleteContents`, `insertNode`, `cloneContents`, `extractContents`,
      `surroundContents` and script `createContextualFragment` are implemented.
-     Other Range content operations, remaining Range members and MutationObserver
+     Native `DomStaticRange` stores immutable points and checks current validity;
+     its script binding remains a separate increment. Other Range content
+     operations, remaining Range members and MutationObserver
      require separate increments; no full Range or DOM conformance is claimed.
 
 4. **Phase 4: Reveal and form interaction** — HDF-014 and HDF-013; high.

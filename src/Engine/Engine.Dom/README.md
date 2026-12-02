@@ -53,7 +53,12 @@ Text splits against projected data, retaining atomic publication and cursor repa
 parent types, moves selected nodes into the replacement parent, and selects it.
 Extraction, clearing, insertion and live cursor repairs share one plan.
 Unlike the standard's sequential algorithm, any later hierarchy failure also
-leaves the original tree and live cursors unchanged. Script exposure remains deferred.
+leaves the original tree and live cursors unchanged. The bounded script facade
+also exposes `surroundContents`.
+Native `DomStaticRange` stores immutable node/unsigned-offset boundaries without
+normalizing disconnected, reversed or out-of-bounds points. It rejects doctype
+boundaries; `IsValid` checks current tree roots, lengths and order using the
+shared cancellable traversal scope. Script `StaticRange` remains deferred.
 Weak range registrations are repaired transactionally by the
 existing internal bounded/cancellable mutation scope, when installed, for
 insertion, removal, replacement, moves, adoption, CharacterData replacement,

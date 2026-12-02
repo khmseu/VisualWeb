@@ -54,7 +54,9 @@ and [replace](https://dom.spec.whatwg.org/#concept-node-replace) algorithms.
 | HDF-014 | VisualWeb.Browser, PageRendering, Engine.Layout, Engine.Scripting | A bounded reveal trigger/source, ancestor and rendering policy, `beforematch` ordering, and retained-page tests.                                                                                |
 | HDF-015 | Engine.Html, Engine.Dom, Engine.Scripting                         | Parent-derived fragment contexts, checked multi-node replace/insert operations, and transactional conversion/limit/cancellation tests.                                                          |
 
-**HDF-002 status update:** the native live-Range foundation and bounded script
+**HDF-002 status update:** native `DomStaticRange` retains immutable boundary
+points and checks current validity with cancellable traversal; script
+`StaticRange` remains deferred. The native live-Range foundation and bounded script
 binding described below are implemented. The script subset includes the
 `Range()` constructor and `document.createRange()`, readonly live endpoints,
 collapsed/common-ancestor state, boundary setters and selection,

@@ -521,6 +521,13 @@ replacement, `splitText` and `normalize`. Registered ranges share the existing
 internal operation-wide mutation work and cancellation scope; repair and
 tree/data/ownership writes commit together.
 
+Native `DomStaticRange` stores immutable node and unsigned-offset boundary
+points. Its constructor rejects doctype boundaries but permits disconnected,
+reversed and out-of-bounds points. `IsValid` checks current roots, node lengths
+and boundary order under the shared cancellable traversal scope; mutations
+can change validity but never repair its endpoints. Script `StaticRange` remains
+deferred. See the cached [StaticRange](../specs/cache/dom.html#interface-staticrange).
+
 The bounded script facade exposes the `Range()` constructor and
 `document.createRange()`, live readonly endpoints/collapsed/common-ancestor
 properties, boundary setters and selection (`setStart`, `setEnd`,

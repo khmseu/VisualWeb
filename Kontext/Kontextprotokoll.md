@@ -20129,3 +20129,28 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
   [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs) und
   [DOM-Standard](../specs/cache/dom.html#dom-range-surroundcontents).
+
+### KP-699 - Native StaticRange-Grundlage
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen, dieselben Dateien erneut
+  stagen und gegebenenfalls committen/pushen; bei sauberem Arbeitsbaum fortsetzen.
+- Belegt: Das Script-`surroundContents`-Inkrement wurde als `6463a76a` nach
+  `origin/main` gepusht. Der Hook pruefte zehn Dateien ohne Befund; erneutes
+  Stagen ergab keine Aenderung, der zweite Push war aktuell und der Arbeitsbaum
+  sauber.
+- Umsetzung: Native `DomStaticRange` behaelt unveraenderliche Knoten und
+  unsigned Offsets; es akzeptiert getrennte, umgekehrte und ausserhalb der
+  Knotenlaenge liegende Punkte, weist aber Doctype-Endpunkte ab. `IsValid`
+  prueft aktuelle Wurzeln, Laengen und Reihenfolge unter dem bestehenden
+  gemeinsamen Arbeitsbudget und Cancellation. Mutationen reparieren die Punkte
+  nicht, koennen aber deren Gueltigkeit aendern. Das Script-Binding fehlt noch.
+- Validierung bisher: Vier fokussierte Faelle bestanden nach dem erwarteten
+  Kompilierfehler fuer das zuvor fehlende API. 208 DOM-Tests, Solution-Build,
+  Formatpruefung und der serialisierte Solution-Volltest mit 18.241 gemeldeten
+  Erfolgen bestanden. Zwei CPU-Druck-Tests gaben Skip-Meldungen trotz null
+  gemeldeter Browser-Skips aus.
+- Quellen: [DomStaticRange](../src/Engine/Engine.Dom/DomStaticRange.cs),
+  [Tests](../tests/Engine.Dom.Tests/RangeTests.cs),
+  [Konstruktor](../specs/cache/dom.html#dom-staticrange-staticrange) und
+  [Gueltigkeit](../specs/cache/dom.html#staticrange-valid).

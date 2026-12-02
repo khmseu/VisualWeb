@@ -5,6 +5,106 @@ namespace VisualWeb.Engine.Dom.Tests;
 public sealed class RangeTests
 {
     [Fact]
+    public void StaticRangeKeepsItsBoundariesWhileValidityTracksMutations()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abc");
+        root.AppendChild(text);
+        document.AppendChild(root);
+        var snapshot = new DomStaticRange(text, 1, text, 3);
+        var live = document.CreateRange();
+        live.SetStart(text, 1);
+        live.SetEnd(text, 3);
+
+        Assert.True(snapshot.IsValid(TestContext.Current.CancellationToken));
+        text.ReplaceData(0, 2, "");
+        Assert.Same(text, snapshot.StartContainer);
+        Assert.Same(text, snapshot.EndContainer);
+        Assert.Equal(1u, snapshot.StartOffset);
+        Assert.Equal(3u, snapshot.EndOffset);
+        Assert.False(snapshot.Collapsed);
+        Assert.False(snapshot.IsValid(TestContext.Current.CancellationToken));
+        Assert.Equal(0, live.StartOffset);
+        Assert.Equal(1, live.EndOffset);
+        text.Data = "abcd";
+        Assert.True(snapshot.IsValid(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void StaticRangeAcceptsUnorderedDisconnectedAndOutOfBoundsPoints()
+    {
+        var document = new DomDocument();
+        var first = document.CreateTextNode("abc");
+        var second = new DomDocument().CreateTextNode("xyz");
+        var detached = new DomStaticRange(first, uint.MaxValue, second, 0);
+        Assert.False(detached.IsValid(TestContext.Current.CancellationToken));
+        Assert.Equal(uint.MaxValue, detached.StartOffset);
+        Assert.Same(second, detached.EndContainer);
+
+        var reversed = new DomStaticRange(first, 3, first, 1);
+        Assert.False(reversed.IsValid(TestContext.Current.CancellationToken));
+        var collapsed = new DomStaticRange(first, uint.MaxValue, first, uint.MaxValue);
+        Assert.True(collapsed.Collapsed);
+        Assert.False(collapsed.IsValid(TestContext.Current.CancellationToken));
+
+        var root = document.CreateElement("root");
+        root.AppendChild(first);
+        root.AppendChild(second);
+        Assert.False(detached.IsValid(TestContext.Current.CancellationToken));
+        var ordered = new DomStaticRange(first, 3, second, 0);
+        Assert.True(ordered.IsValid(TestContext.Current.CancellationToken));
+        root.RemoveChild(second);
+        Assert.False(ordered.IsValid(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void StaticRangeRejectsDoctypeEndpointsAndHonorsValidityCancellation()
+    {
+        var document = new DomDocument();
+        var doctype = document.CreateDocumentType("html");
+        Assert.Equal(DomError.InvalidNodeType, Assert.Throws<DomException>(
+            () => new DomStaticRange(doctype, 0, document, 0)).Error);
+        Assert.Equal(DomError.InvalidNodeType, Assert.Throws<DomException>(
+            () => new DomStaticRange(document, 0, doctype, 0)).Error);
+        Assert.Throws<ArgumentNullException>(() => new DomStaticRange(null!, 0, document, 0));
+        Assert.Throws<ArgumentNullException>(() => new DomStaticRange(document, 0, null!, 0));
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        var range = new DomStaticRange(document, 0, document, 0);
+        Assert.True(range.Collapsed);
+        Assert.Throws<OperationCanceledException>(() => range.IsValid(canceled.Token));
+    }
+
+    [Fact]
+    public void StaticRangeValidityHonorsExactSharedWorkLimit()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var first = document.CreateTextNode("a");
+        var second = document.CreateTextNode("b");
+        root.AppendChild(first);
+        root.AppendChild(second);
+        var range = new DomStaticRange(first, 1, second, 0);
+        var measured = new DomNodeIterator.TraversalWork(100_000);
+        using (DomNodeIterator.BeginMutationPreflight(100_000, measured, TestContext.Current.CancellationToken))
+        {
+            Assert.True(range.IsValid(TestContext.Current.CancellationToken));
+        }
+        Assert.True(measured.Used > 0);
+        using (DomNodeIterator.BeginMutationPreflight(measured.Used - 1, new(measured.Used - 1), TestContext.Current.CancellationToken))
+        {
+            Assert.Throws<InvalidOperationException>(() => range.IsValid(TestContext.Current.CancellationToken));
+        }
+        using (DomNodeIterator.BeginMutationPreflight(measured.Used, new(measured.Used), TestContext.Current.CancellationToken))
+        {
+            Assert.True(range.IsValid(TestContext.Current.CancellationToken));
+        }
+        Assert.Same(first, range.StartContainer);
+        Assert.Same(second, range.EndContainer);
+    }
+
+    [Fact]
     public void SurroundContentsWrapsPartialTextAndRepairsLiveRanges()
     {
         var document = new DomDocument();
