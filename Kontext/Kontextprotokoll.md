@@ -19927,3 +19927,35 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [DOM-Standard](../specs/cache/dom.html#dom-range-insertnode),
   [Script-Binding](../src/Engine/Engine.Scripting/DomBindings.cs) und
   [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs).
+
+### KP-690 - Script-Range-Einfuegung gepusht
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Das Script-Binding fuer Range-Insertion wurde als `98cdc27b`
+  nach `origin/main` gepusht; der Hook pruefte 12 Dateien ohne Befund. Der
+  Arbeitsbaum war unmittelbar danach sauber.
+- Naechstes Inkrement: Native Range-Inhaltsklonierung anhand des
+  DOM-Standards untersuchen; Script-Binding bleibt zunaechst getrennt.
+- Quellen: Commit-/Push-Ausgabe und
+  [Abschlussplan](../plans/html-dom-full-completion-plan.md) Phase 3.
+
+### KP-691 - Native Range-Inhaltsklonierung
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Belegt: `DomRange.CloneContents` erzeugt ein abgeloestes Fragment mit
+  partiellen Vorfahren und CharacterData-Ausschnitten sowie vollstaendigen
+  Teilbaumkopien einschliesslich Template-Inhalten. Enthaltene Doctypes
+  werden abgewiesen; Ausgangsbaum und lebende Cursors bleiben unveraendert.
+  Iterative Traversierung nutzt den gemeinsamen Work-/Cancellation-Scope.
+  Das Script-Binding ist noch offen.
+- Validierung: Solution-Build, 188 DOM-Tests und Formatpruefung bestanden.
+  Der erste fokussierte Test-Build scheiterte an xUnit1051 wegen fehlender
+  Test-CancellationTokens; nach Korrektur bestanden die fokussierten Tests.
+  Der Solution-Volltest meldete 18.188 bestandene Tests; zwei CPU-Druck-Tests
+  gaben Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Das Inkrement
+  ist uncommitted.
+- Quellen: [DOM-Standard](../specs/cache/dom.html#concept-range-clone),
+  [DomRange](../src/Engine/Engine.Dom/DomRange.cs) und
+  [Tests](../tests/Engine.Dom.Tests/RangeTests.cs).

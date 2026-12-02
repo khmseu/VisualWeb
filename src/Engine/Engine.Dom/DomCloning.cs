@@ -93,7 +93,7 @@ public abstract partial class DomNode
         }
     }
 
-    private static DomNode CloneShallow(DomNode source, DomDocument? owner)
+    internal static DomNode CloneShallow(DomNode source, DomDocument? owner)
     {
         return source switch
         {
@@ -125,7 +125,7 @@ public abstract partial class DomNode
         return clone;
     }
 
-    private void AppendClonedChild(DomNode child)
+    internal void AppendClonedChild(DomNode child)
     {
         children.Add(child);
         child.ParentNode = this;

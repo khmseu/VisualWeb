@@ -5,6 +5,169 @@ namespace VisualWeb.Engine.Dom.Tests;
 public sealed class RangeTests
 {
     [Fact]
+    public void CloneContentsCopiesPartialAncestorsAndFullyContainedSubtreesWithoutMutation()
+    {
+        var fixture = DeletionFixture();
+        var result = fixture.Range.CloneContents(TestContext.Current.CancellationToken);
+
+        Assert.Same(fixture.Root.OwnerDocument, result.OwnerDocument);
+        Assert.Equal(3, result.ChildNodes.Count);
+        var left = Assert.IsType<DomElement>(result.ChildNodes[0]);
+        var middle = Assert.IsType<DomElement>(result.ChildNodes[1]);
+        var right = Assert.IsType<DomElement>(result.ChildNodes[2]);
+        Assert.NotSame(fixture.Left, left);
+        Assert.Equal("bc", Assert.IsType<DomText>(left.FirstChild).Data);
+        Assert.Equal("inside", Assert.IsType<DomText>(middle.FirstChild).Data);
+        Assert.Equal("xy", Assert.IsType<DomText>(right.FirstChild).Data);
+        Assert.Equal([fixture.Left, fixture.Removed, fixture.Right], fixture.Root.ChildNodes);
+        Assert.Equal("abc", fixture.Start.Data);
+        Assert.Equal("xyz", fixture.End.Data);
+        Assert.Same(fixture.Start, fixture.Range.StartContainer);
+        Assert.Same(fixture.End, fixture.Range.EndContainer);
+        Assert.Same(fixture.Removed, fixture.Other.StartContainer);
+        Assert.Same(fixture.Removed, fixture.Iterator.ReferenceNode);
+    }
+
+    [Fact]
+    public void CloneContentsHandlesUtf16CharacterDataEmptyBoundariesAndDoctype()
+    {
+        var document = new DomDocument();
+        var fragment = document.CreateDocumentFragment();
+        var comment = document.CreateComment("A\U0001F600B");
+        var instruction = document.CreateProcessingInstruction("target", "xyz");
+        fragment.AppendChild(comment);
+        fragment.AppendChild(instruction);
+        var range = document.CreateRange();
+        range.SetStart(comment, 1);
+        range.SetEnd(comment, 2);
+        var partial = Assert.IsType<DomComment>(range.CloneContents(TestContext.Current.CancellationToken).FirstChild);
+        Assert.Equal("\uD83D", partial.Data);
+        range.SetStart(comment, (uint)comment.Length);
+        range.SetEnd(instruction, 0);
+        var boundaries = range.CloneContents(TestContext.Current.CancellationToken);
+        Assert.Equal("", Assert.IsType<DomComment>(boundaries.FirstChild).Data);
+        var copiedInstruction = Assert.IsType<DomProcessingInstruction>(boundaries.LastChild);
+        Assert.Equal("target", copiedInstruction.Target);
+        Assert.Equal("", copiedInstruction.Data);
+        range.Collapse();
+        Assert.Empty(range.CloneContents(TestContext.Current.CancellationToken).ChildNodes);
+
+        var doctype = document.CreateDocumentType("html");
+        var root = document.CreateElement("html");
+        document.AppendChild(doctype);
+        document.AppendChild(root);
+        range.SelectNode(doctype);
+        Assert.Equal(DomError.HierarchyRequest, Assert.Throws<DomException>(
+            () => range.CloneContents(TestContext.Current.CancellationToken)).Error);
+        Assert.Equal([doctype, root], document.ChildNodes);
+        Assert.Same(document, range.StartContainer);
+        Assert.Equal(0, range.StartOffset);
+        Assert.Equal(1, range.EndOffset);
+    }
+
+    [Fact]
+    public void CloneContentsCopiesTemplateContentAndAncestorBoundarySelection()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var template = Assert.IsType<DomTemplateElement>(document.CreateElement("template"));
+        var content = template.Content.OwnerDocument!.CreateElement("span");
+        content.SetAttribute("id", "inside");
+        content.AppendChild(template.Content.OwnerDocument.CreateTextNode("inert"));
+        template.Content.AppendChild(content);
+        var container = document.CreateElement("section");
+        var text = document.CreateTextNode("abcd");
+        container.AppendChild(text);
+        root.AppendChild(template);
+        root.AppendChild(container);
+        var range = document.CreateRange();
+        range.SetStart(root, 0);
+        range.SetEnd(text, 2);
+        var result = range.CloneContents(TestContext.Current.CancellationToken);
+        var copiedTemplate = Assert.IsType<DomTemplateElement>(result.FirstChild);
+        var copiedContent = Assert.IsType<DomElement>(copiedTemplate.Content.FirstChild);
+        Assert.NotSame(template.Content, copiedTemplate.Content);
+        Assert.NotSame(content, copiedContent);
+        Assert.Equal("inside", copiedContent.GetAttribute("id"));
+        Assert.Equal("inert", copiedContent.TextContent);
+        Assert.Same(copiedTemplate.Content.OwnerDocument, copiedContent.OwnerDocument);
+        Assert.Equal("ab", result.LastChild!.TextContent);
+        Assert.Equal("abcd", text.Data);
+    }
+
+    [Fact]
+    public void CloneContentsSelectsElementChildIntervalsAndPartialAncestorPaths()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var left = document.CreateElement("left");
+        var nested = document.CreateElement("nested");
+        var before = document.CreateTextNode("before");
+        var selected = document.CreateElement("selected");
+        var after = document.CreateTextNode("after");
+        selected.SetAttribute("id", "copy");
+        selected.AppendChild(document.CreateTextNode("inside"));
+        nested.AppendChild(before);
+        nested.AppendChild(selected);
+        nested.AppendChild(after);
+        left.AppendChild(nested);
+        var right = document.CreateElement("right");
+        var end = document.CreateTextNode("end");
+        right.AppendChild(end);
+        root.AppendChild(left);
+        root.AppendChild(right);
+        var range = document.CreateRange();
+        range.SetStart(nested, 1);
+        range.SetEnd(nested, 2);
+        var selectedClone = Assert.IsType<DomElement>(range.CloneContents(TestContext.Current.CancellationToken).FirstChild);
+        Assert.NotSame(selected, selectedClone);
+        Assert.Equal("copy", selectedClone.GetAttribute("id"));
+        Assert.Equal("inside", selectedClone.TextContent);
+        selectedClone.SetAttribute("id", "changed");
+        Assert.Equal("copy", selected.GetAttribute("id"));
+
+        range.SetEnd(end, 0);
+        var result = range.CloneContents(TestContext.Current.CancellationToken);
+        Assert.Equal(2, result.ChildNodes.Count);
+        Assert.Equal("insideafter", result.FirstChild!.TextContent);
+        Assert.IsType<DomText>(result.LastChild!.FirstChild);
+        Assert.Equal("", result.LastChild!.FirstChild!.TextContent);
+        Assert.Equal("beforeinsideafter", left.TextContent);
+    }
+
+    [Fact]
+    public void CloneContentsHonorsEveryWorkBoundaryAndCancellation()
+    {
+        var fixture = DeletionFixture();
+        var measured = new DomNodeIterator.TraversalWork(100_000);
+        using (DomNodeIterator.BeginMutationPreflight(100_000, measured, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(3, fixture.Range.CloneContents(TestContext.Current.CancellationToken).ChildNodes.Count);
+        }
+        Assert.True(measured.Used > 0);
+        for (var limit = 0; limit < measured.Used; limit++)
+        {
+            var work = new DomNodeIterator.TraversalWork(limit);
+            using (DomNodeIterator.BeginMutationPreflight(limit, work, TestContext.Current.CancellationToken))
+            {
+                Assert.Throws<InvalidOperationException>(() => fixture.Range.CloneContents(TestContext.Current.CancellationToken));
+            }
+            Assert.Equal(limit, work.Used);
+            Assert.Equal([fixture.Left, fixture.Removed, fixture.Right], fixture.Root.ChildNodes);
+            Assert.Equal("abc", fixture.Start.Data);
+            Assert.Same(fixture.Removed, fixture.Other.StartContainer);
+            Assert.Same(fixture.Removed, fixture.Iterator.ReferenceNode);
+        }
+        using (DomNodeIterator.BeginMutationPreflight(measured.Used, new(measured.Used), TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(3, fixture.Range.CloneContents(TestContext.Current.CancellationToken).ChildNodes.Count);
+        }
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => fixture.Range.CloneContents(canceled.Token));
+    }
+
+    [Fact]
     public void InsertNodeCommitGuardCannotPublishProjectedChanges()
     {
         var fixture = InsertionFixture();

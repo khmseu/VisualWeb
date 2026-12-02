@@ -16,7 +16,7 @@ public enum DomRangeBoundaryComparison
 /// <remarks>
 /// Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-range"/>.
 /// The subset includes boundary selection, point inspection, stringification
-/// deletion and native insertion. Other content and contextual-fragment operations remain unsupported.
+/// deletion, native insertion and native content cloning. Other content and contextual-fragment operations remain unsupported.
 /// </remarks>
 public sealed class DomRange
 {
@@ -203,6 +203,81 @@ public sealed class DomRange
     /// <summary>Return the Text data selected by the range in tree order.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-stringifier"/>.</remarks>
     public override string ToString() => Stringify(null);
+
+    /// <summary>Clone the selected content into a detached document fragment without changing the range.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-clonecontents"/>.
+    /// Copies partial boundary ancestors and UTF-16 CharacterData slices; contained doctypes are rejected.</remarks>
+    public DomDocumentFragment CloneContents(CancellationToken cancellationToken = default)
+    {
+        var budget = new DomNodeIterator.MutationBudget(cancellationToken);
+        var start = StartContainerValue;
+        var startOffset = StartOffsetValue;
+        var end = EndContainerValue;
+        var endOffset = EndOffsetValue;
+        var fragment = start.NodeDocument.CreateDocumentFragment();
+        if (Collapsed) { return fragment; }
+
+        if (ReferenceEquals(start, end) && start is DomCharacterData same)
+        {
+            var clone = (DomCharacterData)Copy(same, fragment);
+            clone.SetDataDirect(same.Data.Substring(startOffset, endOffset - startOffset));
+            budget.CheckCancellation();
+            return fragment;
+        }
+
+        var ancestor = CommonAncestor(start, end, budget);
+        var pending = new Stack<(DomNode Source, DomNode Target, bool Full, int Index)>();
+        pending.Push((ancestor, fragment, false, 0));
+        while (pending.TryPop(out var frame))
+        {
+            budget.Consume();
+            if (frame.Index == frame.Source.ChildNodes.Count)
+            {
+                if (frame.Full && frame.Source is DomTemplateElement template
+                    && frame.Target is DomTemplateElement copied)
+                {
+                    pending.Push((template.Content, copied.Content, true, 0));
+                }
+                continue;
+            }
+            var child = frame.Source.ChildNodes[frame.Index];
+            pending.Push((frame.Source, frame.Target, frame.Full, frame.Index + 1));
+            var starts = !frame.Full && (ReferenceEquals(child, start) || IsAncestor(child, start, budget));
+            var ends = !frame.Full && (ReferenceEquals(child, end) || IsAncestor(child, end, budget));
+            var partial = starts != ends;
+            var length = child is DomCharacterData data ? data.Length : child.ChildNodes.Count;
+            var full = frame.Full || (!partial
+                && Compare(start, startOffset, child, 0, budget) < 0
+                && Compare(child, length, end, endOffset, budget) < 0);
+            if (!partial && !full) { continue; }
+            if (child is DomDocumentType)
+            { throw new DomException(DomError.HierarchyRequest, "A Range containing a doctype cannot be cloned."); }
+            var clone = Copy(child, frame.Target);
+            if (partial && child is DomCharacterData original)
+            {
+                var copied = (DomCharacterData)clone;
+                copied.SetDataDirect(starts ? original.Data[startOffset..] : original.Data[..endOffset]);
+            }
+            else if (child is not DomCharacterData)
+            {
+                pending.Push((child, clone, full, 0));
+            }
+        }
+        budget.CheckCancellation();
+        return fragment;
+
+        DomNode Copy(DomNode source, DomNode target)
+        {
+            budget.Consume();
+            if (source is DomElement element)
+            {
+                foreach (var attribute in element.Attributes) { budget.Consume(); }
+            }
+            var clone = DomNode.CloneShallow(source, target.NodeDocument);
+            target.AppendClonedChild(clone);
+            return clone;
+        }
+    }
 
     /// <summary>Delete the selected contents and collapse this live range.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-deletecontents"/>.</remarks>
