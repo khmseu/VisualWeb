@@ -35,7 +35,9 @@ node types: Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is rejected as a boundary container.
 Boundary offsets are validated against child counts or UTF-16 CharacterData
 length; selection, inspection, cloning, collapse, tree-order comparison and
-Text-only stringification are implemented. Stringification follows live UTF-16
+Text-only stringification and native `DeleteContents` are implemented.
+Deletion preflights selected nodes, CharacterData edits, live ranges and
+NodeIterator repair in one mutation plan before any writes. Stringification follows live UTF-16
 boundaries, excludes comments and processing instructions, and charges the
 internal traversal scope when installed.
 Weak range registrations are repaired transactionally by the
@@ -118,7 +120,8 @@ filters and prospective result/reference validation. Attribute,
 CDATA, entity and notation node types have no native node representation here.
 
 Mutable DOM objects are neither thread-safe nor IPC payloads. Events,
-MutationObserver, remaining Range content mutation methods, shadow DOM,
+MutationObserver, remaining Range content mutation methods, script
+`deleteContents`, shadow DOM,
 namespace APIs, custom elements and generated Web IDL are deferred.
 See the [HTML/DOM guide](../../../docs/html-dom.md).
 The optional [scripting foundation](../../../docs/scripting.md) wraps a finite

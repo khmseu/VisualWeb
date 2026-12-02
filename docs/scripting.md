@@ -1074,7 +1074,8 @@ registration and endpoint identity reservations complete before the wrapper is
 retained. Adoption does not transfer wrapper ownership. Disposal clears the
 host's strong range retention; native registry links remain weak.
 
-Only this subset is bound. Range content extraction/insertion/deletion,
+Only this subset is bound. Native `DomRange.DeleteContents` is not yet exposed
+to script. Script Range content extraction/insertion/deletion,
 contextual fragments and all other unlisted Range members remain deferred.
 Errors use the existing bounded bridge mapping, not DOMException objects;
 generated Web IDL and unsupported node representations remain deferred. See

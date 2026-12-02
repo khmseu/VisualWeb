@@ -19799,3 +19799,36 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
   [Script-Binding](../src/Engine/Engine.Scripting/DomBindings.cs),
   zugehoerige Tests und aufgezeichnete Kommandoausgaben.
+
+### KP-682 - Range-Stringifizierung gepusht
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Die Range-Stringifizierung wurde als `024f2af2` nach `origin/main`
+  gepusht; der Commit-Hook meldete keine Probleme. Der Arbeitsbaum war
+  unmittelbar danach sauber.
+- Naechstes Inkrement: Native transaktionale `Range.deleteContents`-
+  Implementierung; das Script-Binding bleibt zunaechst getrennt.
+- Quellen: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3 und aktuelle Nutzeranweisung.
+
+### KP-683 - Native Range-Inhaltsloeschung
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Belegt: Das neue, uncommittete native `DomRange.DeleteContents` verarbeitet
+  selektierte Teil-CharacterData und vollstaendig enthaltene Knoten in
+  Baumreihenfolge. Ein gemeinsamer Mutationsplan prueft Loeschungen,
+  Boundary-Aenderungen und lebende Range-/NodeIterator-Reparaturen vor allen
+  Schreibzugriffen. Die Testfaelle decken UTF-16, Kommentare und Anweisungen,
+  losgeloeste Baeume, Doctype, Vorfahrgrenzen, Abbruch und jede gemessene
+  Work-Grenze ab.
+- Verifikation: Solution-Build ohne Warnungen/Fehler, 175 DOM-Tests und
+  Formatpruefung bestanden. Der Solution-Volltest bestand mit 18.159
+  gemeldeten Tests; zwei CPU-Druck-Tests erzeugten Skip-Meldungen trotz null
+  gemeldeter Browser-Skips.
+- Offen: Script-Binding fuer `deleteContents`, Inhaltsextraktion und weitere
+  Range-Inhaltsoperationen, Kontextfragmente und MutationObserver.
+- Quellen: [DOM-Standard](../specs/cache/dom.html#dom-range-deletecontents),
+  [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
+  [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs) und Testausgaben.

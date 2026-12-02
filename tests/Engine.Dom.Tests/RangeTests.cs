@@ -5,6 +5,179 @@ namespace VisualWeb.Engine.Dom.Tests;
 public sealed class RangeTests
 {
     [Fact]
+    public void DeleteContentsRepairsRangesAndIteratorAcrossPartiallySelectedSubtrees()
+    {
+        var fixture = DeletionFixture();
+        fixture.Range.DeleteContents();
+
+        Assert.Equal("a", fixture.Start.Data);
+        Assert.Equal("z", fixture.End.Data);
+        Assert.Equal([fixture.Left, fixture.Right], fixture.Root.ChildNodes);
+        Assert.Null(fixture.Removed.ParentNode);
+        Assert.Same(fixture.Root, fixture.Range.StartContainer);
+        Assert.Same(fixture.Root, fixture.Range.EndContainer);
+        Assert.Equal(1, fixture.Range.StartOffset);
+        Assert.True(fixture.Range.Collapsed);
+        Assert.Same(fixture.Root, fixture.Other.StartContainer);
+        Assert.Equal(1, fixture.Other.StartOffset);
+        Assert.Same(fixture.Start, fixture.Iterator.ReferenceNode);
+        Assert.False(fixture.Iterator.PointerBeforeReferenceNode);
+    }
+
+    [Fact]
+    public void DeleteContentsHandlesCharacterDataDetachedRootsAndDoctypes()
+    {
+        var document = new DomDocument();
+        var fragment = document.CreateDocumentFragment();
+        var comment = document.CreateComment("a\U0001F600b");
+        var instruction = document.CreateProcessingInstruction("target", "abcd");
+        fragment.AppendChild(comment);
+        fragment.AppendChild(instruction);
+        var range = document.CreateRange();
+        range.SetStart(comment, 1);
+        range.SetEnd(comment, 3);
+        range.DeleteContents();
+        Assert.Equal("ab", comment.Data);
+        Assert.Same(comment, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        Assert.True(range.Collapsed);
+
+        range.SetStart(comment, 1);
+        range.SetEnd(instruction, 2);
+        range.DeleteContents();
+        Assert.Equal("a", comment.Data);
+        Assert.Equal("cd", instruction.Data);
+        Assert.Same(fragment, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        Assert.True(range.Collapsed);
+        range.DeleteContents();
+        Assert.Equal("a", comment.Data);
+        Assert.Equal("cd", instruction.Data);
+
+        var doctype = document.CreateDocumentType("html");
+        var root = document.CreateElement("html");
+        document.AppendChild(doctype);
+        document.AppendChild(root);
+        range.SelectNode(doctype);
+        range.DeleteContents();
+        Assert.Null(doctype.ParentNode);
+        Assert.Same(root, document.DocumentElement);
+        Assert.Same(document, range.StartContainer);
+        Assert.Equal(0, range.StartOffset);
+    }
+
+    [Fact]
+    public void DeleteContentsHandlesAncestorBoundariesAndFullyContainedSubtrees()
+    {
+        var document = new DomDocument();
+        var root = document.CreateDocumentFragment();
+        var before = document.CreateElement("before");
+        var container = document.CreateElement("container");
+        var text = document.CreateTextNode("abcd");
+        var after = document.CreateElement("after");
+        root.AppendChild(before);
+        root.AppendChild(container);
+        container.AppendChild(text);
+        root.AppendChild(after);
+        var range = document.CreateRange();
+        range.SetStart(root, 0);
+        range.SetEnd(text, 2);
+        range.DeleteContents();
+        Assert.Null(before.ParentNode);
+        Assert.Equal("cd", text.Data);
+        Assert.Equal([container, after], root.ChildNodes);
+        Assert.Same(root, range.StartContainer);
+        Assert.Equal(0, range.StartOffset);
+        Assert.True(range.Collapsed);
+
+        range.SetStart(text, 1);
+        range.SetEnd(root, 2);
+        range.DeleteContents();
+        Assert.Equal("c", text.Data);
+        Assert.Null(after.ParentNode);
+        Assert.Same(root, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        Assert.True(range.Collapsed);
+    }
+
+    [Fact]
+    public void DeleteContentsPreflightsEveryWorkBoundaryWithoutPartialMutation()
+    {
+        var fixture = DeletionFixture();
+        var measured = new DomNodeIterator.TraversalWork(100_000);
+        using (DomNodeIterator.BeginMutationPreflight(100_000, measured, TestContext.Current.CancellationToken))
+        {
+            fixture.Range.DeleteContents();
+        }
+        Assert.True(measured.Used > 0);
+        for (var limit = 0; limit < measured.Used; limit++)
+        {
+            fixture = DeletionFixture();
+            var work = new DomNodeIterator.TraversalWork(limit);
+            using (DomNodeIterator.BeginMutationPreflight(limit, work, TestContext.Current.CancellationToken))
+            {
+                Assert.Throws<InvalidOperationException>(() => fixture.Range.DeleteContents());
+            }
+            Assert.Equal(limit, work.Used);
+            Assert.Equal([fixture.Left, fixture.Removed, fixture.Right], fixture.Root.ChildNodes);
+            Assert.Equal("abc", fixture.Start.Data);
+            Assert.Equal("xyz", fixture.End.Data);
+            Assert.Same(fixture.Start, fixture.Range.StartContainer);
+            Assert.Equal(1, fixture.Range.StartOffset);
+            Assert.Same(fixture.End, fixture.Range.EndContainer);
+            Assert.Equal(2, fixture.Range.EndOffset);
+            Assert.Same(fixture.Removed, fixture.Other.StartContainer);
+            Assert.Same(fixture.Removed, fixture.Iterator.ReferenceNode);
+        }
+        fixture = DeletionFixture();
+        using (DomNodeIterator.BeginMutationPreflight(measured.Used, new(measured.Used), TestContext.Current.CancellationToken))
+        {
+            fixture.Range.DeleteContents();
+        }
+        Assert.Equal("a", fixture.Start.Data);
+        Assert.Null(fixture.Removed.ParentNode);
+        fixture = DeletionFixture();
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        using (DomNodeIterator.BeginMutationPreflight(100_000, new(100_000), canceled.Token))
+        {
+            Assert.Throws<OperationCanceledException>(() => fixture.Range.DeleteContents());
+        }
+        Assert.Equal([fixture.Left, fixture.Removed, fixture.Right], fixture.Root.ChildNodes);
+        Assert.Equal("abc", fixture.Start.Data);
+        Assert.Equal("xyz", fixture.End.Data);
+    }
+
+    private static (DomElement Root, DomElement Left, DomElement Removed, DomElement Right,
+        DomText Start, DomText End, DomRange Range, DomRange Other, DomNodeIterator Iterator) DeletionFixture()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var left = document.CreateElement("left");
+        var removed = document.CreateElement("removed");
+        var right = document.CreateElement("right");
+        var start = document.CreateTextNode("abc");
+        var end = document.CreateTextNode("xyz");
+        root.AppendChild(left);
+        root.AppendChild(removed);
+        root.AppendChild(right);
+        left.AppendChild(start);
+        removed.AppendChild(document.CreateTextNode("inside"));
+        right.AppendChild(end);
+        var range = document.CreateRange();
+        range.SetStart(start, 1);
+        range.SetEnd(end, 2);
+        var other = document.CreateRange();
+        other.SetStart(removed, 0);
+        var iterator = document.CreateNodeIterator(root);
+        Assert.Same(root, iterator.NextNode());
+        Assert.Same(left, iterator.NextNode());
+        Assert.Same(start, iterator.NextNode());
+        Assert.Same(removed, iterator.NextNode());
+        return (root, left, removed, right, start, end, range, other, iterator);
+    }
+
+    [Fact]
     public void StringificationUsesLiveUtf16BoundariesAndOnlySelectedTextInTreeOrder()
     {
         var document = new DomDocument();

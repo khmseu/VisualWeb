@@ -174,6 +174,11 @@ public abstract partial class DomNode
             RangeRegistry(range.RegisteredDocument).Get(range, Budget).Collapse(toStart, Budget);
         }
 
+        internal void SetRangePoint(DomRange range, DomNode node, int offset)
+        {
+            RangeRegistry(range.RegisteredDocument).Get(range, Budget).SetPoint(node, offset, Budget);
+        }
+
         internal void Remove(DomNode node, int? knownIndex = null)
         {
             if (Parent(node) is not { } parent) { return; }

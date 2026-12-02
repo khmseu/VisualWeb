@@ -63,7 +63,9 @@ queries, Text-only `toString`, and the four constants. Stringification shares
 the traversal and callback text budgets and limits output to 65,536 UTF-16
 code units. It shares operation-wide native preflight
 with checked tree/CharacterData mutations, plus the script host's identity,
-ownership, cancellation/deadline and failure-latching limits. Range content
+ownership, cancellation/deadline and failure-latching limits. Native
+`DeleteContents` atomically preflights selected nodes, edits, and live range/
+iterator repairs. Script content deletion and other Range content
 operations, contextual-fragment methods, other unlisted Range operations, and
 MutationObserver/delivery remain deferred. No full Range conformance is
 claimed.

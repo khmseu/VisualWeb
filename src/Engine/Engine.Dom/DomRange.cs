@@ -15,8 +15,8 @@ public enum DomRangeBoundaryComparison
 /// <summary>A live boundary range over the node types represented by Engine.Dom.</summary>
 /// <remarks>
 /// Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-range"/>.
-/// The subset includes boundary selection, point inspection and stringification.
-/// Content mutation and contextual-fragment operations remain unsupported.
+/// The subset includes boundary selection, point inspection, stringification
+/// and deletion. Other content and contextual-fragment operations remain unsupported.
 /// </remarks>
 public sealed class DomRange
 {
@@ -203,6 +203,66 @@ public sealed class DomRange
     /// <summary>Return the Text data selected by the range in tree order.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-stringifier"/>.</remarks>
     public override string ToString() => Stringify(null);
+
+    /// <summary>Delete the selected contents and collapse this live range.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-deletecontents"/>.</remarks>
+    public void DeleteContents()
+    {
+        var plan = new DomNode.MutationPlan();
+        var budget = plan.Budget;
+        if (Collapsed) { return; }
+        var start = StartContainerValue;
+        var startOffset = StartOffsetValue;
+        var end = EndContainerValue;
+        var endOffset = EndOffsetValue;
+        if (ReferenceEquals(start, end) && start is DomCharacterData same)
+        {
+            plan.ReplaceData(same, startOffset, endOffset - startOffset, "");
+            plan.Commit();
+            return;
+        }
+
+        var ancestor = CommonAncestor(start, end, budget);
+        var removals = new List<DomNode>();
+        var pending = new Stack<(DomNode Node, int NextChild)>();
+        pending.Push((ancestor, 0));
+        while (pending.TryPop(out var frame))
+        {
+            budget.Consume();
+            if (frame.NextChild >= frame.Node.ChildNodes.Count) { continue; }
+            var child = frame.Node.ChildNodes[frame.NextChild];
+            pending.Push((frame.Node, frame.NextChild + 1));
+            var length = child is DomCharacterData data ? data.Length : child.ChildNodes.Count;
+            if (Compare(start, startOffset, child, 0, budget) < 0
+                && Compare(child, length, end, endOffset, budget) < 0)
+            {
+                removals.Add(child);
+            }
+            else if (child.ChildNodes.Count != 0) { pending.Push((child, 0)); }
+        }
+
+        DomNode newNode;
+        int newOffset;
+        if (ReferenceEquals(start, ancestor))
+        {
+            newNode = start;
+            newOffset = startOffset;
+        }
+        else
+        {
+            var reference = ChildBelow(ancestor, start, budget);
+            newNode = ancestor;
+            newOffset = Index(reference, ancestor, budget) + 1;
+        }
+        plan.SetRangePoint(this, newNode, newOffset);
+        if (start is DomCharacterData startData)
+        {
+            plan.ReplaceData(startData, startOffset, startData.Length - startOffset, "");
+        }
+        foreach (var node in removals) { plan.Remove(node); }
+        if (end is DomCharacterData endData) { plan.ReplaceData(endData, 0, endOffset, ""); }
+        plan.Commit();
+    }
 
     internal string Stringify(Action<int>? checkLength)
     {
@@ -583,6 +643,13 @@ internal sealed class DomRangeState
         budget.Consume();
         if (toStart) { EndContainer = StartContainer; EndOffset = StartOffset; }
         else { StartContainer = EndContainer; StartOffset = EndOffset; }
+    }
+
+    internal void SetPoint(DomNode node, int offset, DomNodeIterator.MutationBudget budget)
+    {
+        budget.Consume();
+        StartContainer = EndContainer = node;
+        StartOffset = EndOffset = offset;
     }
 
     internal void Remove(DomNode removed, DomNode parent, int index, DomNode.MutationPlan tree)

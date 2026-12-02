@@ -502,7 +502,9 @@ node types (Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is explicitly rejected as a boundary
 container): document creation, validated start/end boundaries, collapse,
 boundary-point comparison, parent-relative selection, clone, common-ancestor
-lookup, point/intersection queries and Text-only stringification. Live repair is preflighted across
+lookup, point/intersection queries, Text-only stringification and native
+`DeleteContents`. Deletion preflights all selected nodes, CharacterData edits,
+live ranges and NodeIterator repair before committing. Live repair is preflighted across
 checked insertion/removal/replacement/moves/adoption, CharacterData
 replacement, `splitText` and `normalize`. Registered ranges share the existing
 internal operation-wide mutation work and cancellation scope; repair and
@@ -520,7 +522,7 @@ shares iterator traversal/registration/mutation budgets. Stringification is
 limited to 65,536 UTF-16 output code units, with task-shared text and traversal
 budgets; it excludes Comment and ProcessingInstruction data. The host retains
 ranges strongly only for their bounded lifetime; native registry links are
-weak. Content extraction/insertion/deletion, contextual-fragment operations
+weak. Script content deletion, content extraction/insertion, contextual-fragment operations
 and other unlisted Range operations, plus MutationObserver, remain deferred.
 DOMException objects, generated Web IDL and unsupported node representations
 are not implied. No conformance claim beyond the documented subset is made.
