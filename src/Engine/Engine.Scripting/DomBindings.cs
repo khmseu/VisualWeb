@@ -189,7 +189,7 @@ internal sealed class DomBindings : IDisposable
                     or "range-set-start-before" or "range-set-start-after" or "range-set-end-before"
                     or "range-set-end-after" or "range-select-node" or "range-select-contents"
                     or "range-clone" or "range-common-ancestor" or "range-is-point" or "range-compare-point"
-                    or "range-intersects" or "range-detach" or "range-stringify"
+                    or "range-intersects" or "range-detach" or "range-stringify" or "range-delete-contents"
                     => RangeOperation(operation, handle, other, reference, name, value),
                 "iterator-root" or "iterator-reference" or "iterator-pointer" or "iterator-mask" or "iterator-filter"
                     or "iterator-detach" or "iterator-next" or "iterator-previous"
@@ -1199,6 +1199,23 @@ internal sealed class DomBindings : IDisposable
                 {
                     if (length > MaxTextCharacters) { throw new ScriptLimitException("Range stringification text limit exceeded."); }
                 }));
+            case "range-delete-contents":
+                {
+                    List<DomNode>? reservation = null;
+                    range.DeleteContents(
+                        node => reservation = ReserveRangeIdentities([node]),
+                        length =>
+                        {
+                            if (length > MaxTextCharacters)
+                            { throw new ScriptLimitException("Range deletion CharacterData storage limit exceeded."); }
+                        },
+                        CheckWalkerDeadline);
+                    if (reservation is not null)
+                    {
+                        CommitRangeIdentities([range.StartContainer, range.EndContainer], reservation);
+                    }
+                    return "";
+                }
             case "range-is-point":
                 {
                     var node = Node(other);
@@ -1575,6 +1592,9 @@ internal sealed class DomBindings : IDisposable
             }});
             define(rangePrototype, 'toString', {enumerable: true, value: function() {
                 return call('range-stringify', rangeBrand(this));
+            }});
+            define(rangePrototype, 'deleteContents', {enumerable: true, value: function() {
+                call('range-delete-contents', rangeBrand(this));
             }});
             freeze(rangePrototype);
             freeze(Range);

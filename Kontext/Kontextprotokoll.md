@@ -19832,3 +19832,36 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [DOM-Standard](../specs/cache/dom.html#dom-range-deletecontents),
   [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
   [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs) und Testausgaben.
+
+### KP-684 - Native Inhaltsloeschung gepusht
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Die native Range-Inhaltsloeschung wurde als `af264361` nach
+  `origin/main` gepusht; der Commit-Hook meldete keine Probleme. Der
+  Arbeitsbaum war unmittelbar danach sauber.
+- Naechstes Inkrement: Begrenztes scriptseitiges `deleteContents` ueber den
+  bestehenden transaktionalen Mutationsplan; Eigentum, Limits, Identitaet und
+  Fehlerbehandlung bleiben vor Veroeffentlichung zu pruefen.
+- Quellen: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3 und aktuelle Nutzeranweisung.
+
+### KP-685 - Script-Range-Inhaltsloeschung
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Belegt: Das uncommittete Script-Binding exponiert `deleteContents` mit
+  privater Receiver-Marke und dem bestehenden transaktionalen nativen Plan.
+  Es prueft die neue Boundary-Identitaet, CharacterData-Ergebnisgroesse und
+  Deadline vor dem Commit; Traversierungs-/Taskbudgets, Cancellation,
+  Eigentumspruefungen und Fehler-Latching bleiben wirksam.
+- Verifikation: Solution-Build ohne Warnungen/Fehler, 176 DOM- und
+  487 Scripting-Tests, Formatpruefung sowie lokaler und required-confined
+  V8Smoke bestanden. Die Smoke-Probes enthalten keinen deleteContents-Fall.
+  Der Solution-Volltest bestand mit 18.165 gemeldeten Tests; zwei
+  CPU-Druck-Tests erzeugten Skip-Meldungen trotz null gemeldeter Browser-Skips.
+- Offen: Range-Inhaltsextraktion/-einfuegung, Kontextfragmente, weitere
+  Range-APIs und MutationObserver bleiben separate Inkremente.
+- Quellen: [DOM-Standard](../specs/cache/dom.html#dom-range-deletecontents),
+  [Script-Binding](../src/Engine/Engine.Scripting/DomBindings.cs),
+  [DomRange](../src/Engine/Engine.Dom/DomRange.cs) und Testausgaben.

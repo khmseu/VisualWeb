@@ -9,6 +9,163 @@ public sealed class DomRangeBindingTests
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void DeleteContentsUsesLiveRangesAndIteratorsAndPreservesDetachedListeners()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument(), enableEvents: true);
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root=document.createDocumentFragment(), left=document.createElement('left'),
+                    removed=document.createElement('removed'), right=document.createElement('right'),
+                    first=document.createTextNode('A🐈B'), last=document.createTextNode('xyz'),
+                    range=document.createRange(), other=document.createRange();
+                root.appendChild(left); root.appendChild(removed); root.appendChild(right);
+                left.appendChild(first); removed.appendChild(document.createTextNode('middle'));
+                right.appendChild(last);
+                let events=0;
+                removed.addEventListener('ping',()=>events++);
+                other.selectNodeContents(removed);
+                const iterator=document.createNodeIterator(root);
+                if(iterator.nextNode()!==root || iterator.nextNode()!==left ||
+                    iterator.nextNode()!==first || iterator.nextNode()!==removed) return false;
+                range.setStart(first,1); range.setEnd(last,2);
+                if(range.deleteContents()!==undefined || first.data!=='A' || last.data!=='z' ||
+                    removed.parentNode!==null || range.startContainer!==root || range.startOffset!==1 ||
+                    !range.collapsed || other.startContainer!==root || other.startOffset!==1 ||
+                    iterator.referenceNode!==first || iterator.pointerBeforeReferenceNode) return false;
+                removed.dispatchEvent(new Event('ping'));
+                if(events!==1 || range.deleteContents()!==undefined) return false;
+                const comment=document.createComment('abcd');
+                range.selectNodeContents(comment); range.setStart(comment,1); range.setEnd(comment,3);
+                range.deleteContents();
+                if(comment.data!=='ad' || range.startContainer!==comment ||
+                    range.startOffset!==1 || !range.collapsed || Range.prototype.deleteContents.length!==0) return false;
+                try { Range.prototype.deleteContents.call({}); return false; }
+                catch(e) { return e instanceof TypeError; }
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void DeleteContentsPreflightsResultStorageAndLatchesCaughtFailure()
+    {
+        static (DomDocument Document, DomText Text) Document(int length)
+        {
+            var document = new DomDocument();
+            var root = document.CreateElement("root");
+            var text = document.CreateTextNode(new string('x', length));
+            root.AppendChild(text);
+            document.AppendChild(root);
+            return (document, text);
+        }
+
+        var exact = Document(65537);
+        using (var host = new V8ScriptHost(document: exact.Document))
+        {
+            host.ExecuteClassic("""
+                let r=document.createRange(), t=document.documentElement.firstChild;
+                r.setStart(t,0);r.setEnd(t,1);r.deleteContents();
+                """, Cancellation);
+            Assert.Equal(65536, exact.Text.Length);
+        }
+        var over = Document(65538);
+        using var failed = new V8ScriptHost(document: over.Document);
+        failed.ExecuteClassic("""
+            let r=document.createRange(), t=document.documentElement.firstChild;
+            r.setStart(t,0);r.setEnd(t,1);
+            """, Cancellation);
+        Assert.Throws<ScriptLimitException>(() => failed.ExecuteClassic("""
+            try { r.deleteContents(); } catch(e) {}
+            """, Cancellation));
+        Assert.Equal(65538, over.Text.Length);
+        Assert.Equal(0, Native(failed, 0).StartOffset);
+        Assert.Equal(1, Native(failed, 0).EndOffset);
+        Assert.Throws<InvalidOperationException>(() => failed.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void DeleteContentsReservesNewBoundaryIdentityBeforeAnyMutation()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var left = document.CreateElement("left");
+        var right = document.CreateElement("right");
+        var first = document.CreateTextNode("abc");
+        var last = document.CreateTextNode("xyz");
+        left.SetAttribute("id", "left");
+        right.SetAttribute("id", "right");
+        left.AppendChild(first);
+        right.AppendChild(last);
+        root.AppendChild(left);
+        root.AppendChild(right);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let r=document.createRange(), a=document.getElementById('left').firstChild,
+                b=document.getElementById('right').firstChild;
+            r.setStart(a,1);r.setEnd(b,2);
+            let retained=[];
+            for(let n=0;n<1020;n++) retained.push(document.createElement('x'));
+            """, Cancellation);
+        Assert.Equal(1024, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+            try { r.deleteContents(); } catch(e) {}
+            """, Cancellation));
+        Assert.Equal("abc", first.Data);
+        Assert.Equal("xyz", last.Data);
+        Assert.Equal([left, right], root.ChildNodes);
+        Assert.Same(first, Native(host, 0).StartContainer);
+        Assert.Same(last, Native(host, 0).EndContainer);
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void DeleteContentsChecksBothPartialCharacterDataResultsBeforeMutation()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var first = document.CreateTextNode("abc");
+        var last = document.CreateTextNode(new string('x', 65538));
+        root.AppendChild(first);
+        root.AppendChild(last);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let root=document.documentElement,r=document.createRange();
+            r.setStart(root.firstChild,1);r.setEnd(root.lastChild,1);
+            """, Cancellation);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+            try { r.deleteContents(); } catch(e) {}
+            """, Cancellation));
+        Assert.Equal("abc", first.Data);
+        Assert.Equal(65538, last.Length);
+        Assert.Same(first, Native(host, 0).StartContainer);
+        Assert.Same(last, Native(host, 0).EndContainer);
+    }
+
+    [Fact]
+    public void DeleteContentsFailsAtomicallyWhenOperationWorkIsExhausted()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        document.AppendChild(root);
+        for (var index = 0; index < 300; index++) { root.AppendChild(document.CreateComment("x")); }
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let root=document.documentElement,r=document.createRange();
+            r.selectNodeContents(root);
+            """, Cancellation);
+        var children = root.ChildNodes.ToArray();
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+            try { r.deleteContents(); } catch(e) {}
+            """, Cancellation));
+        Assert.Equal(children, root.ChildNodes);
+        Assert.Same(root, Native(host, 0).StartContainer);
+        Assert.Equal(0, Native(host, 0).StartOffset);
+        Assert.Equal(300, Native(host, 0).EndOffset);
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
     public void StringifierUsesLiveTextAndPrivateReceiverBrand()
     {
         using var host = new V8ScriptHost(document: new DomDocument());
@@ -373,14 +530,18 @@ public sealed class DomRangeBindingTests
             let root=document.createElement('root'), text=document.createTextNode('x'),
                 range=document.createRange();
             root.appendChild(text);
-            range.setStart(text,0);
+            range.setStart(text,0); range.setEnd(text,1);
             """, Cancellation);
         var root = Assert.IsAssignableFrom<DomNode>(((System.Collections.IList)Field(Bindings(host), "nodes"))[0]);
         var foreign = new DomDocument();
         foreign.AdoptNode(root);
         Assert.True(host.Evaluate("""
-            (()=>{try{range.startContainer;return false}catch(e){return e instanceof TypeError}})()
+            (()=>{
+                try { range.startContainer; return false; } catch(e) { if(!(e instanceof TypeError)) return false; }
+                try { range.deleteContents(); return false; } catch(e) { return e instanceof TypeError; }
+            })()
             """, Cancellation).Boolean);
+        Assert.Equal("x", Assert.IsType<DomText>(Native(host, 0).StartContainer).Data);
     }
 
     [Fact]
@@ -392,15 +553,20 @@ public sealed class DomRangeBindingTests
         root.AppendChild(text);
         document.AppendChild(root);
         using var host = new V8ScriptHost(document: document);
-        host.ExecuteClassic("let range=document.createRange(),text=document.documentElement.firstChild;range.setStart(text,1);", Cancellation);
+        host.ExecuteClassic("""
+            let range=document.createRange(),text=document.documentElement.firstChild;
+            range.setStart(text,1);range.setEnd(text,3);
+            """, Cancellation);
         var native = Native(host, 0);
         using var source = new CancellationTokenSource();
         source.Cancel();
         Assert.Throws<OperationCanceledException>(() => host.ExecuteClassic("range.setStart(text,2)", source.Token));
+        Assert.Throws<OperationCanceledException>(() => host.ExecuteClassic("range.deleteContents()", source.Token));
         Assert.Same(text, native.StartContainer);
         Assert.Equal(1, native.StartOffset);
         Assert.Same(text, native.EndContainer);
-        Assert.Equal(1, native.EndOffset);
+        Assert.Equal(3, native.EndOffset);
+        Assert.Equal("abc", text.Data);
         Assert.True(host.Evaluate("range.startOffset===1", Cancellation).Boolean);
     }
 

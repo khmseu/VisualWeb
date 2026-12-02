@@ -59,13 +59,14 @@ binding described below are implemented. The script subset includes the
 `Range()` constructor and `document.createRange()`, readonly live endpoints,
 collapsed/common-ancestor state, boundary setters and selection,
 collapse/comparison, independent cloning, no-op detach, point/intersection
-queries, Text-only `toString`, and the four constants. Stringification shares
+queries, Text-only `toString`, `deleteContents`, and the four constants. Stringification shares
 the traversal and callback text budgets and limits output to 65,536 UTF-16
 code units. It shares operation-wide native preflight
 with checked tree/CharacterData mutations, plus the script host's identity,
 ownership, cancellation/deadline and failure-latching limits. Native
 `DeleteContents` atomically preflights selected nodes, edits, and live range/
-iterator repairs. Script content deletion and other Range content
+iterator repairs. The script binding preflights resulting identity and
+CharacterData storage. Other Range content
 operations, contextual-fragment methods, other unlisted Range operations, and
 MutationObserver/delivery remain deferred. No full Range conformance is
 claimed.

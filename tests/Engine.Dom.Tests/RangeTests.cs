@@ -148,6 +148,26 @@ public sealed class RangeTests
         Assert.Equal("xyz", fixture.End.Data);
     }
 
+    [Fact]
+    public void DeleteContentsCommitGuardFailureLeavesAllProjectedChangesUnpublished()
+    {
+        var fixture = DeletionFixture();
+        var reserved = false;
+        var lengths = new List<int>();
+        Assert.Throws<InvalidOperationException>(() => fixture.Range.DeleteContents(
+            node => { Assert.Same(fixture.Root, node); reserved = true; },
+            lengths.Add,
+            () => throw new InvalidOperationException("commit guard")));
+        Assert.True(reserved);
+        Assert.Equal([1, 1], lengths);
+        Assert.Equal([fixture.Left, fixture.Removed, fixture.Right], fixture.Root.ChildNodes);
+        Assert.Equal("abc", fixture.Start.Data);
+        Assert.Equal("xyz", fixture.End.Data);
+        Assert.Same(fixture.Start, fixture.Range.StartContainer);
+        Assert.Same(fixture.Removed, fixture.Other.StartContainer);
+        Assert.Same(fixture.Removed, fixture.Iterator.ReferenceNode);
+    }
+
     private static (DomElement Root, DomElement Left, DomElement Removed, DomElement Right,
         DomText Start, DomText End, DomRange Range, DomRange Other, DomNodeIterator Iterator) DeletionFixture()
     {

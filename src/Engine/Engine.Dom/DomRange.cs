@@ -206,7 +206,9 @@ public sealed class DomRange
 
     /// <summary>Delete the selected contents and collapse this live range.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-deletecontents"/>.</remarks>
-    public void DeleteContents()
+    public void DeleteContents() => DeleteContents(null, null, null);
+
+    internal void DeleteContents(Action<DomNode>? reserveBoundary, Action<int>? checkStorage, Action? beforeCommit)
     {
         var plan = new DomNode.MutationPlan();
         var budget = plan.Budget;
@@ -217,7 +219,10 @@ public sealed class DomRange
         var endOffset = EndOffsetValue;
         if (ReferenceEquals(start, end) && start is DomCharacterData same)
         {
+            reserveBoundary?.Invoke(same);
+            checkStorage?.Invoke(same.Length - (endOffset - startOffset));
             plan.ReplaceData(same, startOffset, endOffset - startOffset, "");
+            beforeCommit?.Invoke();
             plan.Commit();
             return;
         }
@@ -254,6 +259,9 @@ public sealed class DomRange
             newNode = ancestor;
             newOffset = Index(reference, ancestor, budget) + 1;
         }
+        reserveBoundary?.Invoke(newNode);
+        if (start is DomCharacterData) { checkStorage?.Invoke(startOffset); }
+        if (end is DomCharacterData endCharacterData) { checkStorage?.Invoke(endCharacterData.Length - endOffset); }
         plan.SetRangePoint(this, newNode, newOffset);
         if (start is DomCharacterData startData)
         {
@@ -261,6 +269,7 @@ public sealed class DomRange
         }
         foreach (var node in removals) { plan.Remove(node); }
         if (end is DomCharacterData endData) { plan.ReplaceData(endData, 0, endOffset, ""); }
+        beforeCommit?.Invoke();
         plan.Commit();
     }
 

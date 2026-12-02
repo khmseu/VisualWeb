@@ -1047,7 +1047,8 @@ create a range collapsed at `(document, 0)`. Readonly live properties include
 `setStartBefore`, `setStartAfter`, `setEndBefore`, `setEndAfter`, `selectNode`,
 `selectNodeContents`, `collapse` (default `toStart=false)`,
 `compareBoundaryPoints`, `cloneRange`, no-op `detach`, `isPointInRange`,
-`comparePoint`, `intersectsNode`, and the `toString` stringifier. The four Range comparison constants are
+`comparePoint`, `intersectsNode`, `deleteContents`, and the `toString`
+stringifier. The four Range comparison constants are
 available on the interface object and range prototype. Boundary containers are
 limited to native Document, DocumentFragment, Element, Text, Comment, and
 ProcessingInstruction nodes; DocumentType is rejected as a boundary container
@@ -1074,15 +1075,21 @@ registration and endpoint identity reservations complete before the wrapper is
 retained. Adoption does not transfer wrapper ownership. Disposal clears the
 host's strong range retention; native registry links remain weak.
 
-Only this subset is bound. Native `DomRange.DeleteContents` is not yet exposed
-to script. Script Range content extraction/insertion/deletion,
+`deleteContents` uses the native single mutation plan, including live Range and
+NodeIterator repair. Before publication it reserves the resulting boundary
+identity, checks ownership and the shared deadline, and limits each resulting
+CharacterData value to **65,536 UTF-16 code units**. Storage, work, identity,
+cancellation or deadline failure cannot publish partial deletion.
+
+Only this subset is bound. Range content extraction/insertion,
 contextual fragments and all other unlisted Range members remain deferred.
 Errors use the existing bounded bridge mapping, not DOMException objects;
 generated Web IDL and unsupported node representations remain deferred. See
 the cached DOM Standard
 [Range](../specs/cache/dom.html#interface-range) and
 [boundary point algorithms](../specs/cache/dom.html#concept-range-bp) and
-[Range stringifier](../specs/cache/dom.html#dom-range-stringifier).
+[Range stringifier](../specs/cache/dom.html#dom-range-stringifier), and
+[`deleteContents`](../specs/cache/dom.html#dom-range-deletecontents).
 
 ## Live bounded class tokens (phase 11j)
 

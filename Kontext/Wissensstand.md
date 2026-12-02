@@ -360,12 +360,20 @@ required-confined V8Smoke bestanden. Der Solution-Volltest bestand mit 18.155
 gemeldeten Tests; zwei CPU-Druck-Tests erzeugten Skip-Meldungen trotz null
 gemeldeter Browser-Skips. Das Inkrement wurde als `024f2af2` auf
 `origin/main` gepusht. Nach sauberem Push wurde natives, transaktionales
-`DomRange.DeleteContents` als separates uncommittetes Inkrement implementiert.
+`DomRange.DeleteContents` als separates Inkrement implementiert.
 Es plant alle Inhaltsloeschungen sowie Range- und Iteratorreparaturen vor
 Veroeffentlichung; der Solution-Build, 175 DOM-Tests und die Formatpruefung
 bestanden. Der Solution-Volltest bestand mit 18.159 gemeldeten Tests; zwei
 CPU-Druck-Tests erzeugten Skip-Meldungen trotz null gemeldeter Browser-Skips.
-Script-Binding, Inhaltsextraktion, Kontextfragmente und MutationObserver bleiben offen.
+Das native Inkrement wurde als `af264361` auf `origin/main` gepusht. Nach
+sauberem Push wurde das begrenzte Script-Binding implementiert: native
+transaktionale Loeschung mit vorab gepruefter Boundary-Identitaet,
+CharacterData-Speichergrenze und Deadline. Solution-Build, 176 DOM- und
+487 Scripting-Tests, Formatpruefung und lokaler/required-confined V8Smoke
+bestanden. Der Solution-Volltest bestand mit 18.165 gemeldeten Tests; zwei
+CPU-Druck-Tests erzeugten Skip-Meldungen trotz null gemeldeter Browser-Skips.
+Das neue Inkrement ist uncommitted; Inhaltsextraktion, Kontextfragmente und
+MutationObserver bleiben offen.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -376,7 +384,9 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-680](./Kontextprotokoll.md#kp-680---range-inspektion-gepusht) und
 [KP-681](./Kontextprotokoll.md#kp-681---begrenzte-range-stringifizierung) und
 [KP-682](./Kontextprotokoll.md#kp-682---range-stringifizierung-gepusht) und
-[KP-683](./Kontextprotokoll.md#kp-683---native-range-inhaltsloeschung).
+[KP-683](./Kontextprotokoll.md#kp-683---native-range-inhaltsloeschung) und
+[KP-684](./Kontextprotokoll.md#kp-684---native-inhaltsloeschung-gepusht) und
+[KP-685](./Kontextprotokoll.md#kp-685---script-range-inhaltsloeschung).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

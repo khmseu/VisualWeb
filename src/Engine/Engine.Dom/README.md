@@ -120,8 +120,7 @@ filters and prospective result/reference validation. Attribute,
 CDATA, entity and notation node types have no native node representation here.
 
 Mutable DOM objects are neither thread-safe nor IPC payloads. Events,
-MutationObserver, remaining Range content mutation methods, script
-`deleteContents`, shadow DOM,
+MutationObserver, remaining Range content mutation methods, shadow DOM,
 namespace APIs, custom elements and generated Web IDL are deferred.
 See the [HTML/DOM guide](../../../docs/html-dom.md).
 The optional [scripting foundation](../../../docs/scripting.md) wraps a finite
