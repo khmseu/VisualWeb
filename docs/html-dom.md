@@ -497,27 +497,31 @@ registration, and 65,536 task-shared units across traversals, registry work and
 iterator-aware native mutation preflight. Registration may hit task work before
 lifetime retention. The existing callback/text/identity/deadline limits apply.
 See [NodeIterator scripting scope](scripting.md#bounded-live-nodeiterator).
-Engine.Dom provides a native-only live `Range` foundation for supported
+Engine.Dom provides a native live `Range` foundation for supported
 node types (Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is explicitly rejected as a boundary
-container): document creation, validated start/end boundaries, collapse and
-boundary-point comparison, plus preflighted live repair across checked
-insertion/removal/replacement/moves/adoption, CharacterData replacement,
-`splitText` and `normalize`. Registered ranges share the existing internal
-operation-wide mutation work and cancellation scope; repair and tree/data/
-ownership writes commit together.
+container): document creation, validated start/end boundaries, collapse,
+boundary-point comparison, parent-relative selection, clone, common-ancestor
+lookup, and point/intersection queries. Live repair is preflighted across
+checked insertion/removal/replacement/moves/adoption, CharacterData
+replacement, `splitText` and `normalize`. Registered ranges share the existing
+internal operation-wide mutation work and cancellation scope; repair and
+tree/data/ownership writes commit together.
 
-The bounded script facade exposes `document.createRange()`, readonly live
-boundary/collapsed properties, `setStart`, `setEnd`, `collapse`,
-`compareBoundaryPoints`, and the four Range constants. It uses the same
-supported-node set, validates both endpoints, preflights prospective wrapper
-identities and shares the iterator traversal/registration/mutation budgets.
-The host retains ranges strongly only for their bounded lifetime; native
-registry links are weak. Other Range members—including content operations,
-selection, point/intersection queries, contextual fragments and detach—and
-MutationObserver remain deferred. DOMException objects, generated Web IDL and
-unsupported node representations are not implied. No conformance claim beyond
-the documented subset is made.
+The bounded script facade exposes the `Range()` constructor and
+`document.createRange()`, live readonly endpoints/collapsed/common-ancestor
+properties, boundary setters and selection (`setStart`, `setEnd`,
+`setStartBefore`/`After`, `setEndBefore`/`After`, `selectNode`,
+`selectNodeContents`), `collapse`, `compareBoundaryPoints`, `cloneRange`,
+no-op `detach`, point/intersection queries (`isPointInRange`, `comparePoint`,
+`intersectsNode`) and the four Range constants. It uses the same supported-node
+set, validates both endpoints, preflights prospective wrapper identities and
+shares iterator traversal/registration/mutation budgets. The host retains
+ranges strongly only for their bounded lifetime; native registry links are
+weak. Content extraction/insertion/deletion, contextual-fragment operations
+and other unlisted Range operations, plus MutationObserver, remain deferred.
+DOMException objects, generated Web IDL and unsupported node representations
+are not implied. No conformance claim beyond the documented subset is made.
 Attribute, CDATA, entity and notation nodes are not represented
 by the native DOM subset. See the cached DOM Standard
 [Traversal](../specs/cache/dom.html#traversal),
@@ -542,10 +546,10 @@ weakening the public API. Node/attribute case folding is ASCII-only.
 Child and attribute collections have read-only public views; node/data/attribute
 mutations remain explicit. These objects are **not thread-safe** and must not be
 shared between tabs, passed over IPC or treated as security principals.
-MutationObserver, native event machinery, Range content operations and all Range
-script bindings, shadow DOM, namespace-aware APIs, most special element behavior
-and full generated Web IDL are deferred. Additional table/select template
-algorithms remain unsupported.
+MutationObserver, native event machinery, Range content operations and other
+unlisted Range script bindings, shadow DOM, namespace-aware APIs, most special
+element behavior and full generated Web IDL are deferred. Additional
+table/select template algorithms remain unsupported.
 
 <!-- markdownlint-disable-line MD033 --><a id="bounded-element-innerhtml-and-outerhtml"></a>
 

@@ -119,6 +119,56 @@ public abstract partial class DomNode
             }
         }
 
+        internal void SetBoundaryBeforeAfter(DomRange range, DomNode node, bool start, bool after)
+        {
+            if (Parent(node) is not { } parent)
+            {
+                throw new DomException(DomError.InvalidNodeType, "A parentless node has no before/after boundary.");
+            }
+            var index = Index(Children(parent), node);
+            if (index < 0) { throw new DomException(DomError.InvalidState, "Node is absent from its parent."); }
+            var oldRegistry = RangeRegistry(range.RegisteredDocument);
+            var state = oldRegistry.Get(range, Budget);
+            state.SetBoundary(parent, index + (after ? 1 : 0), start, Budget);
+            var newDocument = Document(parent);
+            if (newDocument != range.RegisteredDocument)
+            {
+                oldRegistry.Move(state, RangeRegistry(newDocument), Budget);
+            }
+        }
+
+        internal void SelectNode(DomRange range, DomNode node)
+        {
+            if (Parent(node) is not { } parent)
+            {
+                throw new DomException(DomError.InvalidNodeType, "A parentless node cannot be selected.");
+            }
+            var index = Index(Children(parent), node);
+            if (index < 0) { throw new DomException(DomError.InvalidState, "Node is absent from its parent."); }
+            var oldRegistry = RangeRegistry(range.RegisteredDocument);
+            var state = oldRegistry.Get(range, Budget);
+            state.SetBoundary(parent, index, start: true, Budget);
+            state.SetBoundary(parent, index + 1, start: false, Budget);
+            var newDocument = Document(parent);
+            if (newDocument != range.RegisteredDocument)
+            {
+                oldRegistry.Move(state, RangeRegistry(newDocument), Budget);
+            }
+        }
+
+        internal void SelectNodeContents(DomRange range, DomNode node, int length)
+        {
+            var oldRegistry = RangeRegistry(range.RegisteredDocument);
+            var state = oldRegistry.Get(range, Budget);
+            state.SetBoundary(node, 0, start: true, Budget);
+            state.SetBoundary(node, length, start: false, Budget);
+            var newDocument = Document(node);
+            if (newDocument != range.RegisteredDocument)
+            {
+                oldRegistry.Move(state, RangeRegistry(newDocument), Budget);
+            }
+        }
+
         internal void Collapse(DomRange range, bool toStart)
         {
             RangeRegistry(range.RegisteredDocument).Get(range, Budget).Collapse(toStart, Budget);

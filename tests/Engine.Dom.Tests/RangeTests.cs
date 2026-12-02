@@ -257,4 +257,220 @@ public sealed class RangeTests
         Assert.Same(root, attachedRange.StartContainer);
         Assert.Equal(1, attachedRange.StartOffset);
     }
+
+    [Fact]
+    public void SelectionAndBeforeAfterBoundariesUseParentAndChildOffsets()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("main");
+        var first = document.CreateElement("first");
+        var text = document.CreateTextNode("A\U0001F600B");
+        var last = document.CreateElement("last");
+        document.AppendChild(root);
+        root.AppendChild(first);
+        root.AppendChild(text);
+        root.AppendChild(last);
+        var range = document.CreateRange();
+
+        range.SetStartBefore(text);
+        range.SetEndAfter(text);
+        Assert.Same(root, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        Assert.Same(root, range.EndContainer);
+        Assert.Equal(2, range.EndOffset);
+
+        range.SelectNode(last);
+        Assert.Same(root, range.StartContainer);
+        Assert.Equal(2, range.StartOffset);
+        Assert.Same(root, range.EndContainer);
+        Assert.Equal(3, range.EndOffset);
+
+        range.SelectNodeContents(text);
+        Assert.Same(text, range.StartContainer);
+        Assert.Equal(0, range.StartOffset);
+        Assert.Same(text, range.EndContainer);
+        Assert.Equal(4, range.EndOffset);
+
+        var detached = document.CreateDocumentFragment();
+        var detachedChild = document.CreateElement("child");
+        detached.AppendChild(detachedChild);
+        range.SelectNode(detachedChild);
+        Assert.Same(detached, range.StartContainer);
+        Assert.Equal(0, range.StartOffset);
+        Assert.Equal(1, range.EndOffset);
+
+        Assert.Equal(DomError.InvalidNodeType,
+            Assert.Throws<DomException>(() => range.SetStartBefore(detached)).Error);
+        Assert.Equal(DomError.InvalidNodeType,
+            Assert.Throws<DomException>(() => range.SelectNode(detached)).Error);
+
+        var doctype = document.CreateDocumentType("html");
+        document.InsertBefore(doctype, root);
+        range.SelectNode(doctype);
+        Assert.Same(document, range.StartContainer);
+        Assert.Equal(0, range.StartOffset);
+        Assert.Equal(1, range.EndOffset);
+        Assert.Equal(DomError.InvalidNodeType,
+            Assert.Throws<DomException>(() => range.SelectNodeContents(doctype)).Error);
+    }
+
+    [Fact]
+    public void CommonAncestorPointQueriesAndIntersectionsFollowRootAndInclusiveRules()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("main");
+        var section = document.CreateElement("section");
+        var text = document.CreateTextNode("a\U0001F600b");
+        var sibling = document.CreateElement("sibling");
+        document.AppendChild(root);
+        root.AppendChild(section);
+        section.AppendChild(text);
+        root.AppendChild(sibling);
+
+        var range = document.CreateRange();
+        range.SetStart(text, 1);
+        range.SetEnd(text, 3);
+        Assert.Same(text, range.CommonAncestorContainer);
+        Assert.True(range.IsPointInRange(text, 1));
+        Assert.True(range.IsPointInRange(text, 3));
+        Assert.False(range.IsPointInRange(text, 0));
+        Assert.Equal(-1, range.ComparePoint(text, 0));
+        Assert.Equal(0, range.ComparePoint(text, 2));
+        Assert.Equal(1, range.ComparePoint(text, 4));
+        Assert.True(range.IntersectsNode(text));
+        Assert.False(range.IntersectsNode(sibling));
+
+        range.SetEnd(section, 1);
+        Assert.Same(section, range.CommonAncestorContainer);
+        Assert.True(range.IntersectsNode(section));
+
+        var detached = document.CreateElement("detached");
+        Assert.False(range.IsPointInRange(detached, uint.MaxValue));
+        Assert.Throws<DomException>(() => range.ComparePoint(detached, uint.MaxValue));
+        Assert.False(range.IntersectsNode(detached));
+        var detachedRange = document.CreateRange();
+        detachedRange.SetStart(detached, 0);
+        Assert.True(detachedRange.IsPointInRange(detached, 0));
+        Assert.True(detachedRange.IntersectsNode(detached));
+
+        var doctype = document.CreateDocumentType("html");
+        document.InsertBefore(doctype, root);
+        Assert.Equal(DomError.InvalidNodeType,
+            Assert.Throws<DomException>(() => range.IsPointInRange(doctype, 0)).Error);
+        Assert.Equal(DomError.IndexSize,
+            Assert.Throws<DomException>(() => range.ComparePoint(text, 5)).Error);
+        Assert.Equal(DomError.InvalidNodeType,
+            Assert.Throws<DomException>(() => range.ComparePoint(doctype, uint.MaxValue)).Error);
+        var foreignDoctype = new DomDocument().CreateDocumentType("html");
+        Assert.Equal(DomError.WrongDocument,
+            Assert.Throws<DomException>(() => range.ComparePoint(foreignDoctype, uint.MaxValue)).Error);
+    }
+
+    [Fact]
+    public void ClonesAreIndependentLiveRangesAndDetachDoesNotChangeThem()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("main");
+        var text = document.CreateTextNode("abcdef");
+        document.AppendChild(root);
+        root.AppendChild(text);
+        var range = document.CreateRange();
+        range.SetStart(text, 2);
+        range.SetEnd(text, 5);
+        var clone = range.CloneRange();
+
+        text.ReplaceData(0, 1, "XY");
+        Assert.Equal(3, range.StartOffset);
+        Assert.Equal(6, range.EndOffset);
+        Assert.Equal(3, clone.StartOffset);
+        Assert.Equal(6, clone.EndOffset);
+
+        clone.SetStart(text, 1);
+        Assert.Equal(3, range.StartOffset);
+        Assert.Equal(1, clone.StartOffset);
+        clone.Detach();
+        Assert.Same(text, clone.StartContainer);
+        Assert.Equal(1, clone.StartOffset);
+
+        var suffix = text.SplitText(4);
+        Assert.Same(suffix, range.EndContainer);
+        Assert.Same(suffix, clone.EndContainer);
+        Assert.Equal(2, range.EndOffset);
+        Assert.Equal(2, clone.EndOffset);
+    }
+
+    [Fact]
+    public void SelectionPreflightHonorsEveryExactWorkFailureAndCancellationAtomically()
+    {
+        var fixture = SelectionFixture();
+        var measured = new DomNodeIterator.TraversalWork(100_000);
+        using (DomNodeIterator.BeginMutationPreflight(100_000, measured, TestContext.Current.CancellationToken))
+        {
+            fixture.Range.SelectNode(fixture.Target);
+        }
+        Assert.True(measured.Used > 0);
+
+        for (var limit = 0; limit < measured.Used; limit++)
+        {
+            fixture = SelectionFixture();
+            var before = BoundarySnapshot(fixture.Range);
+            var work = new DomNodeIterator.TraversalWork(limit);
+            using (DomNodeIterator.BeginMutationPreflight(limit, work, TestContext.Current.CancellationToken))
+            {
+                Assert.Throws<InvalidOperationException>(() => fixture.Range.SelectNode(fixture.Target));
+            }
+            Assert.Equal(limit, work.Used);
+            AssertBoundaries(fixture.Range, before);
+        }
+
+        fixture = SelectionFixture();
+        var exact = new DomNodeIterator.TraversalWork(measured.Used);
+        using (DomNodeIterator.BeginMutationPreflight(measured.Used, exact, TestContext.Current.CancellationToken))
+        {
+            fixture.Range.SelectNode(fixture.Target);
+        }
+        Assert.Equal(measured.Used, exact.Used);
+        Assert.Same(fixture.Parent, fixture.Range.StartContainer);
+        Assert.Equal(1, fixture.Range.StartOffset);
+        Assert.Equal(2, fixture.Range.EndOffset);
+
+        fixture = SelectionFixture();
+        var unchanged = BoundarySnapshot(fixture.Range);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        using (DomNodeIterator.BeginMutationPreflight(100_000, new(100_000), canceled.Token))
+        {
+            Assert.Throws<OperationCanceledException>(() => fixture.Range.SelectNode(fixture.Target));
+        }
+        AssertBoundaries(fixture.Range, unchanged);
+    }
+
+    private static (DomElement Parent, DomElement Target, DomRange Range) SelectionFixture()
+    {
+        var document = new DomDocument();
+        var parent = document.CreateElement("parent");
+        var before = document.CreateElement("before");
+        var target = document.CreateElement("target");
+        var after = document.CreateElement("after");
+        document.AppendChild(parent);
+        parent.AppendChild(before);
+        parent.AppendChild(target);
+        parent.AppendChild(after);
+        var range = document.CreateRange();
+        range.SetStart(document, 0);
+        range.SetEnd(document, 0);
+        return (parent, target, range);
+    }
+
+    private static (DomNode Start, int StartOffset, DomNode End, int EndOffset) BoundarySnapshot(DomRange range)
+        => (range.StartContainer, range.StartOffset, range.EndContainer, range.EndOffset);
+
+    private static void AssertBoundaries(DomRange range,
+        (DomNode Start, int StartOffset, DomNode End, int EndOffset) expected)
+    {
+        Assert.Same(expected.Start, range.StartContainer);
+        Assert.Equal(expected.StartOffset, range.StartOffset);
+        Assert.Same(expected.End, range.EndContainer);
+        Assert.Equal(expected.EndOffset, range.EndOffset);
+    }
 }

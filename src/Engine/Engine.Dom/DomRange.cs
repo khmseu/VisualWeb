@@ -13,8 +13,8 @@ public enum DomRangeBoundaryComparison
 /// <summary>A live boundary range over the node types represented by Engine.Dom.</summary>
 /// <remarks>
 /// Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-range"/>.
-/// This native foundation supports creation, boundary setting/collapsing/comparison
-/// and live mutation repair only; content operations and scripting bindings are deferred.
+/// The bounded subset includes boundary selection and point inspection. Content
+/// operations and contextual-fragment operations remain unsupported.
 /// </remarks>
 public sealed class DomRange
 {
@@ -25,11 +25,16 @@ public sealed class DomRange
     internal DomNode EndContainerValue { get; private set; }
     internal int EndOffsetValue { get; private set; }
 
-    internal DomRange(DomDocument document)
+    internal DomRange(DomDocument document) : this(document, document, 0, document, 0) { }
+
+    internal DomRange(DomDocument document, DomNode startContainer, int startOffset,
+        DomNode endContainer, int endOffset)
     {
         RegisteredDocument = document;
-        StartContainerValue = EndContainerValue = document;
-        StartOffsetValue = EndOffsetValue = 0;
+        StartContainerValue = startContainer;
+        StartOffsetValue = startOffset;
+        EndContainerValue = endContainer;
+        EndOffsetValue = endOffset;
         Registration = new DomRangeRegistration(this);
         var plan = new DomNode.MutationPlan();
         plan.Register(this, document);
@@ -52,6 +57,11 @@ public sealed class DomRange
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-endoffset"/>.</remarks>
     public int EndOffset => EndOffsetValue;
 
+    /// <summary>The deepest node that contains both boundary containers.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-commonancestorcontainer"/>.</remarks>
+    public DomNode CommonAncestorContainer
+        => CommonAncestor(StartContainerValue, EndContainerValue, new DomNodeIterator.MutationBudget());
+
     /// <summary>Whether both boundary points are identical.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-collapsed"/>.</remarks>
     public bool Collapsed => ReferenceEquals(StartContainerValue, EndContainerValue)
@@ -65,6 +75,47 @@ public sealed class DomRange
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-setend"/>.</remarks>
     public void SetEnd(DomNode node, uint offset) => SetBoundary(node, offset, start: false);
 
+    /// <summary>Set the start boundary immediately before a node.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-setstartbefore"/>.</remarks>
+    public void SetStartBefore(DomNode node) => SetBoundaryBeforeAfter(node, start: true, after: false);
+
+    /// <summary>Set the start boundary immediately after a node.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-setstartafter"/>.</remarks>
+    public void SetStartAfter(DomNode node) => SetBoundaryBeforeAfter(node, start: true, after: true);
+
+    /// <summary>Set the end boundary immediately before a node.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-setendbefore"/>.</remarks>
+    public void SetEndBefore(DomNode node) => SetBoundaryBeforeAfter(node, start: false, after: false);
+
+    /// <summary>Set the end boundary immediately after a node.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-setendafter"/>.</remarks>
+    public void SetEndAfter(DomNode node) => SetBoundaryBeforeAfter(node, start: false, after: true);
+
+    /// <summary>Select a node and its parent-relative boundary interval.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-selectnode"/>.</remarks>
+    public void SelectNode(DomNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var plan = new DomNode.MutationPlan();
+        plan.SelectNode(this, node);
+        plan.Commit();
+    }
+
+    /// <summary>Select all child content or UTF-16 data of a node.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-selectnodecontents"/>.</remarks>
+    public void SelectNodeContents(DomNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node is DomDocumentType)
+        {
+            throw new DomException(DomError.InvalidNodeType, "A doctype cannot contain Range content.");
+        }
+        var length = node is DomCharacterData data ? data.Length : node.ChildNodes.Count;
+        var plan = new DomNode.MutationPlan();
+        plan.SelectNodeContents(this, node, length);
+        plan.Commit();
+    }
+
     /// <summary>Collapse to the selected endpoint.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-collapse"/>.</remarks>
     public void Collapse(bool toStart = true)
@@ -72,6 +123,55 @@ public sealed class DomRange
         var plan = new DomNode.MutationPlan();
         plan.Collapse(this, toStart);
         plan.Commit();
+    }
+
+    /// <summary>Return an independent live Range initialized with the same boundary points.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-clonerange"/>.</remarks>
+    public DomRange CloneRange()
+        => new(RegisteredDocument, StartContainerValue, StartOffsetValue, EndContainerValue, EndOffsetValue);
+
+    /// <summary>No-op compatibility operation; ranges remain live and registered.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-detach"/>.</remarks>
+    public void Detach() { }
+
+    /// <summary>Test whether a valid point in the same root lies inclusively within the range.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-ispointinrange"/>.</remarks>
+    public bool IsPointInRange(DomNode node, uint offset)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var budget = new DomNodeIterator.MutationBudget();
+        if (!SameRoot(StartContainerValue, node, budget)) { return false; }
+        var pointOffset = ValidatePoint(node, offset);
+        return Compare(node, pointOffset, StartContainerValue, StartOffsetValue, budget) >= 0
+            && Compare(node, pointOffset, EndContainerValue, EndOffsetValue, budget) <= 0;
+    }
+
+    /// <summary>Compare a valid point with this range, returning -1, 0, or 1.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-comparepoint"/>.</remarks>
+    public int ComparePoint(DomNode node, uint offset)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var budget = new DomNodeIterator.MutationBudget();
+        if (!SameRoot(StartContainerValue, node, budget))
+        {
+            throw new DomException(DomError.WrongDocument, "The point and Range have different roots.");
+        }
+        var pointOffset = ValidatePoint(node, offset);
+        if (Compare(node, pointOffset, StartContainerValue, StartOffsetValue, budget) < 0) { return -1; }
+        return Compare(node, pointOffset, EndContainerValue, EndOffsetValue, budget) > 0 ? 1 : 0;
+    }
+
+    /// <summary>Test whether a node's interval intersects this range.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-intersectsnode"/>.</remarks>
+    public bool IntersectsNode(DomNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var budget = new DomNodeIterator.MutationBudget();
+        if (!SameRoot(StartContainerValue, node, budget)) { return false; }
+        if (Parent(node, budget) is not { } parent) { return true; }
+        var offset = Index(node, parent, budget);
+        return Compare(parent, offset, EndContainerValue, EndOffsetValue, budget) < 0
+            && Compare(parent, offset + 1, StartContainerValue, StartOffsetValue, budget) > 0;
     }
 
     /// <summary>Compare the selected boundary point of this range with one in another range.</summary>
@@ -118,6 +218,23 @@ public sealed class DomRange
     private void SetBoundary(DomNode node, uint offset, bool start)
     {
         ArgumentNullException.ThrowIfNull(node);
+        ValidatePoint(node, offset);
+
+        var plan = new DomNode.MutationPlan();
+        plan.SetBoundary(this, node, (int)offset, start);
+        plan.Commit();
+    }
+
+    private void SetBoundaryBeforeAfter(DomNode node, bool start, bool after)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var plan = new DomNode.MutationPlan();
+        plan.SetBoundaryBeforeAfter(this, node, start, after);
+        plan.Commit();
+    }
+
+    private static int ValidatePoint(DomNode node, uint offset)
+    {
         if (node is DomDocumentType)
         {
             throw new DomException(DomError.InvalidNodeType, "A doctype cannot be a Range boundary container.");
@@ -127,10 +244,23 @@ public sealed class DomRange
         {
             throw new DomException(DomError.IndexSize, "Range boundary offset exceeds the node's length.");
         }
+        return (int)offset;
+    }
 
-        var plan = new DomNode.MutationPlan();
-        plan.SetBoundary(this, node, (int)offset, start);
-        plan.Commit();
+    private static DomNode CommonAncestor(DomNode a, DomNode b, DomNodeIterator.MutationBudget budget)
+    {
+        var ancestors = new HashSet<DomNode>();
+        for (DomNode? current = a; current is not null; current = Parent(current, budget))
+        {
+            budget.Consume();
+            ancestors.Add(current);
+        }
+        for (DomNode? current = b; current is not null; current = Parent(current, budget))
+        {
+            budget.Consume();
+            if (ancestors.Contains(current)) { return current; }
+        }
+        throw new DomException(DomError.WrongDocument, "Range boundary points have different roots.");
     }
 
     private static int Compare(DomNode a, int aOffset, DomNode b, int bOffset,

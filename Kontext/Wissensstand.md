@@ -339,14 +339,24 @@ Testprojekte bestanden. Zwei CPU-Druck-Tests erzeugten Skip-Meldungen trotz
 null gemeldeter Browser-Skips. Der betroffene Test bestand isoliert; der
 erneute Solution-Volltest bestand mit 18.141 gemeldeten Tests. Wiederum
 erschienen zwei CPU-Druck-Skip-Meldungen trotz null gemeldeter Browser-Skips.
-Weitere Range-Operationen und DOMException-Objekte bleiben offen. Die
-Aenderungen sind uncommitted.
+Weitere Range-Operationen und DOMException-Objekte bleiben offen. Das
+scriptseitige Range-Inkrement wurde als `464a9462` auf `origin/main` gepusht.
+Nach sauberem Push wurden laut Implementierungsbericht weitere begrenzte
+Range-Boundary- und Inspektionsoperationen implementiert. Zwoelf gezielte
+native und 13 scriptseitige Range-Tests, 169 DOM- und 479 Scripting-Tests,
+Solution-Build mit null Warnungen und Fehlern sowie Formatpruefung bestanden.
+Der Review genehmigte das Inkrement ohne Befunde. Lokaler und
+required-confined V8Smoke bestanden ohne Range-spezifischen Smoke-Fall.
+Der Solution-Volltest bestand mit 18.150 gemeldeten Tests; zwei
+CPU-Druck-Tests erzeugten Skip-Meldungen trotz null gemeldeter Browser-Skips.
+Range-Inhaltsoperationen bleiben offen. Die Aenderungen sind uncommitted.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
 [KP-676](./Kontextprotokoll.md#kp-676---iterator-vorpruefung-gepusht) und
 [KP-677](./Kontextprotokoll.md#kp-677---script-nodeiterator-gepusht) und
-[KP-678](./Kontextprotokoll.md#kp-678---native-range-gepusht).
+[KP-678](./Kontextprotokoll.md#kp-678---native-range-gepusht) und
+[KP-679](./Kontextprotokoll.md#kp-679---script-range-gepusht).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

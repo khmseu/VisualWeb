@@ -26,13 +26,122 @@ public sealed class DomRangeBindingTests
                 if(Range.prototype!==p || Range.prototype.collapse.length!==0 ||
                     Range.prototype.setStart.length!==2 || Range.prototype.compareBoundaryPoints.length!==2) return false;
                 if(globalThis.__visualwebDom!==undefined) return false;
-                try { new Range(); return false; } catch(e) { if(!(e instanceof TypeError)) return false; }
-                for(const name of ['startContainer','startOffset','endContainer','endOffset','collapsed']) {
+                const constructed=new Range();
+                if(constructed.startContainer!==document || !constructed.collapsed) return false;
+                try { Range(); return false; } catch(e) { if(!(e instanceof TypeError)) return false; }
+                for(const name of ['startContainer','startOffset','endContainer','endOffset','collapsed',
+                    'commonAncestorContainer']) {
                     const descriptor=Object.getOwnPropertyDescriptor(p,name);
                     if(!descriptor || typeof descriptor.get!=='function' || descriptor.set!==undefined) return false;
                     try { descriptor.get.call({}); return false; } catch(e) { if(!(e instanceof TypeError)) return false; }
                 }
                 try { p.setStart.call({},document,0); return false; } catch(e) { if(!(e instanceof TypeError)) return false; }
+                for(const name of ['selectNode','selectNodeContents','setStartBefore','setEndAfter',
+                    'cloneRange','isPointInRange','comparePoint','intersectsNode']) {
+                    try { p[name].call({},document,0); return false; }
+                    catch(e) { if(!(e instanceof TypeError)) return false; }
+                }
+                return true;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void SelectionCloneInspectionAndConstructorFollowTheBoundedDomSubset()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root=document.createElement('root'), before=document.createElement('before'),
+                    text=document.createTextNode('A🐈B'), after=document.createElement('after');
+                root.appendChild(before); root.appendChild(text); root.appendChild(after);
+                document.appendChild(root);
+                const range=document.createRange();
+                range.setStartBefore(text); range.setEndAfter(text);
+                if(range.startContainer!==root || range.startOffset!==1 ||
+                    range.endContainer!==root || range.endOffset!==2) return false;
+                range.selectNode(after);
+                if(range.startContainer!==root || range.startOffset!==2 ||
+                    range.endContainer!==root || range.endOffset!==3) return false;
+                range.selectNodeContents(text);
+                if(range.startContainer!==text || range.startOffset!==0 ||
+                    range.endContainer!==text || range.endOffset!==4) return false;
+                range.setStartAfter(before); range.setEndBefore(after);
+                if(range.startContainer!==root || range.startOffset!==1 ||
+                    range.endContainer!==root || range.endOffset!==2) return false;
+                if(range.commonAncestorContainer!==root || !range.isPointInRange(root,1) ||
+                    !range.isPointInRange(root,2) || range.isPointInRange(root,0) ||
+                    range.comparePoint(root,0)!==-1 || range.comparePoint(root,1)!==0 ||
+                    range.comparePoint(root,3)!==1 || !range.intersectsNode(text) ||
+                    range.intersectsNode(before) || range.intersectsNode(after)) return false;
+                if(Range.prototype.selectNode.length!==1 ||
+                    Range.prototype.selectNodeContents.length!==1 ||
+                    Range.prototype.setStartBefore.length!==1 ||
+                    Range.prototype.setEndAfter.length!==1 ||
+                    Range.prototype.cloneRange.length!==0 ||
+                    Range.prototype.detach.length!==0 ||
+                    Range.prototype.isPointInRange.length!==2 ||
+                    Range.prototype.comparePoint.length!==2 ||
+                    Range.prototype.intersectsNode.length!==1) return false;
+                const clone=range.cloneRange();
+                if(clone===range || clone.startContainer!==root || clone.startOffset!==1 ||
+                    clone.endOffset!==2 || clone.commonAncestorContainer!==root) return false;
+                clone.setStart(text,1);
+                if(range.startContainer!==root || range.startOffset!==1 ||
+                    clone.startContainer!==text || clone.startOffset!==1) return false;
+                clone.detach();
+                if(clone.startContainer!==text || clone.startOffset!==1) return false;
+                return true;
+            })()
+            """, Cancellation).Boolean);
+        Assert.Equal(2, ((System.Collections.IList)Field(Bindings(host), "ranges")).Count);
+    }
+
+    [Fact]
+    public void SelectionAndPointQueriesHandleDetachedRootsDoctypesAndWebIdlOrder()
+    {
+        var document = new DomDocument();
+        var doctype = document.CreateDocumentType("html");
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abc");
+        root.AppendChild(text);
+        document.AppendChild(doctype);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        Assert.True(host.Evaluate("""
+            (() => {
+                const range=document.createRange(), fragment=document.createDocumentFragment(),
+                    child=document.createElement('child'), parentless=document.createElement('parentless');
+                fragment.appendChild(child);
+                range.selectNode(child);
+                if(range.startContainer!==fragment || range.startOffset!==0 ||
+                    range.endContainer!==fragment || range.endOffset!==1) return false;
+                range.selectNodeContents(child);
+                if(range.startContainer!==child || range.endContainer!==child ||
+                    range.startOffset!==0 || range.endOffset!==0 ||
+                    range.commonAncestorContainer!==child || !range.isPointInRange(child,0) ||
+                    !range.intersectsNode(child) || range.intersectsNode(parentless)) return false;
+                let offsetRead=false;
+                try { range.comparePoint(document, {valueOf(){offsetRead=true;return 0;}}); return false; }
+                catch(e) { if(!(e instanceof TypeError) || !offsetRead) return false; }
+                let invalidNodeOffsetRead=false;
+                try { range.isPointInRange({}, {valueOf(){invalidNodeOffsetRead=true;return 0;}}); return false; }
+                catch(e) { if(!(e instanceof TypeError) || invalidNodeOffsetRead) return false; }
+                let beforeRead=false;
+                try { range.setStartBefore({valueOf(){beforeRead=true;return parentless;}}); return false; }
+                catch(e) { if(!(e instanceof TypeError) || beforeRead) return false; }
+                try { range.setEndBefore(parentless); return false; }
+                catch(e) { if(!(e instanceof TypeError)) return false; }
+                try { range.selectNodeContents(document.doctype); return false; }
+                catch(e) { if(!(e instanceof TypeError)) return false; }
+                range.selectNode(document.doctype);
+                if(range.startContainer!==document || range.startOffset!==0 ||
+                    range.endContainer!==document || range.endOffset!==1) return false;
+                range.setStart(document.documentElement.firstChild,0);
+                const foreign=document.createDocumentFragment();
+                try { range.comparePoint(foreign, {valueOf(){return 0;}}); return false; }
+                catch(e) { if(!(e instanceof TypeError)) return false; }
+                if(range.isPointInRange(foreign,0) || range.intersectsNode(foreign)) return false;
                 return true;
             })()
             """, Cancellation).Boolean);
@@ -87,12 +196,16 @@ public sealed class DomRangeBindingTests
                 root.appendChild(text); document.appendChild(root);
                 const range=document.createRange();
                 range.setStart(text,1); range.setEnd(text,3);
+                const clone=range.cloneRange();
                 text.insertData(0,'x');
-                if(range.startOffset!==2 || range.endOffset!==4) return false;
+                if(range.startOffset!==2 || range.endOffset!==4 ||
+                    clone.startOffset!==2 || clone.endOffset!==4) return false;
                 const suffix=text.splitText(3);
-                if(range.endContainer!==suffix || range.endOffset!==1 || range.startOffset!==2) return false;
+                if(range.endContainer!==suffix || range.endOffset!==1 || range.startOffset!==2 ||
+                    clone.endContainer!==suffix || clone.endOffset!==1 || clone.startOffset!==2) return false;
                 root.normalize();
-                if(range.endContainer!==text || range.endOffset!==4 || range.startOffset!==2) return false;
+                if(range.endContainer!==text || range.endOffset!==4 || range.startOffset!==2 ||
+                    clone.endContainer!==text || clone.endOffset!==4 || clone.startOffset!==2) return false;
                 range.setStart(root,0); range.setEnd(root,1);
                 const first=document.createElement('first'), second=document.createElement('second');
                 root.insertBefore(first,root.firstChild);
@@ -116,15 +229,15 @@ public sealed class DomRangeBindingTests
     {
         var document = new DomDocument();
         using var host = new V8ScriptHost(document: document);
-        host.ExecuteClassic("let first;", Cancellation);
+        host.ExecuteClassic("let first, firstClone;", Cancellation);
         for (var index = 0; index < 300; index++)
         {
-            host.ExecuteClassic(index == 0 ? "first=document.createRange();" :
+            host.ExecuteClassic(index == 0 ? "first=document.createRange();firstClone=first.cloneRange();" :
                 "document.createRange();", Cancellation);
         }
-        Assert.True(host.Evaluate("first.collapsed && first.startContainer===document", Cancellation).Boolean);
+        Assert.True(host.Evaluate("first.collapsed && first.startContainer===document && firstClone.collapsed", Cancellation).Boolean);
         var ranges = (System.Collections.IList)Field(Bindings(host), "ranges");
-        Assert.Equal(300, ranges.Count);
+        Assert.Equal(301, ranges.Count);
         host.Dispose();
         Assert.Empty(ranges);
         using var replacement = new V8ScriptHost(document: document);
@@ -132,14 +245,15 @@ public sealed class DomRangeBindingTests
 
         using var exhausted = new V8ScriptHost(document: new DomDocument());
         var retained = (System.Collections.IList)Field(Bindings(exhausted), "ranges");
-        var created = 0;
-        for (; created < 1024; created++)
+        exhausted.ExecuteClassic("let seed=document.createRange();", Cancellation);
+        var cloned = 0;
+        for (; cloned < 1024; cloned++)
         {
-            try { exhausted.ExecuteClassic("document.createRange()", Cancellation); }
+            try { exhausted.ExecuteClassic("seed.cloneRange()", Cancellation); }
             catch (ScriptLimitException) { break; }
         }
-        Assert.InRange(created, 1, 1023);
-        Assert.Equal(created, retained.Count);
+        Assert.InRange(cloned, 1, 1023);
+        Assert.Equal(cloned + 1, retained.Count);
         exhausted.Dispose();
         Assert.Empty(retained);
     }
@@ -222,6 +336,59 @@ public sealed class DomRangeBindingTests
     }
 
     [Fact]
+    public void SelectionPreflightFailureCannotPublishEitherBoundaryOrRetainClone()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        document.AppendChild(root);
+        for (var index = 0; index < 8000; index++)
+        {
+            root.AppendChild(document.CreateElement("n"));
+        }
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let range=document.createRange(), root=document.documentElement, target=root.lastChild;
+            """, Cancellation);
+        var native = Native(host, 0);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+            try { range.selectNode(target); } catch(e) {}
+            """, Cancellation));
+        Assert.Same(document, native.StartContainer);
+        Assert.Equal(0, native.StartOffset);
+        Assert.Same(document, native.EndContainer);
+        Assert.Equal(0, native.EndOffset);
+        Assert.Single(((System.Collections.IList)Field(Bindings(host), "ranges")).Cast<object>());
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void BeforeAfterSelectionPreflightsParentIdentityBeforeChangingBoundary()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var target = document.CreateElement("target");
+        target.SetAttribute("id", "target");
+        root.AppendChild(target);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let range=document.createRange(), target=document.getElementById('target');
+            let fillers=[];
+            for(let n=0;n<1023;n++) fillers.push(document.createElement('f'));
+            """, Cancellation);
+        var native = Native(host, 0);
+        Assert.Equal(1024, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+            try { range.setStartBefore(target); } catch(e) {}
+            """, Cancellation));
+        Assert.Same(document, native.StartContainer);
+        Assert.Equal(0, native.StartOffset);
+        Assert.Same(document, native.EndContainer);
+        Assert.Equal(0, native.EndOffset);
+        Assert.Equal(1024, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+    }
+
+    [Fact]
     public void RangeMutationPreflightUsesTheSharedExactBudgetAndFailsAtomically()
     {
         using var measured = new V8ScriptHost(document: Chain(1001));
@@ -269,6 +436,63 @@ public sealed class DomRangeBindingTests
         Assert.Throws<InvalidOperationException>(() => failed.Evaluate("1", Cancellation));
     }
 
+    [Fact]
+    public void RangePointQueriesShareTheExactTaskBudgetWithNodeIterator()
+    {
+        using var queryProbe = new V8ScriptHost(document: RangeBudgetChain(1001));
+        PrepareRangeBudgetHost(queryProbe);
+        queryProbe.ExecuteClassic("let target=document.getElementById('target');", Cancellation);
+        queryProbe.ExecuteClassicBatch(["range.intersectsNode(target);"], Cancellation);
+        var queryCost = UsedWork(queryProbe);
+        Assert.True(queryCost > 0);
+
+        using var iteratorProbe = new V8ScriptHost(document: RangeBudgetChain(1001));
+        PrepareRangeBudgetHost(iteratorProbe);
+        iteratorProbe.ExecuteClassicBatch(["for(let n=0;n<100;n++)iterator.nextNode();"], Cancellation);
+        var iteratorWork = UsedWork(iteratorProbe);
+        Assert.True(iteratorWork % 100 == 0);
+        var iteratorCost = iteratorWork / 100;
+        var queryCount = 1;
+        var filler = -1;
+        while (queryCount < 1024)
+        {
+            var remaining = 65536 - queryCost * queryCount;
+            if (remaining >= 0 && remaining % iteratorCost == 0
+                && remaining / iteratorCost <= 4095 - queryCount)
+            {
+                filler = remaining / iteratorCost;
+                break;
+            }
+            queryCount++;
+        }
+        Assert.True(queryCount < 1024, $"queryCost={queryCost}, iteratorCost={iteratorCost}");
+        Assert.InRange(filler, 0, 4095 - queryCount);
+
+        using var exact = new V8ScriptHost(document: RangeBudgetChain(1001));
+        PrepareRangeBudgetHost(exact);
+        exact.ExecuteClassic("let target=document.getElementById('target');", Cancellation);
+        exact.ExecuteClassicBatch([
+            $"for(let n=0;n<{queryCount};n++)range.intersectsNode(target);",
+            $"for(let n=0;n<{filler};n++)iterator.nextNode();"
+        ], Cancellation);
+        Assert.Equal(65536, UsedWork(exact));
+
+        using var failed = new V8ScriptHost(document: RangeBudgetChain(1001));
+        PrepareRangeBudgetHost(failed);
+        failed.ExecuteClassic("let target=document.getElementById('target');", Cancellation);
+        var native = Native(failed, 0);
+        Assert.Throws<ScriptLimitException>(() => failed.ExecuteClassicBatch([
+            $"for(let n=0;n<{queryCount};n++)range.intersectsNode(target);",
+            $"for(let n=0;n<{filler + 1};n++)iterator.nextNode();"
+        ], Cancellation));
+        Assert.Equal(65536, UsedWork(failed));
+        Assert.Same(NativeDocumentRoot(failed), native.StartContainer);
+        Assert.Same(native.StartContainer, native.EndContainer);
+        Assert.Equal(0, native.StartOffset);
+        Assert.Equal(0, native.EndOffset);
+        Assert.Throws<InvalidOperationException>(() => failed.Evaluate("1", Cancellation));
+    }
+
     private static object Field(object value, string name)
         => value.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(value)!;
     private static object Bindings(V8ScriptHost host) => Field(host, "dom");
@@ -287,6 +511,21 @@ public sealed class DomRangeBindingTests
             root.AppendChild(child);
             root = child;
         }
+        return document;
+    }
+
+    private static DomDocument RangeBudgetChain(int depth)
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("n");
+        document.AppendChild(root);
+        for (var index = 1; index < depth; index++)
+        {
+            var child = document.CreateElement("n");
+            root.AppendChild(child);
+            root = child;
+        }
+        root.SetAttribute("id", "target");
         return document;
     }
 

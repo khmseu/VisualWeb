@@ -572,8 +572,9 @@ Sibling links repair immediately; removed subtree/data/owner/wrapper identity,
 query snapshots and synthetic listeners survive. Dispatch keeps its snapshotted
 path if a listener removes its target, while a later detached dispatch has no
 former parent. `Symbol.unscopables.remove` keeps `with(node)` from capturing
-unqualified remove names. Full WebIDL prototypes, mutation observers, live
-ranges, custom-element reactions and persistent scheduling remain deferred.
+unqualified remove names. Full WebIDL prototypes, MutationObserver, remaining
+Range operations, custom-element reactions and persistent scheduling remain
+deferred.
 
 ## Comment and ProcessingInstruction factories (phase 11s)
 
@@ -758,8 +759,9 @@ deadline and cancellation checks still apply. Limit or preflight cancellation
 failure leaves every run and parent unchanged. Commit has no callbacks or
 cancellation points and compacts affected child lists without quadratic removals.
 
-Observers, live-range repair, CDATA and custom-element reactions remain
-deferred. No dynamic script scheduling or persistent hosts are added.
+MutationObserver delivery, CDATA and custom-element reactions remain deferred;
+checked live-Range repair is described in the bounded Range section below. No
+dynamic script scheduling or persistent hosts are added.
 Lifecycle normalization feeds final style/title/paint and retained resize
 without reexecution.
 Source: cached `dom`, [normalize](https://dom.spec.whatwg.org/#dom-node-normalize).
@@ -793,8 +795,8 @@ aggregate code-unit result**. All operations share DOM callback/text limits,
 host deadline/cancellation and ownership checks. No new CLR callback or
 cross-tab object is exposed.
 
-Observers/live-range repair, CDATA and full WebIDL Text
-constructors remain deferred. Lifecycle style/title splits preserve content
+MutationObserver delivery, CDATA and full WebIDL Text constructors remain
+deferred. Lifecycle style/title splits preserve content
 and feed final paint; retained resize never reruns splitting.
 Sources: cached `dom`, [splitText](https://dom.spec.whatwg.org/#dom-text-splittext)
 and [wholeText](https://dom.spec.whatwg.org/#dom-text-wholetext).
@@ -831,9 +833,9 @@ and execution deadline/cancellation still apply. Native offset failures use
 TypeError diagnostic, **not yet an IndexSizeError DOMException**.
 No CLR node/string-operation objects cross the bridge.
 
-This remains the existing static DOM subset: no observers, live-range repair,
-custom-element reactions or new
-dynamic script execution. ProcessingInstruction edits update raw data only;
+This remains the existing static DOM subset: no MutationObserver delivery,
+custom-element reactions or new dynamic script execution. Checked live-Range
+repair and the bounded script Range API are described above. ProcessingInstruction edits update raw data only;
 the engine does not implement processing-instruction pseudoattribute parsing
 or reactions. Shared non-element prototypes reject non-CharacterData receivers
 instead of pretending those APIs apply. Lifecycle edits to style/title text
@@ -1037,18 +1039,22 @@ deferred. See cached
 
 ## Bounded live Range
 
-Bound documents expose `document.createRange()` over the committed native
-`DomRange` subset. A new range is collapsed at `(document, 0)`. Its readonly
-`startContainer`, `startOffset`, `endContainer`, `endOffset`, and `collapsed`
-properties are live; `setStart`, `setEnd`, `collapse` (default `toStart=false`)
-and `compareBoundaryPoints` use native DOM ordering and mutation repair.
-`Range` constants are available on the interface object and range prototype.
-`Range` is not constructable. Boundary containers are limited to the supported
-native Document, DocumentFragment, Element, Text, Comment, and
-ProcessingInstruction nodes; DocumentType is rejected. Offsets and comparison
+Bound documents expose the constructable `Range()` constructor and
+`document.createRange()` over the committed native `DomRange` subset. Both
+create a range collapsed at `(document, 0)`. Readonly live properties include
+`startContainer`, `startOffset`, `endContainer`, `endOffset`, `collapsed`, and
+`commonAncestorContainer`. Supported operations are `setStart`, `setEnd`,
+`setStartBefore`, `setStartAfter`, `setEndBefore`, `setEndAfter`, `selectNode`,
+`selectNodeContents`, `collapse` (default `toStart=false)`,
+`compareBoundaryPoints`, `cloneRange`, no-op `detach`, `isPointInRange`,
+`comparePoint`, and `intersectsNode`. The four Range comparison constants are
+available on the interface object and range prototype. Boundary containers are
+limited to native Document, DocumentFragment, Element, Text, Comment, and
+ProcessingInstruction nodes; DocumentType is rejected as a boundary container
+and by `selectNodeContents` (but may itself be selected). Offsets and comparison
 modes use Web IDL unsigned-long/unsigned-short conversion, including UTF-16
-code-unit offsets. Disconnected roots reject comparison rather than producing
-an approximate order.
+code-unit offsets. Disconnected roots return false for point/intersection
+queries and reject comparison rather than producing an approximate order.
 
 The bridge retains at most **1,024 ranges per host**. Range creation and
 subsequent DOM calls install the native operation-wide bounded/cancellable
@@ -1057,17 +1063,18 @@ per-task** traversal/registration/mutation work budgets with TreeWalker and
 NodeIterator. Registration work can exhaust a task before the retention cap.
 The existing **4,096 bridge calls per task**, **1,024 node-wrapper identities
 per host**, callback/text, cancellation, deadline and caught-resource-failure
-latching rules apply. Before a boundary-setting operation commits, both
+latching rules apply. Before a boundary or selection operation commits,
 prospective endpoint identities and ownership are preflighted; an identity or
-native mutation failure cannot publish a partially updated boundary. Adoption
-does not transfer wrapper ownership. Disposal clears the host's strong range
-retention; native registry links remain weak.
+native mutation failure cannot publish partially updated endpoints. Clone
+registration and endpoint identity reservations complete before the wrapper is
+retained. Adoption does not transfer wrapper ownership. Disposal clears the
+host's strong range retention; native registry links remain weak.
 
-Only this subset is bound. Range content extraction/insertion, selection,
-point/intersection queries, contextual fragments, detach and all other Range
-members remain deferred. Errors use the existing bounded bridge mapping, not
-DOMException objects; generated Web IDL constructors/prototypes and unsupported
-node representations remain deferred. See the cached DOM Standard
+Only this subset is bound. Range content extraction/insertion/deletion,
+contextual fragments and all other unlisted Range members remain deferred.
+Errors use the existing bounded bridge mapping, not DOMException objects;
+generated Web IDL and unsupported node representations remain deferred. See
+the cached DOM Standard
 [Range](../specs/cache/dom.html#interface-range) and
 [boundary point algorithms](../specs/cache/dom.html#concept-range-bp).
 
@@ -1808,9 +1815,9 @@ CharacterData edits. SDL dummy and required-confined X11 shell smokes pass,
 presenting 10 and 15 frames respectively. Formatting, editor diagnostics and
 whitespace checks are clean; no owned workers/resource scopes remain.
 All **58 official references** are independently cached/fresh without network
-refresh. Windows/ARM still require native target evidence. Observers,
-live-range/PI pseudoattribute reactions, full WebIDL/DOMException objects
-and persistent script event loops remain deferred.
+refresh. Windows/ARM still require native target evidence. MutationObserver
+delivery, Range content operations, PI pseudoattribute reactions, full
+WebIDL/DOMException objects and persistent script event loops remain deferred.
 
 ## Phase-11n validation outcome
 
@@ -1830,8 +1837,9 @@ SDL dummy and required-confined X11 shell smokes pass, presenting 10 and 15
 frames respectively. Formatting, editor diagnostics and whitespace checks are
 clean; no owned workers/resource scopes remain. All **58 official references**
 are independently cached/fresh without network refresh. Windows/ARM still
-require native target evidence. CDATA, observers/live-range repair,
-normalization, full WebIDL and persistent script event loops remain deferred.
+require native target evidence. CDATA, MutationObserver delivery, remaining
+Range operations, normalization, full WebIDL and persistent script event loops
+remain deferred.
 
 ## Phase-11o validation outcome
 
@@ -1855,9 +1863,9 @@ then an isolated rerun passed without changing any confinement setting.
 
 Formatting, editor diagnostics and whitespace checks are clean. All **58
 official references** are independently cached/fresh without network refresh.
-Windows/ARM still require native target evidence. Observers/live-range repair,
-CDATA, custom-element reactions, full WebIDL and persistent event loops remain
-deferred; page scripting is still opt-in.
+Windows/ARM still require native target evidence. MutationObserver delivery,
+remaining Range operations, CDATA, custom-element reactions, full WebIDL and
+persistent event loops remain deferred; page scripting is still opt-in.
 
 ## Phase-11p validation outcome
 
@@ -1971,8 +1979,9 @@ checks. SDL dummy and required-confined X11 shell smokes pass, presenting 10
 and 15 frames respectively. Formatting, changed-file editor diagnostics and
 whitespace checks are clean; no owned workers/resource scopes remain.
 All **58 official references** are independently fresh without network refresh.
-Native Windows/ARM evidence, full WebIDL, observers/live ranges/custom-element
-reactions and persistent event loops remain deferred; scripting is still opt-in.
+Native Windows/ARM evidence, full WebIDL, MutationObserver delivery, remaining
+Range operations, custom-element reactions and persistent event loops remain
+deferred; scripting is still opt-in.
 
 ## Phase-11u validation outcome
 

@@ -19737,3 +19737,29 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   uncommitted.
 - Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
   Phase 3 und aktuelle Nutzeranweisung.
+
+### KP-679 - Script-Range gepusht
+
+- Dokumentiert am: 2026-11-30, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Das begrenzte scriptseitige Range-Binding wurde als `464a9462`
+  auf `origin/main` gepusht. Der Commit-Hook formatierte das Deferred-Register
+  und die WHATWG-Roadmap und meldete anschliessend keine Probleme. Der
+  Arbeitsbaum war unmittelbar nach dem Push sauber.
+- Naechster Schritt: Weitere begrenzte Range-Boundary- und
+  Inspektionsoperationen werden als getrenntes Inkrement bearbeitet;
+  Implementierung und Verifikation stehen noch aus.
+- Zwischenstand: Laut Implementierungsbericht wurden Konstruktor,
+  Boundary-Auswahl und -Setter, Klonen, Detach, gemeinsamer Vorfahr und
+  Punkt-/Schnittabfragen begrenzt implementiert. Zwoelf gezielte native
+  und 13 scriptseitige Range-Tests, 169 DOM- und 479 Scripting-Tests,
+  Solution-Build mit null Warnungen und Fehlern sowie Formatpruefung
+  bestanden. Der Review genehmigte das Inkrement ohne Befunde. Lokaler und
+  required-confined V8Smoke bestanden ohne Range-spezifischen Smoke-Fall.
+  Der Solution-Volltest bestand mit 18.150 gemeldeten Tests; zwei
+  CPU-Druck-Tests erzeugten Skip-Meldungen trotz null gemeldeter
+  Browser-Skips. Range-Inhaltsoperationen bleiben offen; das Inkrement ist
+  uncommitted.
+- Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3 und aktuelle Nutzeranweisung.

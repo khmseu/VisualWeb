@@ -186,6 +186,10 @@ internal sealed class DomBindings : IDisposable
                 "range-create" => CreateRange(),
                 "range-start-container" or "range-start-offset" or "range-end-container" or "range-end-offset"
                     or "range-collapsed" or "range-set-start" or "range-set-end" or "range-collapse" or "range-compare"
+                    or "range-set-start-before" or "range-set-start-after" or "range-set-end-before"
+                    or "range-set-end-after" or "range-select-node" or "range-select-contents"
+                    or "range-clone" or "range-common-ancestor" or "range-is-point" or "range-compare-point"
+                    or "range-intersects" or "range-detach"
                     => RangeOperation(operation, handle, other, reference, name, value),
                 "iterator-root" or "iterator-reference" or "iterator-pointer" or "iterator-mask" or "iterator-filter"
                     or "iterator-detach" or "iterator-next" or "iterator-previous"
@@ -1141,6 +1145,89 @@ internal sealed class DomBindings : IDisposable
                     var comparison = unchecked((DomRangeBoundaryComparison)(ushort)other);
                     return Observe(range.CompareBoundaryPoints(comparison, source).ToString(CultureInfo.InvariantCulture));
                 }
+            case "range-set-start-before":
+            case "range-set-start-after":
+            case "range-set-end-before":
+            case "range-set-end-after":
+                {
+                    var node = Node(other);
+                    CheckRangeNode(node);
+                    var parent = node.ParentNode;
+                    var candidates = new List<DomNode>();
+                    if (parent is not null)
+                    {
+                        candidates.Add(parent);
+                        candidates.Add(operation is "range-set-start-before" or "range-set-start-after"
+                            ? range.EndContainer : range.StartContainer);
+                    }
+                    var reservation = ReserveRangeIdentities(candidates);
+                    switch (operation)
+                    {
+                        case "range-set-start-before": range.SetStartBefore(node); break;
+                        case "range-set-start-after": range.SetStartAfter(node); break;
+                        case "range-set-end-before": range.SetEndBefore(node); break;
+                        default: range.SetEndAfter(node); break;
+                    }
+                    CheckRangeOwnership(range);
+                    CommitRangeIdentities([range.StartContainer, range.EndContainer], reservation);
+                    return "";
+                }
+            case "range-select-node":
+                {
+                    var node = Node(other);
+                    CheckRangeNode(node);
+                    var parent = node.ParentNode;
+                    var reservation = parent is null ? [] : ReserveRangeIdentities([parent]);
+                    range.SelectNode(node);
+                    CheckRangeOwnership(range);
+                    CommitRangeIdentities([range.StartContainer, range.EndContainer], reservation);
+                    return "";
+                }
+            case "range-select-contents":
+                {
+                    var node = Node(other);
+                    var reservation = ReserveRangeIdentities([node]);
+                    range.SelectNodeContents(node);
+                    CheckRangeOwnership(range);
+                    CommitRangeIdentities([range.StartContainer, range.EndContainer], reservation);
+                    return "";
+                }
+            case "range-common-ancestor":
+                return Identity(range.CommonAncestorContainer);
+            case "range-is-point":
+                {
+                    var node = Node(other);
+                    CheckRangeNode(node);
+                    var offset = uint.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture);
+                    return Observe(range.IsPointInRange(node, offset) ? "true" : "false");
+                }
+            case "range-compare-point":
+                {
+                    var node = Node(other);
+                    CheckRangeNode(node);
+                    var offset = uint.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture);
+                    return Observe(range.ComparePoint(node, offset).ToString(CultureInfo.InvariantCulture));
+                }
+            case "range-intersects":
+                {
+                    var node = Node(other);
+                    CheckRangeNode(node);
+                    return Observe(range.IntersectsNode(node) ? "true" : "false");
+                }
+            case "range-detach":
+                range.Detach();
+                return "";
+            case "range-clone":
+                {
+                    if (ranges.Count >= MaxRanges) { throw new ScriptLimitException("Range retention limit exceeded."); }
+                    var identity = Observe(ranges.Count.ToString(CultureInfo.InvariantCulture))!;
+                    var reservation = ReserveRangeIdentities([range.StartContainer, range.EndContainer]);
+                    CheckWalkerDeadline();
+                    var clone = range.CloneRange();
+                    CommitRangeIdentities([clone.StartContainer, clone.EndContainer], reservation);
+                    ranges.Add(clone);
+                    return identity;
+                }
             default: throw new InvalidOperationException("Unknown private Range operation.");
         }
     }
@@ -1200,7 +1287,10 @@ internal sealed class DomBindings : IDisposable
                 characterBrands = new WeakMap(), textBrands = new WeakMap(), instructionBrands = new WeakMap(),
                 childBrands = new WeakMap(), doctypeBrands = new WeakMap(), hyperlinkBrands = new WeakMap(),
                 baseBrands = new WeakMap(), rangeBrands = new WeakMap();
-            const Range = function(){throw new TypeErrorCtor('Illegal constructor');},
+            const Range = function(){
+                if (!new.target) throw new TypeErrorCtor('Range constructor requires new');
+                return createRangeFacade();
+            },
                 rangePrototype = Range.prototype;
             const mapGet = Map.prototype.get, mapSet = Map.prototype.set;
             const brandGet = WeakMap.prototype.get, brandSet = WeakMap.prototype.set;
@@ -1340,6 +1430,12 @@ internal sealed class DomBindings : IDisposable
                 }
                 return wrapper;
             };
+            const rangeFacade = id => {
+                const range = create(rangePrototype);
+                apply(brandSet, rangeBrands, range, id);
+                return range;
+            };
+            const createRangeFacade = () => rangeFacade(+call('range-create', 0));
             const walkerBrands = new WeakMap(), walkerPrototype = create(null);
             const walkerBrand = receiver => {
                 const id = apply(brandGet, walkerBrands, receiver);
@@ -1410,10 +1506,11 @@ internal sealed class DomBindings : IDisposable
             for (const [property, operation] of [
                 ['startContainer', 'range-start-container'], ['startOffset', 'range-start-offset'],
                 ['endContainer', 'range-end-container'], ['endOffset', 'range-end-offset'],
-                ['collapsed', 'range-collapsed']
+                ['collapsed', 'range-collapsed'], ['commonAncestorContainer', 'range-common-ancestor']
             ]) define(rangePrototype, property, {enumerable: true, get() {
                 const result = call(operation, rangeBrand(this));
                 return property === 'startContainer' || property === 'endContainer'
+                    || property === 'commonAncestorContainer'
                     ? wrap(result) : property === 'collapsed' ? result === 'true' : +result;
             }});
             for (const [name, value] of [
@@ -1432,6 +1529,14 @@ internal sealed class DomBindings : IDisposable
                 const nodeId = brand(node), convertedOffset = (+offset) >>> 0;
                 call('range-set-end', id, string(convertedOffset), nodeId);
             }});
+            for (const [method, operation] of [
+                ['setStartBefore', 'range-set-start-before'], ['setStartAfter', 'range-set-start-after'],
+                ['setEndBefore', 'range-set-end-before'], ['setEndAfter', 'range-set-end-after'],
+                ['selectNode', 'range-select-node'], ['selectNodeContents', 'range-select-contents']
+            ]) define(rangePrototype, method, {enumerable: true, value: function(node) {
+                const id = rangeBrand(this); required(arguments.length, 1);
+                call(operation, id, '', brand(node));
+            }});
             define(rangePrototype, 'collapse', {enumerable: true, value: function() {
                 const id = rangeBrand(this);
                 const toStart = arguments[0];
@@ -1442,6 +1547,26 @@ internal sealed class DomBindings : IDisposable
                 const id = rangeBrand(this); required(arguments.length, 2);
                 const convertedHow = (+how) & 0xFFFF, sourceId = rangeBrand(sourceRange);
                 return +call('range-compare', id, '', convertedHow, sourceId);
+            }});
+            define(rangePrototype, 'cloneRange', {enumerable: true, value: function() {
+                return rangeFacade(+call('range-clone', rangeBrand(this)));
+            }});
+            define(rangePrototype, 'detach', {enumerable: true, value: function() {
+                call('range-detach', rangeBrand(this));
+            }});
+            define(rangePrototype, 'isPointInRange', {enumerable: true, value: function(node, offset) {
+                const id = rangeBrand(this); required(arguments.length, 2);
+                const nodeId = brand(node), convertedOffset = (+offset) >>> 0;
+                return call('range-is-point', id, string(convertedOffset), nodeId) === 'true';
+            }});
+            define(rangePrototype, 'comparePoint', {enumerable: true, value: function(node, offset) {
+                const id = rangeBrand(this); required(arguments.length, 2);
+                const nodeId = brand(node), convertedOffset = (+offset) >>> 0;
+                return +call('range-compare-point', id, string(convertedOffset), nodeId);
+            }});
+            define(rangePrototype, 'intersectsNode', {enumerable: true, value: function(node) {
+                const id = rangeBrand(this); required(arguments.length, 1);
+                return call('range-intersects', id, '', brand(node)) === 'true';
             }});
             freeze(rangePrototype);
             freeze(Range);
@@ -1803,9 +1928,7 @@ internal sealed class DomBindings : IDisposable
             }});
             define(document, 'createRange', {enumerable: true, value: function() {
                 documentBrand(this);
-                const id = +call('range-create', 0), range = create(rangePrototype);
-                apply(brandSet, rangeBrands, range, id);
-                return range;
+                return createRangeFacade();
             }});
             for (const [method, operation, cursorPrototype, cursorBrands, iterator] of [
                 ['createTreeWalker', 'walker-create', walkerPrototype, walkerBrands, false],

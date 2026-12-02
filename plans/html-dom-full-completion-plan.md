@@ -138,10 +138,17 @@ record of its completed, bounded scope.
      iterator-aware mutations, plus existing callback/text/identity budgets.
      Creation charges registration work; caught failures inside callbacks
      prevent publication and latch task failure. Disposal clears host retention.
-     A native live Range foundation supports validated boundaries, collapse,
-     comparison and atomic mutation repair; Range content operations and its
-     script binding remain unimplemented. MutationObserver and DOMException
-     objects remain deferred. See the cached DOM Standard
+     The native live Range foundation now also supports atomic node/content
+     selection, before/after boundaries, cloning, common-ancestor lookup and
+     point/intersection queries over represented node types. The bounded
+     script binding exposes the `Range()` constructor and `document.createRange`,
+     live endpoint/collapsed/common-ancestor properties, supported boundary
+     setters/selection, collapse/comparison, clone/no-op detach, point/
+     intersection queries and constants. It shares operation-wide cancellable
+     mutation preflight and wrapper identity/ownership guards. Content
+     extraction/insertion/deletion, contextual fragments, other Range
+     operations, MutationObserver and DOMException objects remain deferred.
+     See the cached DOM Standard
      [Traversal](../specs/cache/dom.html#traversal),
      [NodeFilter](../specs/cache/dom.html#interface-nodefilter),
      [TreeWalker](../specs/cache/dom.html#interface-treewalker) and
@@ -165,19 +172,21 @@ record of its completed, bounded scope.
      normalization, adoption, exact exceptions/reentrancy, brands/privacy,
      shared exact registration/traversal/mutation/callback quotas, atomic
      failure, cancellation/deadline, identity publication and cleanup.
-     Native Range tests cover boundary validation and ordering, live repair,
-     UTF-16 offsets, shared work limits, cancellation and atomic failure.
-     Script Range tests cover defaults, Web IDL conversion/branding,
-     cross-root comparison, endpoint identity/ownership, live mutation repair,
-     exact shared work, cancellation, atomic failure and disposal.
+     Native Range tests cover boundary validation/order, selection and
+     before/after offsets, detached roots and doctype cases, UTF-16 point
+     queries, common ancestors/intersections, independent live clones,
+     exact work failure boundaries, cancellation and atomicity. Script Range
+     tests cover constructor/defaults, Web IDL conversion/branding, selection,
+     point/intersection/root semantics, clone independence/live repair,
+     endpoint identity/ownership, exact shared Range/NodeIterator work,
+     cancellation, atomic failure, retention and disposal.
    - **Steps:** The bounded TreeWalker filter increment, native NodeIterator
      repair prerequisite and bounded script NodeIterator are implemented.
-     The native Range foundation and the bounded script binding for
-     `document.createRange`, live endpoints, boundary setting, collapse,
-     comparison and constants are implemented with shared mutation preflight.
-     Remaining Range operations and MutationObserver require separate
-     increments; establish their integration with all relevant mutation paths
-     before claiming either interface is complete.
+     The native and bounded script Range foundations—including boundary/
+     selection/point inspection, clone/detach and live mutation repair—are
+     implemented with shared mutation preflight. Range content operations,
+     contextual fragments, remaining Range members and MutationObserver
+     require separate increments; no full Range or DOM conformance is claimed.
 
 4. **Phase 4: Reveal and form interaction** — HDF-014 and HDF-013; high.
    - **Objective:** Add hidden-until-found ancestor reveal and `beforematch`,
