@@ -35,9 +35,10 @@ node types: Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is rejected as a boundary container.
 Boundary offsets are validated against child counts or UTF-16 CharacterData
 length; selection, inspection, cloning, collapse, tree-order comparison and
-Text-only stringification and native `DeleteContents` are implemented.
-Deletion preflights selected nodes, CharacterData edits, live ranges and
-NodeIterator repair in one mutation plan before any writes. Stringification follows live UTF-16
+Text-only stringification, native `DeleteContents` and native `InsertNode` are implemented.
+Deletion and insertion preflight selected nodes, CharacterData edits, live ranges and
+NodeIterator repair in one mutation plan before any writes. Insertion supports
+Text splitting, node moves and DocumentFragment insertion. Stringification follows live UTF-16
 boundaries, excludes comments and processing instructions, and charges the
 internal traversal scope when installed.
 Weak range registrations are repaired transactionally by the

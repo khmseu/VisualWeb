@@ -64,7 +64,7 @@ public abstract partial class DomNode
             return false;
         }
 
-        private int Index(List<DomNode> list, DomNode node)
+        internal int Index(List<DomNode> list, DomNode node)
         {
             for (var index = 0; index < list.Count; index++)
             {
@@ -177,6 +177,11 @@ public abstract partial class DomNode
         internal void SetRangePoint(DomRange range, DomNode node, int offset)
         {
             RangeRegistry(range.RegisteredDocument).Get(range, Budget).SetPoint(node, offset, Budget);
+        }
+
+        internal void SetRangeEndIfCollapsed(DomRange range, DomNode node, int offset)
+        {
+            RangeRegistry(range.RegisteredDocument).Get(range, Budget).SetEndIfCollapsed(node, offset, Budget);
         }
 
         internal void Remove(DomNode node, int? knownIndex = null)
@@ -401,8 +406,23 @@ public abstract partial class DomNode
                 node.Data.AsSpan(offset + count)));
         }
 
-        internal void SplitText(DomText node, DomText suffix, int offset)
-            => RangeRegistry(Document(node)).SplitText(node, suffix, offset, Budget);
+        internal DomText SplitTextNode(DomText node, int offset)
+        {
+            var suffix = Document(node).CreateTextNode(node.Data[offset..]);
+            if (Parent(node) is { } parent)
+            {
+                Insert(parent, suffix, Sibling(node, true));
+                var index = Index(Children(parent), node);
+                if (index < 0) { throw new DomException(DomError.InvalidState, "Split node is absent from its parent."); }
+                RangeRegistry(Document(node)).SplitText(node, suffix, offset, parent, index + 1, Budget);
+                UpdateText(node, node.Data[..offset]);
+            }
+            else
+            {
+                ReplaceData(node, offset, node.Length - offset, "");
+            }
+            return suffix;
+        }
 
         internal void MergeText(DomText removed, DomText survivor, int survivorLength, DomNode parent, int index)
             => RangeRegistry(Document(removed)).MergeText(removed, survivor, survivorLength, parent, index, Budget);

@@ -413,6 +413,27 @@ public sealed class DomRangeBindingTests
     }
 
     [Fact]
+    public void TextSplittingRepairsParentAndDetachedRangeBoundaries()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root=document.createElement('root'), text=document.createTextNode('abcd');
+                root.appendChild(text);
+                const range=document.createRange();
+                range.setStart(root,1);
+                text.splitText(2);
+                if(range.startOffset!==2 || range.endOffset!==2) return false;
+                const detached=document.createTextNode('abcd');
+                range.setStart(detached,3);
+                const suffix=detached.splitText(2);
+                return range.startContainer===detached && range.endContainer===detached &&
+                    range.startOffset===2 && range.endOffset===2 && suffix.data==='cd';
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
     public void BoundEndpointsStayLiveAcrossDataSplitNormalizeAndTreeMutations()
     {
         using var host = new V8ScriptHost(document: new DomDocument());

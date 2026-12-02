@@ -16,7 +16,7 @@ public enum DomRangeBoundaryComparison
 /// <remarks>
 /// Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-range"/>.
 /// The subset includes boundary selection, point inspection, stringification
-/// and deletion. Other content and contextual-fragment operations remain unsupported.
+/// deletion and native insertion. Other content and contextual-fragment operations remain unsupported.
 /// </remarks>
 public sealed class DomRange
 {
@@ -207,6 +207,38 @@ public sealed class DomRange
     /// <summary>Delete the selected contents and collapse this live range.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-deletecontents"/>.</remarks>
     public void DeleteContents() => DeleteContents(null, null, null);
+
+    /// <summary>Insert a node at the start, splitting Text and repairing live ranges atomically.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-insertnode"/>.
+    /// Fragment children and moved nodes are inserted using the same bounded mutation plan.</remarks>
+    public void InsertNode(DomNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var plan = new DomNode.MutationPlan();
+        var start = StartContainerValue;
+        if (start is DomComment or DomProcessingInstruction || ReferenceEquals(start, node)
+            || (start is DomText && plan.Parent(start) is null))
+        {
+            throw new DomException(DomError.HierarchyRequest, "The Range start cannot accept this insertion.");
+        }
+
+        DomNode? reference = start is DomText ? start
+            : StartOffsetValue < plan.Children(start).Count ? plan.Children(start)[StartOffsetValue] : null;
+        var parent = reference is null ? start : plan.Parent(reference)
+            ?? throw new DomException(DomError.InvalidState, "Range reference has no parent.");
+        var validationReference = ReferenceEquals(node, reference) ? plan.Sibling(node, true) : reference;
+        plan.ValidateInsertion(parent, node, validationReference, null);
+        if (start is DomText text) { reference = plan.SplitTextNode(text, StartOffsetValue); }
+        if (ReferenceEquals(node, reference)) { reference = plan.Sibling(node, true); }
+        plan.Remove(node);
+        var siblings = plan.Children(parent);
+        var index = reference is null ? siblings.Count : plan.Index(siblings, reference);
+        if (index < 0) { throw new DomException(DomError.InvalidState, "Range reference is absent from its parent."); }
+        var newOffset = checked(index + (node is DomDocumentFragment ? plan.Children(node).Count : 1));
+        plan.Insert(parent, node, reference);
+        plan.SetRangeEndIfCollapsed(this, parent, newOffset);
+        plan.Commit();
+    }
 
     internal void DeleteContents(Action<DomNode>? reserveBoundary, Action<int>? checkStorage, Action? beforeCommit)
     {
@@ -534,9 +566,10 @@ internal sealed class DomRangeRegistryPlan
         foreach (var state in states) { budget.Consume(); state.ReplaceData(node, offset, count, insertedLength, budget); }
     }
 
-    internal void SplitText(DomText node, DomText suffix, int offset, DomNodeIterator.MutationBudget budget)
+    internal void SplitText(DomText node, DomText suffix, int offset, DomNode parent, int parentOffset,
+        DomNodeIterator.MutationBudget budget)
     {
-        foreach (var state in states) { budget.Consume(); state.SplitText(node, suffix, offset, budget); }
+        foreach (var state in states) { budget.Consume(); state.SplitText(node, suffix, offset, parent, parentOffset, budget); }
     }
 
     internal void MergeText(DomText removed, DomText survivor, int survivorLength, DomNode parent, int index,
@@ -661,6 +694,16 @@ internal sealed class DomRangeState
         StartOffset = EndOffset = offset;
     }
 
+    internal void SetEndIfCollapsed(DomNode node, int offset, DomNodeIterator.MutationBudget budget)
+    {
+        budget.Consume();
+        if (ReferenceEquals(StartContainer, EndContainer) && StartOffset == EndOffset)
+        {
+            EndContainer = node;
+            EndOffset = offset;
+        }
+    }
+
     internal void Remove(DomNode removed, DomNode parent, int index, DomNode.MutationPlan tree)
     {
         tree.Budget.Consume();
@@ -698,14 +741,17 @@ internal sealed class DomRangeState
         }
     }
 
-    internal void SplitText(DomText node, DomText suffix, int offset, DomNodeIterator.MutationBudget budget)
+    internal void SplitText(DomText node, DomText suffix, int offset, DomNode parent, int parentOffset,
+        DomNodeIterator.MutationBudget budget)
     {
         budget.Consume();
         if (ReferenceEquals(StartContainer, node) && StartOffset > offset)
         { StartContainer = suffix; StartOffset -= offset; }
+        else if (ReferenceEquals(StartContainer, parent) && StartOffset == parentOffset) { StartOffset++; }
         budget.Consume();
         if (ReferenceEquals(EndContainer, node) && EndOffset > offset)
         { EndContainer = suffix; EndOffset -= offset; }
+        else if (ReferenceEquals(EndContainer, parent) && EndOffset == parentOffset) { EndOffset++; }
     }
 
     internal void MergeText(DomText removed, DomText survivor, int survivorLength, DomNode parent, int index,

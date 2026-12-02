@@ -503,7 +503,8 @@ ProcessingInstruction; DocumentType is explicitly rejected as a boundary
 container): document creation, validated start/end boundaries, collapse,
 boundary-point comparison, parent-relative selection, clone, common-ancestor
 lookup, point/intersection queries, Text-only stringification and native
-`DeleteContents`. Deletion preflights all selected nodes, CharacterData edits,
+`DeleteContents` and `InsertNode`. Insertion supports Text splitting, moves and
+DocumentFragments. Both content operations preflight tree and CharacterData edits,
 live ranges and NodeIterator repair before committing. Live repair is preflighted across
 checked insertion/removal/replacement/moves/adoption, CharacterData
 replacement, `splitText` and `normalize`. Registered ranges share the existing
@@ -524,7 +525,7 @@ budgets; it excludes Comment and ProcessingInstruction data. Script deletion
 preflights the resulting boundary identity, deadline and each edited
 CharacterData storage value (65,536 UTF-16 units) before native commit. The host retains
 ranges strongly only for their bounded lifetime; native registry links are
-weak. Content extraction/insertion, contextual-fragment operations
+weak. Content extraction, script Range insertion, contextual-fragment operations
 and other unlisted Range operations, plus MutationObserver, remain deferred.
 DOMException objects, generated Web IDL and unsupported node representations
 are not implied. No conformance claim beyond the documented subset is made.
@@ -553,7 +554,7 @@ weakening the public API. Node/attribute case folding is ASCII-only.
 Child and attribute collections have read-only public views; node/data/attribute
 mutations remain explicit. These objects are **not thread-safe** and must not be
 shared between tabs, passed over IPC or treated as security principals.
-MutationObserver, native event machinery, Range content operations and other
+MutationObserver, native event machinery, remaining Range content operations and other
 unlisted Range script bindings, shadow DOM, namespace-aware APIs, most special
 element behavior and full generated Web IDL are deferred. Additional
 table/select template algorithms remain unsupported.

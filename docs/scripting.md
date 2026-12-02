@@ -1000,6 +1000,8 @@ Removal repairs the live reference and active candidate pointers, including
 the before-pointer following-node and after-pointer previous-descendant cases.
 Replacement, moves, fragment transfer, textContent/title, markup replacement,
 splitText and normalization use the committed native repair algorithms.
+Splitting updates parent boundaries immediately after an attached Text node;
+for detached Text, boundaries remain in the shortened original node.
 Detached roots remain usable; foreign/adopted roots and references reject
 every member. Native adoption/removal outside a script task remains observable
 but does not transfer wrapper or host ownership.

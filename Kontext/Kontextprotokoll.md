@@ -19865,3 +19865,35 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [DOM-Standard](../specs/cache/dom.html#dom-range-deletecontents),
   [Script-Binding](../src/Engine/Engine.Scripting/DomBindings.cs),
   [DomRange](../src/Engine/Engine.Dom/DomRange.cs) und Testausgaben.
+
+### KP-686 - Script-Inhaltsloeschung gepusht
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Das Script-Binding fuer Range-Inhaltsloeschung wurde als `406f97e3`
+  nach `origin/main` gepusht; der Commit-Hook meldete keine Probleme. Der
+  Arbeitsbaum war unmittelbar danach sauber.
+- Naechstes Inkrement: Native transaktionale Range-Einfuegung anhand des
+  DOM-Standards; das Script-Binding bleibt zunaechst getrennt.
+- Quellen: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3 und aktuelle Nutzeranweisung.
+
+### KP-687 - Native Range-Einfuegung
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Belegt: Native `InsertNode` nutzt einen gemeinsamen transaktionalen
+  Mutationsplan fuer Vorvalidierung, Textsplit, Verschieben bzw. Fragment,
+  Iterator- und Range-Reparaturen und den Endpunkt kollabierter Ranges.
+  Der gemeinsame Split repariert nun Parent-Boundaries und behaelt detached
+  Text-Boundaries im verkuerzten Original. Script-Range-Insertion ist nicht
+  implementiert.
+- Validierung: Solution-Build, 182 DOM- und 488 Scripting-Tests,
+  Formatpruefung sowie lokaler und confined V8Smoke bestanden. Der
+  Solution-Volltest meldete 18.172 bestandene Tests; zwei CPU-Druck-Tests
+  gaben Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Arbeit
+  uncommitted.
+- Quellen: [DOM-Standard](../specs/cache/dom.html#concept-range-insert),
+  [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
+  [Range-Tests](../tests/Engine.Dom.Tests/RangeTests.cs),
+  [Script-Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs).

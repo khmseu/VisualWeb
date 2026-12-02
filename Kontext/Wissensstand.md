@@ -372,7 +372,14 @@ CharacterData-Speichergrenze und Deadline. Solution-Build, 176 DOM- und
 487 Scripting-Tests, Formatpruefung und lokaler/required-confined V8Smoke
 bestanden. Der Solution-Volltest bestand mit 18.165 gemeldeten Tests; zwei
 CPU-Druck-Tests erzeugten Skip-Meldungen trotz null gemeldeter Browser-Skips.
-Das neue Inkrement ist uncommitted; Inhaltsextraktion, Kontextfragmente und
+Das Script-Inkrement wurde als `406f97e3` auf `origin/main` gepusht. Die
+anschliessende native Range-Einfuegung unterstuetzt Textsplits, Verschiebungen
+und Fragmente mit transaktionaler Vorpruefung und korrigiert angehaengte
+Parent- sowie detached Text-Boundaries beim Split. Solution-Build, 182 DOM-
+und 488 Scripting-Tests, Formatpruefung und beide V8-Smokes bestanden. Der
+Solution-Volltest meldete 18.172 bestandene Tests; zwei CPU-Druck-Tests gaben
+Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Das Inkrement ist
+uncommitted; Script-Insertion, Inhaltsextraktion, Kontextfragmente und
 MutationObserver bleiben offen.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
@@ -386,7 +393,9 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-682](./Kontextprotokoll.md#kp-682---range-stringifizierung-gepusht) und
 [KP-683](./Kontextprotokoll.md#kp-683---native-range-inhaltsloeschung) und
 [KP-684](./Kontextprotokoll.md#kp-684---native-inhaltsloeschung-gepusht) und
-[KP-685](./Kontextprotokoll.md#kp-685---script-range-inhaltsloeschung).
+[KP-685](./Kontextprotokoll.md#kp-685---script-range-inhaltsloeschung) und
+[KP-686](./Kontextprotokoll.md#kp-686---script-inhaltsloeschung-gepusht) und
+[KP-687](./Kontextprotokoll.md#kp-687---native-range-einfuegung).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

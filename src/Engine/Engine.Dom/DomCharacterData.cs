@@ -67,12 +67,8 @@ public sealed class DomText : DomCharacterData
     public DomText SplitText(uint offset)
     {
         var plan = new MutationPlan();
-        var remainder = SubstringData(offset, uint.MaxValue);
-        var prefix = SubstringData(0, offset);
-        var created = NodeDocument.CreateTextNode(remainder);
-        plan.SplitText(this, created, (int)offset);
-        if (plan.Parent(this) is { } parent) { plan.Insert(parent, created, plan.Sibling(this, true)); }
-        plan.UpdateText(this, prefix);
+        if (offset > Length) { throw new DomException(DomError.IndexSize, "CharacterData offset exceeds its length."); }
+        var created = plan.SplitTextNode(this, (int)offset);
         plan.Commit();
         return created;
     }

@@ -5,6 +5,228 @@ namespace VisualWeb.Engine.Dom.Tests;
 public sealed class RangeTests
 {
     [Fact]
+    public void InsertNodeSplitsTextAndRepairsRangesAtBothTextAndParentBoundaries()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("A\U0001F600B");
+        root.AppendChild(text);
+        var range = document.CreateRange();
+        range.SetStart(text, 2);
+        var other = document.CreateRange();
+        other.SetStart(text, 3);
+        other.SetEnd(root, 1);
+        var inserted = document.CreateElement("inserted");
+
+        range.InsertNode(inserted);
+
+        var suffix = Assert.IsType<DomText>(root.ChildNodes[2]);
+        Assert.Equal("A\uD83D", text.Data);
+        Assert.Equal("\uDE00B", suffix.Data);
+        Assert.Equal([text, inserted, suffix], root.ChildNodes);
+        Assert.Same(text, range.StartContainer);
+        Assert.Equal(2, range.StartOffset);
+        Assert.Same(root, range.EndContainer);
+        Assert.Equal(2, range.EndOffset);
+        Assert.Same(suffix, other.StartContainer);
+        Assert.Equal(1, other.StartOffset);
+        Assert.Equal(3, other.EndOffset);
+    }
+
+    [Fact]
+    public void InsertNodeMovesFragmentsAndUsesCollapsedStateAfterRemoval()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var a = document.CreateElement("a");
+        var b = document.CreateElement("b");
+        root.AppendChild(a);
+        root.AppendChild(b);
+        var range = document.CreateRange();
+        range.SetStart(root, 1);
+        range.SetEnd(b, 0);
+        var iterator = document.CreateNodeIterator(root);
+        Assert.Same(root, iterator.NextNode());
+        Assert.Same(a, iterator.NextNode());
+        Assert.Same(b, iterator.NextNode());
+
+        range.InsertNode(b);
+        Assert.Equal([a, b], root.ChildNodes);
+        Assert.Same(root, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        Assert.Same(root, range.EndContainer);
+        Assert.Equal(2, range.EndOffset);
+        Assert.Same(a, iterator.ReferenceNode);
+
+        var foreign = new DomDocument();
+        var fragment = foreign.CreateDocumentFragment();
+        var first = foreign.CreateElement("first");
+        var second = foreign.CreateElement("second");
+        fragment.AppendChild(first);
+        fragment.AppendChild(second);
+        range.Collapse();
+        range.InsertNode(fragment);
+        Assert.Equal([a, first, second, b], root.ChildNodes);
+        Assert.Empty(fragment.ChildNodes);
+        Assert.Same(document, first.OwnerDocument);
+        Assert.Same(document, fragment.OwnerDocument);
+        Assert.Equal(1, range.StartOffset);
+        Assert.Equal(3, range.EndOffset);
+
+        range.Collapse();
+        range.InsertNode(document.CreateDocumentFragment());
+        Assert.True(range.Collapsed);
+        Assert.Equal(1, range.StartOffset);
+    }
+
+    [Fact]
+    public void InsertNodeValidatesDocumentSelfReferenceAndPreservesNoncollapsedEndpoints()
+    {
+        var document = new DomDocument();
+        var doctype = document.CreateDocumentType("html");
+        var root = document.CreateElement("html");
+        document.AppendChild(doctype);
+        document.AppendChild(root);
+        var range = document.CreateRange();
+        range.SetStart(document, 0);
+        range.InsertNode(doctype);
+        Assert.Equal([doctype, root], document.ChildNodes);
+        Assert.Equal(0, range.StartOffset);
+        Assert.Equal(1, range.EndOffset);
+
+        var text = document.CreateTextNode("abcd");
+        root.AppendChild(text);
+        range.SetStart(text, 1);
+        range.SetEnd(text, 3);
+        range.InsertNode(document.CreateElement("child"));
+        Assert.Same(text, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        var suffix = Assert.IsType<DomText>(root.ChildNodes[2]);
+        Assert.Same(suffix, range.EndContainer);
+        Assert.Equal(2, range.EndOffset);
+    }
+
+    [Fact]
+    public void InsertNodeRejectsInvalidHierarchyBeforeSplittingOrMoving()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abc");
+        document.AppendChild(root);
+        root.AppendChild(text);
+        var range = document.CreateRange();
+        range.SetStart(text, 1);
+        Assert.Equal(DomError.HierarchyRequest, Assert.Throws<DomException>(() => range.InsertNode(root)).Error);
+        Assert.Equal("abc", text.Data);
+        Assert.Equal([text], root.ChildNodes);
+        Assert.True(range.Collapsed);
+        Assert.Equal(DomError.HierarchyRequest, Assert.Throws<DomException>(() => range.InsertNode(text)).Error);
+
+        var detached = document.CreateTextNode("abc");
+        range.SetStart(detached, 1);
+        Assert.Equal(DomError.HierarchyRequest, Assert.Throws<DomException>(
+            () => range.InsertNode(document.CreateElement("x"))).Error);
+        var comment = document.CreateComment("abc");
+        range.SetStart(comment, 1);
+        Assert.Equal(DomError.HierarchyRequest, Assert.Throws<DomException>(
+            () => range.InsertNode(document.CreateElement("x"))).Error);
+
+        range.SetStart(document, 0);
+        Assert.Equal(DomError.HierarchyRequest, Assert.Throws<DomException>(
+            () => range.InsertNode(document.CreateTextNode("x"))).Error);
+        Assert.Same(root, document.DocumentElement);
+    }
+
+    [Fact]
+    public void InsertNodePreflightsEveryWorkBoundaryAndCancellationAtomically()
+    {
+        var fixture = InsertionFixture();
+        var measured = new DomNodeIterator.TraversalWork(100_000);
+        using (DomNodeIterator.BeginMutationPreflight(100_000, measured, TestContext.Current.CancellationToken))
+        {
+            fixture.Range.InsertNode(fixture.Moved);
+        }
+        Assert.True(measured.Used > 0);
+        for (var limit = 0; limit < measured.Used; limit++)
+        {
+            fixture = InsertionFixture();
+            var work = new DomNodeIterator.TraversalWork(limit);
+            using (DomNodeIterator.BeginMutationPreflight(limit, work, TestContext.Current.CancellationToken))
+            {
+                Assert.Throws<InvalidOperationException>(() => fixture.Range.InsertNode(fixture.Moved));
+            }
+            Assert.Equal(limit, work.Used);
+            Assert.Equal([fixture.Text, fixture.Moved], fixture.Root.ChildNodes);
+            Assert.Equal("abcd", fixture.Text.Data);
+            Assert.Same(fixture.Text, fixture.Range.StartContainer);
+            Assert.Equal(2, fixture.Range.StartOffset);
+            Assert.True(fixture.Range.Collapsed);
+            Assert.Same(fixture.Moved, fixture.Other.StartContainer);
+            Assert.Same(fixture.Moved, fixture.Iterator.ReferenceNode);
+        }
+        fixture = InsertionFixture();
+        using (DomNodeIterator.BeginMutationPreflight(measured.Used, new(measured.Used), TestContext.Current.CancellationToken))
+        {
+            fixture.Range.InsertNode(fixture.Moved);
+        }
+        Assert.Equal("ab", fixture.Text.Data);
+        Assert.Equal(3, fixture.Root.ChildNodes.Count);
+        Assert.Same(fixture.Moved, fixture.Root.ChildNodes[1]);
+        Assert.Equal("cd", Assert.IsType<DomText>(fixture.Root.ChildNodes[2]).Data);
+        fixture = InsertionFixture();
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        using (DomNodeIterator.BeginMutationPreflight(100_000, new(100_000), canceled.Token))
+        {
+            Assert.Throws<OperationCanceledException>(() => fixture.Range.InsertNode(fixture.Moved));
+        }
+        Assert.Equal([fixture.Text, fixture.Moved], fixture.Root.ChildNodes);
+        Assert.Equal("abcd", fixture.Text.Data);
+    }
+
+    [Fact]
+    public void SplitTextRepairsParentAndDetachedBoundaries()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abcd");
+        root.AppendChild(text);
+        var range = document.CreateRange();
+        range.SetStart(root, 1);
+        text.SplitText(2);
+        Assert.Equal(2, range.StartOffset);
+        Assert.Equal(2, range.EndOffset);
+
+        var detached = document.CreateTextNode("abcd");
+        range.SetStart(detached, 3);
+        var suffix = detached.SplitText(2);
+        Assert.Same(detached, range.StartContainer);
+        Assert.Equal(2, range.StartOffset);
+        Assert.True(range.Collapsed);
+        Assert.Equal("cd", suffix.Data);
+    }
+
+    private static (DomElement Root, DomText Text, DomElement Moved, DomRange Range,
+        DomRange Other, DomNodeIterator Iterator) InsertionFixture()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abcd");
+        var moved = document.CreateElement("moved");
+        root.AppendChild(text);
+        root.AppendChild(moved);
+        var range = document.CreateRange();
+        range.SetStart(text, 2);
+        var other = document.CreateRange();
+        other.SetStart(moved, 0);
+        var iterator = document.CreateNodeIterator(root);
+        iterator.NextNode();
+        iterator.NextNode();
+        iterator.NextNode();
+        return (root, text, moved, range, other, iterator);
+    }
+
+    [Fact]
     public void DeleteContentsRepairsRangesAndIteratorAcrossPartiallySelectedSubtrees()
     {
         var fixture = DeletionFixture();
