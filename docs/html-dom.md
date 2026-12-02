@@ -503,12 +503,15 @@ ProcessingInstruction; DocumentType is explicitly rejected as a boundary
 container): document creation, validated start/end boundaries, collapse,
 boundary-point comparison, parent-relative selection, clone, common-ancestor
 lookup, point/intersection queries, Text-only stringification and native
-`DeleteContents`, `InsertNode` and `CloneContents`. Cloning returns a detached
+`DeleteContents`, `InsertNode`, `CloneContents` and `ExtractContents`. Cloning returns a detached
 fragment with partial ancestor copies, UTF-16 CharacterData slices and deep
 copies of contained nodes, including template content; a contained doctype
 is rejected. Insertion supports Text splitting, moves and
 DocumentFragments. Deletion and insertion preflight tree and CharacterData edits,
-live ranges and NodeIterator repair before committing. Live repair is preflighted across
+live ranges and NodeIterator repair before committing. Extraction moves fully
+contained nodes into a detached fragment, copies partial ancestors and UTF-16
+CharacterData, rejects contained doctypes and atomically repairs live cursors.
+Live repair is preflighted across
 checked insertion/removal/replacement/moves/adoption, CharacterData
 replacement, `splitText` and `normalize`. Registered ranges share the existing
 internal operation-wide mutation work and cancellation scope; repair and
@@ -532,7 +535,7 @@ the same atomic native commit. Script cloning checks copied payloads, result
 identity and the shared work/text/deadline limits before publishing its detached
 fragment. The host retains
 ranges strongly only for their bounded lifetime; native registry links are
-weak. Content extraction, contextual-fragment operations
+weak. Script content extraction, contextual-fragment operations
 and other unlisted Range operations, plus MutationObserver, remain deferred.
 DOMException objects, generated Web IDL and unsupported node representations
 are not implied. No conformance claim beyond the documented subset is made.

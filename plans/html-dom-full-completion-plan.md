@@ -141,9 +141,11 @@ record of its completed, bounded scope.
      The native live Range foundation now also supports atomic node/content
      selection, before/after boundaries, cloning, common-ancestor lookup and
      point/intersection queries, Text-only stringification and transactional
-     native `DeleteContents`, `InsertNode` and `CloneContents` over represented node types.
+     native `DeleteContents`, `InsertNode`, `CloneContents` and `ExtractContents` over represented node types.
      Cloning returns detached partial-ancestor and contained-subtree copies,
-     including template contents; contained doctypes are rejected.
+     including template contents; contained doctypes are rejected. Extraction
+     moves fully contained nodes, copies partial boundary structure and repairs
+     live ranges and iterators transactionally.
      Insertion preflights Text splits, node moves, fragments and live repairs
      together before publishing. The bounded
      script binding exposes the `Range()` constructor and `document.createRange`,
@@ -157,7 +159,7 @@ record of its completed, bounded scope.
      Stringification uses the
      shared traversal/text budgets and a 65,536 UTF-16-unit output limit. It shares operation-wide cancellable
      mutation preflight and wrapper identity/ownership guards. Content
-     extraction, contextual fragments, other Range
+     extraction binding, contextual fragments, other Range
      operations, MutationObserver and DOMException objects remain deferred.
      See the cached DOM Standard
      [Traversal](../specs/cache/dom.html#traversal),
@@ -186,7 +188,7 @@ record of its completed, bounded scope.
      Native Range tests cover boundary validation/order, selection and
      before/after offsets, detached roots and doctype cases, UTF-16 point
      queries, common ancestors/intersections, independent live clones and
-     Text stringification, native content cloning, content deletion and insertion, live repair and atomic work failures,
+     Text stringification, native content cloning and extraction, content deletion and insertion, live repair and atomic work failures,
      exact work failure boundaries, cancellation and atomicity. Script Range
      tests cover constructor/defaults, Web IDL conversion/branding, selection,
      point/intersection/root semantics, clone independence/live repair,
@@ -199,7 +201,8 @@ record of its completed, bounded scope.
      The native and bounded script Range foundations—including boundary/
      selection/point inspection, clone/detach, stringification and live mutation repair—are
      implemented with shared mutation preflight. Native and bounded script
-     `deleteContents`, `insertNode` and `cloneContents` are implemented; other Range content operations,
+     `deleteContents`, `insertNode` and `cloneContents` and native `ExtractContents` are implemented;
+     the extraction binding and other Range content operations,
      contextual fragments, remaining Range members and MutationObserver
      require separate increments; no full Range or DOM conformance is claimed.
 

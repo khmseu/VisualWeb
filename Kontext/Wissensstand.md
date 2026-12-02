@@ -402,7 +402,14 @@ und beide V8-Smokes bestanden. Die erneute Formatpruefung bestand. Der
 Solution-Volltest meldete 18.199 bestandene Tests; zwei CPU-Druck-Tests gaben
 Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Ein erster erweiterter
 Testlauf scheiterte an einer korrigierten Adoptionstest-Annahme; die erste
-Formatpruefung fand korrigierten Whitespace. Content-Extraktion,
+Formatpruefung fand korrigierten Whitespace. Das Script-Inkrement wurde als
+`dc71e64a` nach `origin/main` gepusht. Danach wurde native `ExtractContents`
+implementiert: vollstaendig enthaltene Knoten werden mit Identitaet verschoben,
+partielle Struktur und CharacterData kopiert und Cursor-Reparaturen atomar
+vorgeprueft. Solution-Build, 193 DOM-Tests, fuenf fokussierte Tests und
+Formatpruefung bestehen. Der Solution-Volltest meldete 18.204 bestandene
+Tests; zwei CPU-Druck-Tests gaben Skip-Meldungen trotz null gemeldeter
+Browser-Skips aus. Script-Extraktion,
 Kontextfragmente und MutationObserver bleiben offen.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
@@ -423,7 +430,8 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-689](./Kontextprotokoll.md#kp-689---script-range-einfuegung) und
 [KP-690](./Kontextprotokoll.md#kp-690---script-range-einfuegung-gepusht) und
 [KP-691](./Kontextprotokoll.md#kp-691---native-range-inhaltsklonierung) und
-[KP-692](./Kontextprotokoll.md#kp-692---script-range-inhaltsklonierung).
+[KP-692](./Kontextprotokoll.md#kp-692---script-range-inhaltsklonierung) und
+[KP-693](./Kontextprotokoll.md#kp-693---native-range-inhaltsextraktion).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

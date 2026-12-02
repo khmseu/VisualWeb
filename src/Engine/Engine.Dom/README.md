@@ -35,10 +35,12 @@ node types: Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is rejected as a boundary container.
 Boundary offsets are validated against child counts or UTF-16 CharacterData
 length; selection, inspection, cloning, collapse, tree-order comparison and
-Text-only stringification, native `CloneContents`, `DeleteContents` and `InsertNode` are implemented.
+Text-only stringification, native `CloneContents`, `ExtractContents`, `DeleteContents` and `InsertNode` are implemented.
 Cloning copies partial ancestor structure and selected CharacterData into a
 detached fragment, rejects contained doctypes and preserves template cloning;
-the original tree and live cursors are unchanged.
+the original tree and live cursors are unchanged. Extraction moves fully contained
+nodes, copies partial ancestors and CharacterData, rejects contained doctypes
+and commits source changes and live cursor repairs atomically.
 Deletion and insertion preflight selected nodes, CharacterData edits, live ranges and
 NodeIterator repair in one mutation plan before any writes. Insertion supports
 Text splitting, node moves and DocumentFragment insertion. Stringification follows live UTF-16

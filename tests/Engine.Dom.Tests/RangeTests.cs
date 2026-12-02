@@ -5,6 +5,166 @@ namespace VisualWeb.Engine.Dom.Tests;
 public sealed class RangeTests
 {
     [Fact]
+    public void ExtractContentsMovesContainedNodesAndRepairsLiveRangesAndIterators()
+    {
+        var fixture = DeletionFixture();
+        fixture.Left.SetAttribute("a", "value");
+        var fragment = fixture.Range.ExtractContents(TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, fragment.ChildNodes.Count);
+        var left = Assert.IsType<DomElement>(fragment.FirstChild);
+        var right = Assert.IsType<DomElement>(fragment.LastChild);
+        Assert.NotSame(fixture.Left, left);
+        Assert.Equal("value", left.GetAttribute("a"));
+        Assert.Equal("bc", left.TextContent);
+        Assert.Same(fixture.Removed, fragment.ChildNodes[1]);
+        Assert.Equal("xy", right.TextContent);
+        Assert.Equal([fixture.Left, fixture.Right], fixture.Root.ChildNodes);
+        Assert.Equal("a", fixture.Start.Data);
+        Assert.Equal("z", fixture.End.Data);
+        Assert.Same(fixture.Root, fixture.Range.StartContainer);
+        Assert.Equal(1, fixture.Range.StartOffset);
+        Assert.True(fixture.Range.Collapsed);
+        Assert.Same(fixture.Root, fixture.Other.StartContainer);
+        Assert.Equal(1, fixture.Other.StartOffset);
+        Assert.Same(fixture.Start, fixture.Iterator.ReferenceNode);
+        Assert.Same(fragment, fixture.Removed.ParentNode);
+    }
+
+    [Fact]
+    public void ExtractContentsHandlesCharacterDataCollapsedRangesAndDoctypes()
+    {
+        var document = new DomDocument();
+        var comment = document.CreateComment("A\U0001F600B");
+        var range = document.CreateRange();
+        range.SetStart(comment, 1);
+        range.SetEnd(comment, 2);
+        var copy = Assert.IsType<DomComment>(range.ExtractContents(TestContext.Current.CancellationToken).FirstChild);
+        Assert.Equal("\uD83D", copy.Data);
+        Assert.Equal("A\uDE00B", comment.Data);
+        Assert.Same(comment, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        Assert.True(range.Collapsed);
+        Assert.Empty(range.ExtractContents(TestContext.Current.CancellationToken).ChildNodes);
+        var doctype = document.CreateDocumentType("html");
+        var root = document.CreateElement("html");
+        document.AppendChild(doctype);
+        document.AppendChild(root);
+        range.SelectNode(doctype);
+        Assert.Equal(DomError.HierarchyRequest, Assert.Throws<DomException>(
+            () => range.ExtractContents(TestContext.Current.CancellationToken)).Error);
+        Assert.Equal([doctype, root], document.ChildNodes);
+        Assert.Same(document, range.StartContainer);
+        Assert.Equal(0, range.StartOffset);
+        Assert.Equal(1, range.EndOffset);
+    }
+
+    [Fact]
+    public void ExtractContentsHandlesAncestorBoundariesAndMovesTemplatesIntact()
+    {
+        var document = new DomDocument();
+        var root = document.CreateDocumentFragment();
+        var template = Assert.IsType<DomTemplateElement>(document.CreateElement("template"));
+        var content = template.Content.OwnerDocument!.CreateTextNode("inert");
+        template.Content.AppendChild(content);
+        var container = document.CreateElement("container");
+        var text = document.CreateTextNode("abcd");
+        container.AppendChild(text);
+        root.AppendChild(template);
+        root.AppendChild(container);
+        var range = document.CreateRange();
+        range.SetStart(root, 0);
+        range.SetEnd(text, 2);
+        var fragment = range.ExtractContents(TestContext.Current.CancellationToken);
+        Assert.Same(template, fragment.FirstChild);
+        Assert.Same(content, template.Content.FirstChild);
+        Assert.Equal("ab", fragment.LastChild!.TextContent);
+        Assert.Equal("cd", text.Data);
+        Assert.Equal([container], root.ChildNodes);
+        Assert.Same(root, range.StartContainer);
+        Assert.Equal(0, range.StartOffset);
+        Assert.True(range.Collapsed);
+
+        var after = document.CreateElement("after");
+        root.AppendChild(after);
+        range.SetStart(text, 1);
+        range.SetEnd(root, 2);
+        var second = range.ExtractContents(TestContext.Current.CancellationToken);
+        Assert.Equal("d", second.FirstChild!.TextContent);
+        Assert.Same(after, second.LastChild);
+        Assert.Equal("c", text.Data);
+        Assert.Equal([container], root.ChildNodes);
+        Assert.Same(root, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        Assert.True(range.Collapsed);
+    }
+
+    [Fact]
+    public void ExtractContentsPreservesSiblingOrderAndCopiesPartialInstruction()
+    {
+        var document = new DomDocument();
+        var root = document.CreateDocumentFragment();
+        var first = document.CreateTextNode("abc");
+        var one = document.CreateElement("one");
+        var two = document.CreateElement("two");
+        var last = document.CreateProcessingInstruction("target", "xyz");
+        root.AppendChild(first); root.AppendChild(one); root.AppendChild(two); root.AppendChild(last);
+        var range = document.CreateRange();
+        range.SetStart(first, 1);
+        range.SetEnd(last, 2);
+        var result = range.ExtractContents(TestContext.Current.CancellationToken);
+        Assert.Equal(4, result.ChildNodes.Count);
+        Assert.Equal("bc", Assert.IsType<DomText>(result.ChildNodes[0]).Data);
+        Assert.Same(one, result.ChildNodes[1]);
+        Assert.Same(two, result.ChildNodes[2]);
+        var copied = Assert.IsType<DomProcessingInstruction>(result.ChildNodes[3]);
+        Assert.Equal("target", copied.Target);
+        Assert.Equal("xy", copied.Data);
+        Assert.Equal("a", first.Data);
+        Assert.Equal("z", last.Data);
+        Assert.Equal([first, last], root.ChildNodes);
+    }
+
+    [Fact]
+    public void ExtractContentsFailsAtomicallyAtEveryWorkBoundaryAndOnCancellation()
+    {
+        var fixture = DeletionFixture();
+        var measured = new DomNodeIterator.TraversalWork(100_000);
+        using (DomNodeIterator.BeginMutationPreflight(100_000, measured, TestContext.Current.CancellationToken))
+        {
+            fixture.Range.ExtractContents(TestContext.Current.CancellationToken);
+        }
+        Assert.True(measured.Used > 0);
+        for (var limit = 0; limit < measured.Used; limit++)
+        {
+            fixture = DeletionFixture();
+            var work = new DomNodeIterator.TraversalWork(limit);
+            using (DomNodeIterator.BeginMutationPreflight(limit, work, TestContext.Current.CancellationToken))
+            {
+                Assert.Throws<InvalidOperationException>(() => fixture.Range.ExtractContents(TestContext.Current.CancellationToken));
+            }
+            Assert.Equal(limit, work.Used);
+            Assert.Equal([fixture.Left, fixture.Removed, fixture.Right], fixture.Root.ChildNodes);
+            Assert.Equal("abc", fixture.Start.Data);
+            Assert.Equal("xyz", fixture.End.Data);
+            Assert.Same(fixture.Start, fixture.Range.StartContainer);
+            Assert.Same(fixture.End, fixture.Range.EndContainer);
+            Assert.Same(fixture.Removed, fixture.Other.StartContainer);
+            Assert.Same(fixture.Removed, fixture.Iterator.ReferenceNode);
+        }
+        fixture = DeletionFixture();
+        using (DomNodeIterator.BeginMutationPreflight(measured.Used, new(measured.Used), TestContext.Current.CancellationToken))
+        {
+            Assert.Same(fixture.Removed, fixture.Range.ExtractContents(TestContext.Current.CancellationToken).ChildNodes[1]);
+        }
+        fixture = DeletionFixture();
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => fixture.Range.ExtractContents(canceled.Token));
+        Assert.Equal([fixture.Left, fixture.Removed, fixture.Right], fixture.Root.ChildNodes);
+    }
+
+    [Fact]
     public void CloneContentsCopiesPartialAncestorsAndFullyContainedSubtreesWithoutMutation()
     {
         var fixture = DeletionFixture();

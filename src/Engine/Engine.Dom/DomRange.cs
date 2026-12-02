@@ -16,7 +16,7 @@ public enum DomRangeBoundaryComparison
 /// <remarks>
 /// Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-range"/>.
 /// The subset includes boundary selection, point inspection, stringification
-/// deletion, native insertion and native content cloning. Other content and contextual-fragment operations remain unsupported.
+/// deletion, native insertion, content cloning and extraction. Other content and contextual-fragment operations remain unsupported.
 /// </remarks>
 public sealed class DomRange
 {
@@ -287,6 +287,81 @@ public sealed class DomRange
     /// <summary>Delete the selected contents and collapse this live range.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-deletecontents"/>.</remarks>
     public void DeleteContents() => DeleteContents(null, null, null);
+
+    /// <summary>Extract selected content into a detached fragment and collapse this live range.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-extractcontents"/>.
+    /// Fully contained nodes move with their identities; partial ancestors and CharacterData are copied.</remarks>
+    public DomDocumentFragment ExtractContents(CancellationToken cancellationToken = default)
+    {
+        var plan = new DomNode.MutationPlan(cancellationToken);
+        var budget = plan.Budget;
+        var start = StartContainerValue;
+        var startOffset = StartOffsetValue;
+        var end = EndContainerValue;
+        var endOffset = EndOffsetValue;
+        var fragment = start.NodeDocument.CreateDocumentFragment();
+        if (Collapsed) { return fragment; }
+
+        if (ReferenceEquals(start, end) && start is DomCharacterData same)
+        {
+            var clone = (DomCharacterData)DomNode.CloneShallow(same, fragment.NodeDocument);
+            clone.SetDataDirect(same.Data.Substring(startOffset, endOffset - startOffset));
+            plan.Insert(fragment, clone, null);
+            plan.ReplaceData(same, startOffset, endOffset - startOffset, "");
+            plan.Commit();
+            return fragment;
+        }
+
+        var ancestor = CommonAncestor(start, end, budget);
+        var newOffset = ReferenceEquals(start, ancestor) ? startOffset
+            : Index(ChildBelow(ancestor, start, budget), ancestor, budget) + 1;
+        plan.SetRangePoint(this, ancestor, newOffset);
+        var pending = new Stack<(DomNode Source, DomNode Target, int Index)>();
+        pending.Push((ancestor, fragment, 0));
+        while (pending.TryPop(out var frame))
+        {
+            budget.Consume();
+            if (frame.Index == frame.Source.ChildNodes.Count) { continue; }
+            var child = frame.Source.ChildNodes[frame.Index];
+            pending.Push((frame.Source, frame.Target, frame.Index + 1));
+            var starts = ReferenceEquals(child, start) || IsAncestor(child, start, budget);
+            var ends = ReferenceEquals(child, end) || IsAncestor(child, end, budget);
+            var partial = starts != ends;
+            var length = child is DomCharacterData data ? data.Length : child.ChildNodes.Count;
+            var full = !partial
+                && Compare(start, startOffset, child, 0, budget) < 0
+                && Compare(child, length, end, endOffset, budget) < 0;
+            if (!partial && !full) { continue; }
+            if (child is DomDocumentType)
+            { throw new DomException(DomError.HierarchyRequest, "A Range containing a doctype cannot be extracted."); }
+            if (full)
+            {
+                plan.Insert(frame.Target, child, null);
+                continue;
+            }
+            if (child is DomElement element)
+            {
+                foreach (var attribute in element.Attributes) { budget.Consume(); }
+            }
+            var clone = DomNode.CloneShallow(child, frame.Target.NodeDocument);
+            if (child is DomCharacterData original)
+            {
+                var copied = (DomCharacterData)clone;
+                var offset = starts ? startOffset : 0;
+                var count = starts ? original.Length - startOffset : endOffset;
+                copied.SetDataDirect(original.Data.Substring(offset, count));
+                plan.Insert(frame.Target, clone, null);
+                plan.ReplaceData(original, offset, count, "");
+            }
+            else
+            {
+                plan.Insert(frame.Target, clone, null);
+                pending.Push((child, clone, 0));
+            }
+        }
+        plan.Commit();
+        return fragment;
+    }
 
     /// <summary>Insert a node at the start, splitting Text and repairing live ranges atomically.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-insertnode"/>.

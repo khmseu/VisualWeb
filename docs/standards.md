@@ -162,7 +162,7 @@ callback/text/identity, cancellation/deadline, failure latching and atomic
 mutation/publication limits apply. See [NodeIterator](scripting.md#bounded-live-nodeiterator).
 The native `Range` foundation supports creation, validated live boundaries,
 selection, boundary comparison, point/intersection inspection, Text-only
-stringification, native content cloning, deletion and insertion (including Text splits,
+stringification, native content cloning, extraction, deletion and insertion (including Text splits,
 moves and fragments), and preflighted
 repair for represented node types across checked tree and CharacterData
 mutations. The bounded script binding exposes the `Range()` constructor and
@@ -176,7 +176,7 @@ Deletion checks prospective boundary identity and edited CharacterData storage
 before the native transactional mutation. Insertion checks subtree capacity,
 split storage and projected endpoint identity before native publication.
 Script content cloning checks copied payloads, work and output identity before
-publishing a detached fragment. Other Range content operations and unlisted Range members, plus
+publishing a detached fragment. Script extraction, other Range content operations and unlisted Range members, plus
 `MutationObserver`, remain unsupported. The rough DOM estimate is unchanged.
 Only remaining Range operations are deferred; the documented subset above is
 implemented. See

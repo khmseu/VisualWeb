@@ -19983,3 +19983,27 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [Binding](../src/Engine/Engine.Scripting/DomBindings.cs),
   [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs) und
   [DOM-Standard](../specs/cache/dom.html#dom-range-clonecontents).
+
+### KP-693 - Native Range-Inhaltsextraktion
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Das Script-Klonierungsinkrement wurde als `dc71e64a` nach
+  `origin/main` gepusht. Der Hook formatierte das Spec-Manifest, pruefte elf
+  Dateien ohne Befund und der Arbeitsbaum war danach sauber.
+- Umsetzung: Native `ExtractContents` verschiebt vollstaendig enthaltene
+  Knoten in ein abgeloestes Fragment und kopiert partielle Vorfahren und
+  UTF-16-CharacterData. Enthaltene Doctypes werden abgewiesen. Ein
+  gemeinsamer iterativer MutationPlan prueft alle Aenderungen, lebenden Range-
+  und NodeIterator-Reparaturen sowie Arbeit und Cancellation vor dem Commit.
+  Das Script-Binding bleibt ein separates Inkrement.
+- Validierung bisher: Solution-Build ohne Warnungen/Fehler, 193 DOM-Tests und
+  fuenf fokussierte Extraktionstests bestanden, einschliesslich aller
+  Arbeitsgrenzen des getesteten Falls und Cancellation. Formatpruefung bestand;
+  der Solution-Volltest meldete 18.204 bestandene Tests. Zwei CPU-Druck-Tests
+  gaben Skip-Meldungen trotz null gemeldeter Browser-Skips aus.
+  DOM-Standardcache vom 2026-11-07 ist frisch.
+- Quellen: [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
+  [Tests](../tests/Engine.Dom.Tests/RangeTests.cs),
+  [DOM-Standard](../specs/cache/dom.html#concept-range-extract).
