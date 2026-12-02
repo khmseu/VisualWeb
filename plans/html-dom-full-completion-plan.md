@@ -149,14 +149,15 @@ record of its completed, bounded scope.
      script binding exposes the `Range()` constructor and `document.createRange`,
      live endpoint/collapsed/common-ancestor properties, supported boundary
      setters/selection, collapse/comparison, clone/no-op detach, point/
-     intersection queries, `toString`, `deleteContents`, `insertNode` and constants. Deletion
+     intersection queries, `toString`, `deleteContents`, `insertNode`, `cloneContents` and constants. Deletion
      reserves its resulting identity and checks edited CharacterData storage
      before native commit. Insertion checks source/destination capacity, Text
-     split storage and projected endpoint identity before native commit.
+     split storage and projected endpoint identity before native commit. Content
+     cloning checks copied payload, work and result identity before publication.
      Stringification uses the
      shared traversal/text budgets and a 65,536 UTF-16-unit output limit. It shares operation-wide cancellable
      mutation preflight and wrapper identity/ownership guards. Content
-     extraction, script content cloning, contextual fragments, other Range
+     extraction, contextual fragments, other Range
      operations, MutationObserver and DOMException objects remain deferred.
      See the cached DOM Standard
      [Traversal](../specs/cache/dom.html#traversal),
@@ -190,7 +191,7 @@ record of its completed, bounded scope.
      tests cover constructor/defaults, Web IDL conversion/branding, selection,
      point/intersection/root semantics, clone independence/live repair,
      endpoint identity/ownership, stringifier brands, UTF-16 and output limits,
-     deletion/insertion, iterator/range repair, atomic identity/storage/work failures,
+     deletion/insertion/content cloning, iterator/range repair, atomic identity/storage/work failures,
      exact shared Range/NodeIterator work,
      cancellation, atomic failure, retention and disposal.
    - **Steps:** The bounded TreeWalker filter increment, native NodeIterator
@@ -198,8 +199,7 @@ record of its completed, bounded scope.
      The native and bounded script Range foundations—including boundary/
      selection/point inspection, clone/detach, stringification and live mutation repair—are
      implemented with shared mutation preflight. Native and bounded script
-     `deleteContents`, `insertNode` and native `CloneContents` are implemented; script content
-     cloning and other Range content operations,
+     `deleteContents`, `insertNode` and `cloneContents` are implemented; other Range content operations,
      contextual fragments, remaining Range members and MutationObserver
      require separate increments; no full Range or DOM conformance is claimed.
 

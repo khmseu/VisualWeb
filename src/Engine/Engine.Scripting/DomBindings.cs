@@ -190,6 +190,7 @@ internal sealed class DomBindings : IDisposable
                     or "range-set-end-after" or "range-select-node" or "range-select-contents"
                     or "range-clone" or "range-common-ancestor" or "range-is-point" or "range-compare-point"
                     or "range-intersects" or "range-detach" or "range-stringify" or "range-delete-contents" or "range-insert-node"
+                    or "range-clone-contents"
                     => RangeOperation(operation, handle, other, reference, name, value),
                 "iterator-root" or "iterator-reference" or "iterator-pointer" or "iterator-mask" or "iterator-filter"
                     or "iterator-detach" or "iterator-next" or "iterator-previous"
@@ -783,6 +784,10 @@ internal sealed class DomBindings : IDisposable
     {
         if (node != document && node.OwnerDocument != document)
         { throw new InvalidOperationException("DOM equality node belongs to another document."); }
+        CheckNodePayload(node);
+    }
+    private void CheckNodePayload(DomNode node)
+    {
         switch (node)
         {
             case DomElement element:
@@ -1240,6 +1245,18 @@ internal sealed class DomBindings : IDisposable
                         ?? throw new InvalidOperationException("Range insertion endpoints were not preflighted."));
                     return "";
                 }
+            case "range-clone-contents":
+                {
+                    if (nodes.Count >= MaxHandles) { throw new ScriptLimitException("DOM wrapper identity limit exceeded."); }
+                    var copiedNodes = 1;
+                    var fragment = range.CloneContents(node =>
+                    {
+                        if (++copiedNodes > MaxNodes) { throw new ScriptLimitException("DOM clone traversal limit exceeded."); }
+                        CheckNodePayload(node);
+                    }, cancellation);
+                    CheckWalkerDeadline();
+                    return Identity(fragment);
+                }
             case "range-is-point":
                 {
                     var node = Node(other);
@@ -1623,6 +1640,9 @@ internal sealed class DomBindings : IDisposable
             define(rangePrototype, 'insertNode', {enumerable: true, value: function(node) {
                 const id = rangeBrand(this); required(arguments.length, 1);
                 call('range-insert-node', id, '', brand(node));
+            }});
+            define(rangePrototype, 'cloneContents', {enumerable: true, value: function() {
+                return wrap(call('range-clone-contents', rangeBrand(this)));
             }});
             freeze(rangePrototype);
             freeze(Range);

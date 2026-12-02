@@ -208,6 +208,9 @@ public sealed class DomRange
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-clonecontents"/>.
     /// Copies partial boundary ancestors and UTF-16 CharacterData slices; contained doctypes are rejected.</remarks>
     public DomDocumentFragment CloneContents(CancellationToken cancellationToken = default)
+        => CloneContents(null, cancellationToken);
+
+    internal DomDocumentFragment CloneContents(Action<DomNode>? checkCopy, CancellationToken cancellationToken)
     {
         var budget = new DomNodeIterator.MutationBudget(cancellationToken);
         var start = StartContainerValue;
@@ -269,10 +272,12 @@ public sealed class DomRange
         DomNode Copy(DomNode source, DomNode target)
         {
             budget.Consume();
+            checkCopy?.Invoke(source);
             if (source is DomElement element)
             {
                 foreach (var attribute in element.Attributes) { budget.Consume(); }
             }
+            if (source is DomTemplateElement template) { checkCopy?.Invoke(template.Content); }
             var clone = DomNode.CloneShallow(source, target.NodeDocument);
             target.AppendClonedChild(clone);
             return clone;

@@ -394,8 +394,16 @@ Solution-Build, 188 DOM-Tests und die Formatpruefung bestanden. Ein erster
 fokussierter Test-Build scheiterte an fehlenden Test-CancellationTokens und
 bestand nach Korrektur. Der Solution-Volltest meldete 18.188 bestandene Tests;
 zwei CPU-Druck-Tests gaben Skip-Meldungen trotz null gemeldeter Browser-Skips
-aus. Das Inkrement ist uncommitted. Script-Klonierung, weitere Inhaltsoperationen, Kontextfragmente
-und MutationObserver bleiben offen.
+aus. Das native Inkrement wurde als `a0cac5ee` nach `origin/main` gepusht.
+Anschliessend wurde das Script-Binding fuer `cloneContents` implementiert:
+Es begrenzt kopierte Nutzdaten und gemeinsame Arbeit vor der Veroeffentlichung
+eines neuen Fragments. Der Solution-Build, 188 DOM-Tests, 509 Scripting-Tests
+und beide V8-Smokes bestanden. Die erneute Formatpruefung bestand. Der
+Solution-Volltest meldete 18.199 bestandene Tests; zwei CPU-Druck-Tests gaben
+Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Ein erster erweiterter
+Testlauf scheiterte an einer korrigierten Adoptionstest-Annahme; die erste
+Formatpruefung fand korrigierten Whitespace. Content-Extraktion,
+Kontextfragmente und MutationObserver bleiben offen.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -414,7 +422,8 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-688](./Kontextprotokoll.md#kp-688---native-range-einfuegung-gepusht) und
 [KP-689](./Kontextprotokoll.md#kp-689---script-range-einfuegung) und
 [KP-690](./Kontextprotokoll.md#kp-690---script-range-einfuegung-gepusht) und
-[KP-691](./Kontextprotokoll.md#kp-691---native-range-inhaltsklonierung).
+[KP-691](./Kontextprotokoll.md#kp-691---native-range-inhaltsklonierung) und
+[KP-692](./Kontextprotokoll.md#kp-692---script-range-inhaltsklonierung).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

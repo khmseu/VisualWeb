@@ -1049,7 +1049,7 @@ create a range collapsed at `(document, 0)`. Readonly live properties include
 `setStartBefore`, `setStartAfter`, `setEndBefore`, `setEndAfter`, `selectNode`,
 `selectNodeContents`, `collapse` (default `toStart=false)`,
 `compareBoundaryPoints`, `cloneRange`, no-op `detach`, `isPointInRange`,
-`comparePoint`, `intersectsNode`, `deleteContents`, `insertNode`, and the `toString`
+`comparePoint`, `intersectsNode`, `deleteContents`, `insertNode`, `cloneContents`, and the `toString`
 stringifier. The four Range comparison constants are
 available on the interface object and range prototype. Boundary containers are
 limited to native Document, DocumentFragment, Element, Text, Comment, and
@@ -1089,6 +1089,15 @@ commits. A split is limited to **65,536 UTF-16 code units** in the original Text
 Moves, fragments, live Range and NodeIterator repairs share the same operation
 work scope; caught resource failures cannot publish partial insertion.
 
+`cloneContents` returns a fresh detached fragment without changing the source,
+live ranges or iterator cursors. It copies partial ancestors and UTF-16
+CharacterData slices, fully contained subtrees and inert template contents;
+contained doctypes are rejected. The result identity, copied node count,
+per-element attribute count/storage, per-value and task-shared text, work,
+cancellation and deadline limits apply before the fragment is published.
+For partial CharacterData, the complete source value is charged conservatively.
+No listeners are copied. Caught resource failures latch the task.
+
 Only this subset is bound. Range content extraction,
 contextual fragments and all other unlisted Range members remain deferred.
 Errors use the existing bounded bridge mapping, not DOMException objects;
@@ -1098,7 +1107,8 @@ the cached DOM Standard
 [boundary point algorithms](../specs/cache/dom.html#concept-range-bp) and
 [Range stringifier](../specs/cache/dom.html#dom-range-stringifier), and
 [`deleteContents`](../specs/cache/dom.html#dom-range-deletecontents) and
-[`insertNode`](../specs/cache/dom.html#dom-range-insertnode).
+[`insertNode`](../specs/cache/dom.html#dom-range-insertnode) and
+[`cloneContents`](../specs/cache/dom.html#dom-range-clonecontents).
 
 ## Live bounded class tokens (phase 11j)
 

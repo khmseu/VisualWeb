@@ -103,9 +103,11 @@ identity and cancellation before detached native cloning. Parent links and
 listeners do not copy; cloning Document facades is explicitly unsupported.
 The bounded native live-Range subset exposes `Range`, `document.createRange`,
 live endpoints, selection and inspection, stringification, `deleteContents`,
-`insertNode` and the four comparison constants. Insertion preflights source and
+`insertNode`, `cloneContents` and the four comparison constants. Insertion preflights source and
 destination capacity, Text split storage and projected endpoint identities before
-the native commit. Range registration and
+the native commit. Content cloning bounds copied node payloads and shared work
+before publishing a fresh detached fragment; partial data charges the full source.
+Range registration and
 iterator-aware mutations share the private primitive-only bridge's bounded
 work, identity, ownership, cancellation/deadline and failure-latching rules.
 Other Range content operations and members, DOMException objects, and

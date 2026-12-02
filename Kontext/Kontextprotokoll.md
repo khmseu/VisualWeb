@@ -19959,3 +19959,27 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [DOM-Standard](../specs/cache/dom.html#concept-range-clone),
   [DomRange](../src/Engine/Engine.Dom/DomRange.cs) und
   [Tests](../tests/Engine.Dom.Tests/RangeTests.cs).
+
+### KP-692 - Script-Range-Inhaltsklonierung
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Das native Inkrement wurde als `a0cac5ee` nach `origin/main`
+  gepusht; der Hook pruefte neun Dateien ohne Befund und der Arbeitsbaum war
+  danach sauber. Das separate Script-Binding `cloneContents` kopiert unter
+  gemeinsamen Arbeits-/Textgrenzen und prueft Ergebnisidentitaet, Attribute,
+  Cancellation und Deadline vor der Veroeffentlichung. Partielle
+  CharacterData belastet konservativ den vollstaendigen Quellwert.
+- Validierung bisher: Solution-Build, 188 DOM-Tests, 509 Scripting-Tests,
+  43 fokussierte Range-Binding-Tests und lokale sowie confined V8-Smokes bestanden.
+  Ein fokussierter Lauf scheiterte zunaechst an einer falschen Testannahme
+  ueber die Reparatur verbundener Ranges bei Adoption; der korrigierte Test
+  bestand. Eine Formatpruefung meldete Whitespace, der korrigiert wurde.
+  Die erneute Formatpruefung bestand. Der Solution-Volltest meldete 18.199
+  bestandene Tests; zwei CPU-Druck-Tests gaben Skip-Meldungen trotz null
+  gemeldeter Browser-Skips aus. Der SpecCache aktualisierte veraltete
+  Manifest-Metadaten erfolgreich; DOM und Web IDL waren frisch.
+- Quellen: [Binding](../src/Engine/Engine.Scripting/DomBindings.cs),
+  [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs) und
+  [DOM-Standard](../specs/cache/dom.html#dom-range-clonecontents).
