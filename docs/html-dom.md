@@ -524,7 +524,7 @@ properties, boundary setters and selection (`setStart`, `setEnd`,
 `selectNodeContents`), `collapse`, `compareBoundaryPoints`, `cloneRange`,
 no-op `detach`, point/intersection queries (`isPointInRange`, `comparePoint`,
 `intersectsNode`), `toString`, `deleteContents`, `insertNode`, `cloneContents`,
-`extractContents` and the four Range constants. It uses the same supported-node
+`extractContents`, `createContextualFragment` and the four Range constants. It uses the same supported-node
 set, validates both endpoints, preflights prospective wrapper identities and
 shares iterator traversal/registration/mutation budgets. Stringification is
 limited to 65,536 UTF-16 output code units, with task-shared text and traversal
@@ -537,8 +537,9 @@ identity and the shared work/text/deadline limits before publishing its detached
 fragment. Script extraction reserves the result and projected boundary identities
 together and checks copied payloads before the transactional mutation. The host retains
 ranges strongly only for their bounded lifetime; native registry links are
-weak. Other content operations, contextual-fragment operations
-and other unlisted Range operations, plus MutationObserver, remain deferred.
+weak. Contextual fragments use bounded context-sensitive HTML parsing;
+inserted scripts remain inert and Trusted Types are unsupported. Other content
+operations and unlisted Range operations, plus MutationObserver, remain deferred.
 DOMException objects, generated Web IDL and unsupported node representations
 are not implied. No conformance claim beyond the documented subset is made.
 Attribute, CDATA, entity and notation nodes are not represented

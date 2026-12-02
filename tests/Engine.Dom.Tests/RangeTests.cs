@@ -5,6 +5,72 @@ namespace VisualWeb.Engine.Dom.Tests;
 public sealed class RangeTests
 {
     [Fact]
+    public void MutationPlanComposesReplacementAndSplitAgainstProjectedText()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode("abcdef");
+        root.AppendChild(text);
+        document.AppendChild(root);
+        var range = document.CreateRange();
+        range.SetStart(text, 3);
+        range.SetEnd(text, 6);
+        var plan = new DomNode.MutationPlan(TestContext.Current.CancellationToken);
+        plan.ReplaceData(text, 1, 2, "");
+        var suffix = plan.SplitTextNode(text, 2);
+
+        Assert.Equal("abcdef", text.Data);
+        Assert.Single(root.ChildNodes);
+        Assert.Equal(3, range.StartOffset);
+        plan.Commit();
+        Assert.Equal("ad", text.Data);
+        Assert.Equal("ef", suffix.Data);
+        Assert.Equal([text, suffix], root.ChildNodes);
+        Assert.Same(text, range.StartContainer);
+        Assert.Equal(1, range.StartOffset);
+        Assert.Same(suffix, range.EndContainer);
+        Assert.Equal(2, range.EndOffset);
+    }
+
+    [Fact]
+    public void MutationPlanComposesRepeatedCharacterDataEdits()
+    {
+        var document = new DomDocument();
+        var comment = document.CreateComment("abcdef");
+        var text = document.CreateTextNode("abcdef");
+        var plan = new DomNode.MutationPlan(TestContext.Current.CancellationToken);
+        plan.ReplaceData(comment, 1, 2, "X");
+        plan.ReplaceData(comment, 2, 2, "Y");
+        plan.ReplaceData(text, 1, 2, "");
+        var suffix = plan.SplitTextNode(text, 2);
+        Assert.Equal("abcdef", comment.Data);
+        Assert.Equal("abcdef", text.Data);
+        plan.Commit();
+        Assert.Equal("aXYf", comment.Data);
+        Assert.Equal("ad", text.Data);
+        Assert.Equal("ef", suffix.Data);
+        Assert.Null(suffix.ParentNode);
+    }
+
+    [Fact]
+    public void MutationPlanCancellationDoesNotPublishComposedTextEdits()
+    {
+        var document = new DomDocument();
+        var text = document.CreateTextNode("abcdef");
+        var root = document.CreateElement("root");
+        root.AppendChild(text);
+        using var canceled = new CancellationTokenSource();
+        var plan = new DomNode.MutationPlan(canceled.Token);
+        plan.ReplaceData(text, 1, 2, "");
+        var suffix = plan.SplitTextNode(text, 2);
+        canceled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => plan.Commit());
+        Assert.Equal("abcdef", text.Data);
+        Assert.Equal([text], root.ChildNodes);
+        Assert.Null(suffix.ParentNode);
+    }
+
+    [Fact]
     public void ExtractContentsCommitGuardFailureDoesNotPublishProjectedChanges()
     {
         var fixture = DeletionFixture();

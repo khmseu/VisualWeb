@@ -20055,3 +20055,27 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [Binding](../src/Engine/Engine.Scripting/DomBindings.cs),
   [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs) und
   [HTML-Standard](../specs/cache/html.html#dom-range-createcontextualfragment).
+
+### KP-696 - Projizierte CharacterData-Operationen
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen, dieselben Dateien erneut
+  stagen und gegebenenfalls committen/pushen; bei sauberem Arbeitsbaum fortsetzen.
+- Belegt: Das Kontextfragment-Inkrement wurde als `a94fa830` nach `origin/main`
+  gepusht; der Hook formatierte das Deferred-Register und pruefte neun Dateien
+  ohne Befund. Erneutes Stagen ergab keine Aenderung; der zweite Push war
+  aktuell und der Arbeitsbaum sauber.
+- Umsetzung: Als Vorbedingung fuer eine zukuenftige zusammengesetzte
+  `surroundContents`-Transaktion liest der native MutationPlan bei
+  aufeinanderfolgenden CharacterData-Replacements und Text-Splits seinen
+  zuletzt projizierten Wert. Commit und Cursorreparatur bleiben atomar.
+  `surroundContents` selbst ist weiterhin nicht implementiert.
+- Validierung bisher: Zwei fokussierte Tests zeigten die fehlerhaften Werte
+  vor der Aenderung; nach der Aenderung bestanden drei Tests einschliesslich
+  Commit-Cancellation. Solution-Build, 197 DOM-Tests, Formatpruefung und der
+  serialisierte Solution-Volltest mit 18.222 gemeldeten Erfolgen bestanden.
+  Zwei CPU-Druck-Tests gaben Skip-Meldungen trotz null gemeldeter Browser-Skips
+  aus.
+- Quellen: [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [Tests](../tests/Engine.Dom.Tests/RangeTests.cs),
+  [DOM-Standard](../specs/cache/dom.html#dom-range-surroundcontents).

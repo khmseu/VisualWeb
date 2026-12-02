@@ -46,6 +46,8 @@ NodeIterator repair in one mutation plan before any writes. Insertion supports
 Text splitting, node moves and DocumentFragment insertion. Stringification follows live UTF-16
 boundaries, excludes comments and processing instructions, and charges the
 internal traversal scope when installed.
+The internal mutation plan composes repeated CharacterData replacements and
+Text splits against projected data, retaining atomic publication and cursor repair.
 Weak range registrations are repaired transactionally by the
 existing internal bounded/cancellable mutation scope, when installed, for
 insertion, removal, replacement, moves, adoption, CharacterData replacement,

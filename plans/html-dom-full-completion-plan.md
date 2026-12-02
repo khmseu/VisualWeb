@@ -160,6 +160,9 @@ record of its completed, bounded scope.
      checks partial-copy payloads before the native commit.
      Contextual fragments use bounded context-sensitive HTML parsing with inert
      inserted scripts; Trusted Types and custom-element reactions stay deferred.
+     As a prerequisite for a future composed `surroundContents` transaction,
+     the native mutation plan now applies successive CharacterData edits and
+     splits to projected data without publishing intermediate writes.
      Stringification uses the
      shared traversal/text budgets and a 65,536 UTF-16-unit output limit. It shares operation-wide cancellable
      mutation preflight and wrapper identity/ownership guards. Other Range

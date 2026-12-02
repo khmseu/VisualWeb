@@ -14,6 +14,7 @@ public abstract partial class DomNode
         private readonly Dictionary<DomDocument, DomNodeIterator.RegistryPlan> registries = [];
         private readonly Dictionary<DomDocument, DomRangeRegistryPlan> rangeRegistries = [];
         private readonly List<(DomCharacterData Node, string Data)> textUpdates = [];
+        private readonly Dictionary<DomCharacterData, string> projectedData = [];
 
         internal MutationPlan(CancellationToken cancellation = default) => Budget = new(cancellation);
 
@@ -393,42 +394,44 @@ public abstract partial class DomNode
             }
         }
 
-        internal void UpdateText(DomText text, string data)
-        {
-            Budget.Consume();
-            textUpdates.Add((text, data));
-        }
+        internal void UpdateText(DomText text, string data) => UpdateData(text, data);
 
         internal void UpdateData(DomCharacterData node, string data)
         {
             Budget.Consume();
             textUpdates.Add((node, data));
+            projectedData[node] = data;
         }
 
         internal void ReplaceData(DomCharacterData node, int offset, int count, string data)
         {
             RangeRegistry(Document(node)).ReplaceData(node, offset, count, data.Length, Budget);
-            UpdateData(node, string.Concat(node.Data.AsSpan(0, offset), data.AsSpan(),
-                node.Data.AsSpan(offset + count)));
+            var current = Data(node);
+            UpdateData(node, string.Concat(current.AsSpan(0, offset), data.AsSpan(),
+                current.AsSpan(offset + count)));
         }
 
         internal DomText SplitTextNode(DomText node, int offset)
         {
-            var suffix = Document(node).CreateTextNode(node.Data[offset..]);
+            var current = Data(node);
+            var suffix = Document(node).CreateTextNode(current[offset..]);
             if (Parent(node) is { } parent)
             {
                 Insert(parent, suffix, Sibling(node, true));
                 var index = Index(Children(parent), node);
                 if (index < 0) { throw new DomException(DomError.InvalidState, "Split node is absent from its parent."); }
                 RangeRegistry(Document(node)).SplitText(node, suffix, offset, parent, index + 1, Budget);
-                UpdateText(node, node.Data[..offset]);
+                UpdateText(node, current[..offset]);
             }
             else
             {
-                ReplaceData(node, offset, node.Length - offset, "");
+                ReplaceData(node, offset, current.Length - offset, "");
             }
             return suffix;
         }
+
+        private string Data(DomCharacterData node)
+            => projectedData.TryGetValue(node, out var value) ? value : node.Data;
 
         internal void MergeText(DomText removed, DomText survivor, int survivorLength, DomNode parent, int index)
             => RangeRegistry(Document(removed)).MergeText(removed, survivor, survivorLength, parent, index, Budget);

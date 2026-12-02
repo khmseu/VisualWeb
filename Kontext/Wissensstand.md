@@ -426,8 +426,16 @@ inert, Trusted Types und Custom-Element-Reaktionen sind nicht implementiert.
 Build, 523 Scripting-Tests, Formatpruefung und beide V8-Smokes bestanden.
 Der parallele Solution-Volltest scheiterte an einem Browser-V8-Deadlinefehler;
 der serialisierte Lauf bestand mit 18.219 gemeldeten Erfolgen. Zwei CPU-Druck-
-Tests gaben Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Weitere
-Range-Operationen und MutationObserver bleiben offen (KP-695).
+Tests gaben Skip-Meldungen trotz null gemeldeter Browser-Skips aus. Das
+Kontextfragment-Inkrement wurde als `a94fa830` gepusht. Als Vorbedingung fuer
+eine spaetere `surroundContents`-Transaktion komponiert der native
+MutationPlan aufeinanderfolgende CharacterData-Edits und Text-Splits nun auf
+projizierten Daten statt auf dem unveraenderten Ausgangswert. Nach erwarteten
+Fehlern vor der Korrektur bestanden die fokussierten Tests, der Solution-Build,
+197 DOM-Tests, die Formatpruefung und der serialisierte Solution-Volltest mit
+18.222 gemeldeten Erfolgen. Zwei CPU-Druck-Tests gaben Skip-Meldungen trotz
+null gemeldeter Browser-Skips aus. `surroundContents`, weitere Range-
+Operationen und MutationObserver bleiben offen (KP-696).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -450,7 +458,8 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-692](./Kontextprotokoll.md#kp-692---script-range-inhaltsklonierung) und
 [KP-693](./Kontextprotokoll.md#kp-693---native-range-inhaltsextraktion) und
 [KP-694](./Kontextprotokoll.md#kp-694---script-range-inhaltsextraktion) und
-[KP-695](./Kontextprotokoll.md#kp-695---script-range-kontextfragmente).
+[KP-695](./Kontextprotokoll.md#kp-695---script-range-kontextfragmente) und
+[KP-696](./Kontextprotokoll.md#kp-696---projizierte-characterdata-operationen).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende
