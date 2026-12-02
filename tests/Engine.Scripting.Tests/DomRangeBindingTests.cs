@@ -9,6 +9,180 @@ public sealed class DomRangeBindingTests
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void ExtractContentsMovesExistingWrappersAndPreservesListenersWhileRepairingCursors()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument(), enableEvents: true);
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root=document.createDocumentFragment(), left=document.createElement('left'),
+                    middle=document.createElement('middle'), right=document.createElement('right'),
+                    first=document.createTextNode('A🐈B'), last=document.createComment('xyz'),
+                    range=document.createRange(), other=document.createRange();
+                root.appendChild(left); root.appendChild(middle); root.appendChild(right);
+                left.appendChild(first); middle.appendChild(document.createTextNode('inside')); right.appendChild(last);
+                let hits=0; middle.addEventListener('ping',()=>hits++);
+                other.selectNodeContents(middle);
+                const iterator=document.createNodeIterator(root);
+                iterator.nextNode(); iterator.nextNode(); iterator.nextNode(); iterator.nextNode();
+                range.setStart(first,2); range.setEnd(last,2);
+                const copy=range.extractContents(), l=copy.firstChild, r=copy.lastChild;
+                if(copy.nodeType!==11 || copy.ownerDocument!==document || copy.parentNode!==null ||
+                    l===left || l.firstChild.data!=='\uDC08B' || l.nextSibling!==middle ||
+                    r===right || r.firstChild.data!=='xy' || first.data!=='A\uD83D' || last.data!=='z' ||
+                    root.firstChild!==left || root.lastChild!==right || middle.parentNode!==copy ||
+                    range.startContainer!==root || range.startOffset!==1 || !range.collapsed ||
+                    other.startContainer!==root || other.startOffset!==1 || iterator.referenceNode!==first) return false;
+                middle.dispatchEvent(new Event('ping'));
+                const empty=range.extractContents();
+                try { Range.prototype.extractContents.call({}); return false; }
+                catch(e) { return e instanceof TypeError && hits===1 && !empty.hasChildNodes() &&
+                    empty!==copy && Range.prototype.extractContents.length===0; }
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Theory]
+    [InlineData(1019, true)]
+    [InlineData(1020, false)]
+    public void ExtractContentsReservesResultAndProjectedBoundaryTogether(int retained, bool succeeds)
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var first = document.CreateTextNode("abc");
+        var middle = document.CreateElement("middle");
+        middle.SetAttribute("id", "middle");
+        var last = document.CreateTextNode("xyz");
+        root.AppendChild(first); root.AppendChild(middle); root.AppendChild(last);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let middle=document.getElementById('middle'), first=middle.previousSibling,
+                last=middle.nextSibling, range=document.createRange();
+            range.setStart(first,1); range.setEnd(last,2);
+            """, Cancellation);
+        host.ExecuteClassic($"for(let i=0;i<{retained};i++) document.createTextNode('');", Cancellation);
+        if (succeeds)
+        {
+            host.ExecuteClassic("let result=range.extractContents();", Cancellation);
+            Assert.Equal(1024, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+            Assert.Equal("a", first.Data);
+            Assert.Equal("z", last.Data);
+            Assert.True(host.Evaluate("middle.parentNode===result && range.startContainer===document.documentElement", Cancellation).Boolean);
+        }
+        else
+        {
+            var count = ((System.Collections.IList)Field(Bindings(host), "nodes")).Count;
+            Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("try{range.extractContents()}catch(e){}", Cancellation));
+            Assert.Equal(count, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+            Assert.Equal([first, middle, last], root.ChildNodes);
+            Assert.Equal("abc", first.Data);
+            Assert.Equal("xyz", last.Data);
+            Assert.Same(first, Native(host, 0).StartContainer);
+            Assert.Same(last, Native(host, 0).EndContainer);
+        }
+    }
+
+    [Theory]
+    [InlineData(65536, true)]
+    [InlineData(65537, false)]
+    public void ExtractContentsChecksPartialDataBeforeAnyWrite(int length, bool succeeds)
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        var text = document.CreateTextNode(new string('x', length));
+        root.AppendChild(text);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let text=document.documentElement.firstChild, range=document.createRange();
+            range.setStart(text,1); range.setEnd(text,2);
+            """, Cancellation);
+        if (succeeds)
+        {
+            Assert.True(host.Evaluate("range.extractContents().firstChild.data==='x' && range.collapsed", Cancellation).Boolean);
+            Assert.Equal(length - 1, text.Length);
+        }
+        else
+        {
+            var count = ((System.Collections.IList)Field(Bindings(host), "nodes")).Count;
+            Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("try{range.extractContents()}catch(e){}", Cancellation));
+            Assert.Equal(count, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+            Assert.Equal(length, text.Length);
+            Assert.Equal(1, Native(host, 0).StartOffset);
+            Assert.Equal(2, Native(host, 0).EndOffset);
+        }
+    }
+
+    [Fact]
+    public void ExtractContentsChecksPartialAncestorAttributesAndRejectsDoctype()
+    {
+        var document = new DomDocument();
+        var doctype = document.CreateDocumentType("html");
+        var root = document.CreateElement("html");
+        var partial = document.CreateElement("partial");
+        for (var index = 0; index < 129; index++) { partial.SetAttribute("a" + index, "v"); }
+        var text = document.CreateTextNode("abc");
+        partial.AppendChild(text);
+        root.AppendChild(partial);
+        document.AppendChild(doctype);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        Assert.True(host.Evaluate("""
+            (()=>{let r=document.createRange();r.selectNode(document.doctype);
+                try{r.extractContents();return false}catch(e){return e instanceof TypeError &&
+                    document.doctype!==null && r.startOffset===0 && r.endOffset===1}})()
+            """, Cancellation).Boolean);
+        host.ExecuteClassic("""
+            let root=document.documentElement, text=root.firstChild.firstChild, range=document.createRange();
+            range.setStart(text,1); range.setEnd(root,1);
+            """, Cancellation);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("try{range.extractContents()}catch(e){}", Cancellation));
+        Assert.Same(partial, root.FirstChild);
+        Assert.Equal("abc", text.Data);
+        Assert.Same(text, Native(host, 1).StartContainer);
+    }
+
+    [Fact]
+    public void ExtractContentsWorkFailureLeavesTreeAndCursorsUnchanged()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        document.AppendChild(root);
+        for (var index = 0; index < 4000; index++) { root.AppendChild(document.CreateComment("x")); }
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("let range=document.createRange();range.selectNodeContents(document.documentElement);", Cancellation);
+        var count = ((System.Collections.IList)Field(Bindings(host), "nodes")).Count;
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("try{range.extractContents()}catch(e){}", Cancellation));
+        Assert.Equal(count, ((System.Collections.IList)Field(Bindings(host), "nodes")).Count);
+        Assert.Equal(4000, root.ChildNodes.Count);
+        Assert.Same(root, Native(host, 0).StartContainer);
+        Assert.Equal(4000, Native(host, 0).EndOffset);
+    }
+
+    [Fact]
+    public void ExtractContentsRejectsAdoptedRangeAndPreCanceledExecution()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        root.AppendChild(document.CreateTextNode("abc"));
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("let root=document.documentElement, range=document.createRange();", Cancellation);
+        root.Remove();
+        host.ExecuteClassic("range.selectNodeContents(root);", Cancellation);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => host.ExecuteClassic("range.extractContents()", canceled.Token));
+        Assert.Equal("abc", root.TextContent);
+        var foreign = new DomDocument();
+        foreign.AdoptNode(root);
+        Assert.True(host.Evaluate("""
+            (()=>{try {range.extractContents();return false} catch(e){return e instanceof TypeError}})()
+            """, Cancellation).Boolean);
+        Assert.Equal("abc", root.TextContent);
+    }
+
+    [Fact]
     public void CloneContentsReturnsDetachedCopiesWithoutChangingLiveRangesOrIterators()
     {
         using var host = new V8ScriptHost(document: new DomDocument(), enableEvents: true);

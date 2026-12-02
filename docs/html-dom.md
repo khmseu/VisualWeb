@@ -523,7 +523,8 @@ properties, boundary setters and selection (`setStart`, `setEnd`,
 `setStartBefore`/`After`, `setEndBefore`/`After`, `selectNode`,
 `selectNodeContents`), `collapse`, `compareBoundaryPoints`, `cloneRange`,
 no-op `detach`, point/intersection queries (`isPointInRange`, `comparePoint`,
-`intersectsNode`), `toString`, `deleteContents`, `insertNode`, `cloneContents` and the four Range constants. It uses the same supported-node
+`intersectsNode`), `toString`, `deleteContents`, `insertNode`, `cloneContents`,
+`extractContents` and the four Range constants. It uses the same supported-node
 set, validates both endpoints, preflights prospective wrapper identities and
 shares iterator traversal/registration/mutation budgets. Stringification is
 limited to 65,536 UTF-16 output code units, with task-shared text and traversal
@@ -533,9 +534,10 @@ CharacterData storage value (65,536 UTF-16 units) before native commit. Script i
 preflights subtree capacity, split storage and projected endpoint identities before
 the same atomic native commit. Script cloning checks copied payloads, result
 identity and the shared work/text/deadline limits before publishing its detached
-fragment. The host retains
+fragment. Script extraction reserves the result and projected boundary identities
+together and checks copied payloads before the transactional mutation. The host retains
 ranges strongly only for their bounded lifetime; native registry links are
-weak. Script content extraction, contextual-fragment operations
+weak. Other content operations, contextual-fragment operations
 and other unlisted Range operations, plus MutationObserver, remain deferred.
 DOMException objects, generated Web IDL and unsupported node representations
 are not implied. No conformance claim beyond the documented subset is made.

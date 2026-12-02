@@ -5,6 +5,30 @@ namespace VisualWeb.Engine.Dom.Tests;
 public sealed class RangeTests
 {
     [Fact]
+    public void ExtractContentsCommitGuardFailureDoesNotPublishProjectedChanges()
+    {
+        var fixture = DeletionFixture();
+        DomDocumentFragment? result = null;
+        Assert.Throws<InvalidOperationException>(() => fixture.Range.ExtractContents(null,
+            (fragment, start, end) =>
+            {
+                result = fragment;
+                Assert.Same(fixture.Root, start);
+                Assert.Same(start, end);
+                throw new InvalidOperationException("commit guard");
+            }, TestContext.Current.CancellationToken));
+        Assert.NotNull(result);
+        Assert.Empty(result.ChildNodes);
+        Assert.Equal([fixture.Left, fixture.Removed, fixture.Right], fixture.Root.ChildNodes);
+        Assert.Equal("abc", fixture.Start.Data);
+        Assert.Equal("xyz", fixture.End.Data);
+        Assert.Same(fixture.Start, fixture.Range.StartContainer);
+        Assert.Same(fixture.End, fixture.Range.EndContainer);
+        Assert.Same(fixture.Removed, fixture.Other.StartContainer);
+        Assert.Same(fixture.Removed, fixture.Iterator.ReferenceNode);
+    }
+
+    [Fact]
     public void ExtractContentsMovesContainedNodesAndRepairsLiveRangesAndIterators()
     {
         var fixture = DeletionFixture();

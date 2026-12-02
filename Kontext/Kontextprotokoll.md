@@ -20007,3 +20007,27 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
   [Tests](../tests/Engine.Dom.Tests/RangeTests.cs),
   [DOM-Standard](../specs/cache/dom.html#concept-range-extract).
+
+### KP-694 - Script-Range-Inhaltsextraktion
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Die native Extraktion wurde als `8ba58ad3` nach `origin/main`
+  gepusht; der Hook pruefte acht Dateien ohne Befund, der Arbeitsbaum war
+  danach sauber. Das Script-Binding reserviert Fragment und projizierte Range-
+  Boundary-Identitaeten gemeinsam und prueft kopierte Nutzdaten sowie
+  Deadline vor dem nativen Transaktionscommit. Vollstaendig enthaltene Knoten
+  behalten Identitaet und Listener; partielle CharacterData belastet
+  konservativ den vollstaendigen Quellwert.
+- Validierung bisher: Solution-Build, 194 DOM-Tests, 517 Scripting-Tests und
+  lokale sowie confined V8-Smokes bestanden. Ein erster fokussierter Lauf
+  scheiterte, weil die Erfolgsassertion bei vollem Wrapperbudget einen weiteren
+  Wrapper anforderte; nach Korrektur bestanden die fokussierten Tests.
+  Formatpruefung bestand; der Solution-Volltest meldete 18.213 bestandene
+  Tests. Zwei CPU-Druck-Tests gaben Skip-Meldungen trotz null gemeldeter
+  Browser-Skips aus.
+- Quellen: [Binding](../src/Engine/Engine.Scripting/DomBindings.cs),
+  [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
+  [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs) und
+  [DOM-Standard](../specs/cache/dom.html#dom-range-extractcontents).

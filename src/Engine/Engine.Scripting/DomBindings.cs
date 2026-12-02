@@ -190,7 +190,7 @@ internal sealed class DomBindings : IDisposable
                     or "range-set-end-after" or "range-select-node" or "range-select-contents"
                     or "range-clone" or "range-common-ancestor" or "range-is-point" or "range-compare-point"
                     or "range-intersects" or "range-detach" or "range-stringify" or "range-delete-contents" or "range-insert-node"
-                    or "range-clone-contents"
+                    or "range-clone-contents" or "range-extract-contents"
                     => RangeOperation(operation, handle, other, reference, name, value),
                 "iterator-root" or "iterator-reference" or "iterator-pointer" or "iterator-mask" or "iterator-filter"
                     or "iterator-detach" or "iterator-next" or "iterator-previous"
@@ -1257,6 +1257,23 @@ internal sealed class DomBindings : IDisposable
                     CheckWalkerDeadline();
                     return Identity(fragment);
                 }
+            case "range-extract-contents":
+                {
+                    List<DomNode>? reservation = null;
+                    var copiedNodes = 1;
+                    var fragment = range.ExtractContents(node =>
+                    {
+                        if (++copiedNodes > MaxNodes) { throw new ScriptLimitException("DOM clone traversal limit exceeded."); }
+                        CheckNodePayload(node);
+                    }, (result, start, end) =>
+                    {
+                        reservation = ReserveRangeIdentities([result, start, end]);
+                        CheckWalkerDeadline();
+                    }, cancellation);
+                    CommitRangeIdentities([fragment, range.StartContainer, range.EndContainer], reservation
+                        ?? throw new InvalidOperationException("Range extraction identities were not preflighted."));
+                    return WrapperIdentity(identities[fragment], fragment);
+                }
             case "range-is-point":
                 {
                     var node = Node(other);
@@ -1643,6 +1660,9 @@ internal sealed class DomBindings : IDisposable
             }});
             define(rangePrototype, 'cloneContents', {enumerable: true, value: function() {
                 return wrap(call('range-clone-contents', rangeBrand(this)));
+            }});
+            define(rangePrototype, 'extractContents', {enumerable: true, value: function() {
+                return wrap(call('range-extract-contents', rangeBrand(this)));
             }});
             freeze(rangePrototype);
             freeze(Range);

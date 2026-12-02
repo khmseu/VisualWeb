@@ -292,6 +292,10 @@ public sealed class DomRange
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-extractcontents"/>.
     /// Fully contained nodes move with their identities; partial ancestors and CharacterData are copied.</remarks>
     public DomDocumentFragment ExtractContents(CancellationToken cancellationToken = default)
+        => ExtractContents(null, null, cancellationToken);
+
+    internal DomDocumentFragment ExtractContents(Action<DomNode>? checkClone,
+        Action<DomDocumentFragment, DomNode, DomNode>? beforeCommit, CancellationToken cancellationToken)
     {
         var plan = new DomNode.MutationPlan(cancellationToken);
         var budget = plan.Budget;
@@ -300,14 +304,25 @@ public sealed class DomRange
         var end = EndContainerValue;
         var endOffset = EndOffsetValue;
         var fragment = start.NodeDocument.CreateDocumentFragment();
-        if (Collapsed) { return fragment; }
+        if (Collapsed)
+        {
+            beforeCommit?.Invoke(fragment, start, end);
+            budget.CheckCancellation();
+            return fragment;
+        }
 
         if (ReferenceEquals(start, end) && start is DomCharacterData same)
         {
+            checkClone?.Invoke(same);
             var clone = (DomCharacterData)DomNode.CloneShallow(same, fragment.NodeDocument);
             clone.SetDataDirect(same.Data.Substring(startOffset, endOffset - startOffset));
             plan.Insert(fragment, clone, null);
             plan.ReplaceData(same, startOffset, endOffset - startOffset, "");
+            if (beforeCommit is not null)
+            {
+                var (projectedStart, projectedEnd) = plan.RangeEndpoints(this);
+                beforeCommit(fragment, projectedStart, projectedEnd);
+            }
             plan.Commit();
             return fragment;
         }
@@ -339,6 +354,7 @@ public sealed class DomRange
                 plan.Insert(frame.Target, child, null);
                 continue;
             }
+            checkClone?.Invoke(child);
             if (child is DomElement element)
             {
                 foreach (var attribute in element.Attributes) { budget.Consume(); }
@@ -358,6 +374,11 @@ public sealed class DomRange
                 plan.Insert(frame.Target, clone, null);
                 pending.Push((child, clone, 0));
             }
+        }
+        if (beforeCommit is not null)
+        {
+            var (finalStart, finalEnd) = plan.RangeEndpoints(this);
+            beforeCommit(fragment, finalStart, finalEnd);
         }
         plan.Commit();
         return fragment;
