@@ -19763,3 +19763,39 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   uncommitted.
 - Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
   Phase 3 und aktuelle Nutzeranweisung.
+
+### KP-680 - Range-Inspektion gepusht
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; nur bei sauberem
+  Arbeitsbaum fortsetzen.
+- Belegt: Die begrenzten Range-Inspektionsoperationen wurden als `2c3fa18e`
+  auf `origin/main` gepusht. Der Commit-Hook formatierte den Standards-Guide,
+  das Deferred-Register und die WHATWG-Roadmap; anschliessend meldete er
+  keine Probleme. Der Arbeitsbaum war unmittelbar nach dem Push sauber.
+- Naechster Schritt: Die Range-Stringifizierung wird als begrenztes,
+  separates Inkrement anhand des lokalen DOM-Standards bearbeitet.
+- Quelle: Commit-/Push-Ausgabe, [Abschlussplan](../plans/html-dom-full-completion-plan.md)
+  Phase 3 und aktuelle Nutzeranweisung.
+
+### KP-681 - Begrenzte Range-Stringifizierung
+
+- Dokumentiert am: 2026-12-02, Europe/Berlin (UTC+01:00).
+- Belegt: Das neue, uncommittete Inkrement implementiert native und private
+  scriptseitige Range-Stringifizierung anhand des lokalen DOM-Standards:
+  selektierte Textdaten in Baumreihenfolge, UTF-16-Teilgrenzen und lebende
+  Range-Reparaturen; Kommentare und Verarbeitungsanweisungen sind ausgeschlossen.
+  Script-Ausgabe ist auf 65.536 Codeeinheiten begrenzt und teilt bestehende
+  Traversierungs-, Text-, Cancellation- und Fehler-Latching-Grenzen.
+- Verifikation: 14 gezielte native und 16 scriptseitige Range-Tests,
+  Solution-Build ohne Warnungen/Fehler, 171 DOM- und 482 Scripting-Tests,
+  Formatpruefung sowie lokaler und required-confined V8Smoke bestanden.
+  Die Smoke-Probes enthalten keinen Range-spezifischen Fall. Der
+  Solution-Volltest bestand mit 18.155 gemeldeten Tests; zwei CPU-Druck-Tests
+  erzeugten Skip-Meldungen trotz null gemeldeter Browser-Skips.
+- Offen: Range-Inhaltsextraktion/-mutation, Kontextfragmente, weitere
+  unaufgefuehrte Range-APIs und MutationObserver bleiben separate Inkremente.
+- Quellen: [DOM-Standard](../specs/cache/dom.html#dom-range-stringifier),
+  [DomRange](../src/Engine/Engine.Dom/DomRange.cs),
+  [Script-Binding](../src/Engine/Engine.Scripting/DomBindings.cs),
+  zugehoerige Tests und aufgezeichnete Kommandoausgaben.

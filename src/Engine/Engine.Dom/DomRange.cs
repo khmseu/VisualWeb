@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace VisualWeb.Engine.Dom;
 
 /// <summary>Which pair of boundary points to compare in <see cref="DomRange.CompareBoundaryPoints"/>.</summary>
@@ -13,8 +15,8 @@ public enum DomRangeBoundaryComparison
 /// <summary>A live boundary range over the node types represented by Engine.Dom.</summary>
 /// <remarks>
 /// Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-range"/>.
-/// The bounded subset includes boundary selection and point inspection. Content
-/// operations and contextual-fragment operations remain unsupported.
+/// The subset includes boundary selection, point inspection and stringification.
+/// Content mutation and contextual-fragment operations remain unsupported.
 /// </remarks>
 public sealed class DomRange
 {
@@ -196,6 +198,55 @@ public sealed class DomRange
         };
         var budget = new DomNodeIterator.MutationBudget();
         return Compare(thisNode, thisOffset, sourceNode, sourceOffset, budget);
+    }
+
+    /// <summary>Return the Text data selected by the range in tree order.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-range-stringifier"/>.</remarks>
+    public override string ToString() => Stringify(null);
+
+    internal string Stringify(Action<int>? checkLength)
+    {
+        var budget = new DomNodeIterator.MutationBudget();
+        var result = new StringBuilder();
+
+        void Append(DomText text, int start, int count)
+        {
+            budget.CheckCancellation();
+            checkLength?.Invoke(checked(result.Length + count));
+            result.Append(text.Data, start, count);
+        }
+
+        if (ReferenceEquals(StartContainerValue, EndContainerValue) && StartContainerValue is DomText same)
+        {
+            Append(same, StartOffsetValue, EndOffsetValue - StartOffsetValue);
+            return result.ToString();
+        }
+
+        if (StartContainerValue is DomText startText)
+        {
+            Append(startText, StartOffsetValue, startText.Length - StartOffsetValue);
+        }
+
+        var ancestor = CommonAncestor(StartContainerValue, EndContainerValue, budget);
+        var pending = new Stack<(DomNode Node, int NextChild)>();
+        pending.Push((ancestor, 0));
+        while (pending.TryPop(out var frame))
+        {
+            budget.Consume();
+            if (frame.NextChild >= frame.Node.ChildNodes.Count) { continue; }
+            var child = frame.Node.ChildNodes[frame.NextChild];
+            pending.Push((frame.Node, frame.NextChild + 1));
+            if (child is DomText text
+                && Compare(StartContainerValue, StartOffsetValue, text, 0, budget) < 0
+                && Compare(text, text.Length, EndContainerValue, EndOffsetValue, budget) < 0)
+            {
+                Append(text, 0, text.Length);
+            }
+            if (child.ChildNodes.Count != 0) { pending.Push((child, 0)); }
+        }
+
+        if (EndContainerValue is DomText endText) { Append(endText, 0, EndOffsetValue); }
+        return result.ToString();
     }
 
     internal static int CompareForMutation(DomNode a, int aOffset, DomNode b, int bOffset,

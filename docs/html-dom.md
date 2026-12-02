@@ -502,7 +502,7 @@ node types (Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is explicitly rejected as a boundary
 container): document creation, validated start/end boundaries, collapse,
 boundary-point comparison, parent-relative selection, clone, common-ancestor
-lookup, and point/intersection queries. Live repair is preflighted across
+lookup, point/intersection queries and Text-only stringification. Live repair is preflighted across
 checked insertion/removal/replacement/moves/adoption, CharacterData
 replacement, `splitText` and `normalize`. Registered ranges share the existing
 internal operation-wide mutation work and cancellation scope; repair and
@@ -514,9 +514,11 @@ properties, boundary setters and selection (`setStart`, `setEnd`,
 `setStartBefore`/`After`, `setEndBefore`/`After`, `selectNode`,
 `selectNodeContents`), `collapse`, `compareBoundaryPoints`, `cloneRange`,
 no-op `detach`, point/intersection queries (`isPointInRange`, `comparePoint`,
-`intersectsNode`) and the four Range constants. It uses the same supported-node
+`intersectsNode`), `toString` and the four Range constants. It uses the same supported-node
 set, validates both endpoints, preflights prospective wrapper identities and
-shares iterator traversal/registration/mutation budgets. The host retains
+shares iterator traversal/registration/mutation budgets. Stringification is
+limited to 65,536 UTF-16 output code units, with task-shared text and traversal
+budgets; it excludes Comment and ProcessingInstruction data. The host retains
 ranges strongly only for their bounded lifetime; native registry links are
 weak. Content extraction/insertion/deletion, contextual-fragment operations
 and other unlisted Range operations, plus MutationObserver, remain deferred.
@@ -526,7 +528,8 @@ Attribute, CDATA, entity and notation nodes are not represented
 by the native DOM subset. See the cached DOM Standard
 [Traversal](../specs/cache/dom.html#traversal),
 [NodeIterator](../specs/cache/dom.html#interface-nodeiterator),
-[Range](../specs/cache/dom.html#interface-range) and
+[Range](../specs/cache/dom.html#interface-range),
+[Range stringifier](../specs/cache/dom.html#dom-range-stringifier) and
 [TreeWalker](../specs/cache/dom.html#interface-treewalker) sections.
 
 `DomDocument.CreateElement("template")` returns a native

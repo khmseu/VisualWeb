@@ -34,7 +34,10 @@ clamp counts and reject invalid offsets before mutation.
 node types: Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is rejected as a boundary container.
 Boundary offsets are validated against child counts or UTF-16 CharacterData
-length; start/end setting, collapse and tree-order comparison are implemented.
+length; selection, inspection, cloning, collapse, tree-order comparison and
+Text-only stringification are implemented. Stringification follows live UTF-16
+boundaries, excludes comments and processing instructions, and charges the
+internal traversal scope when installed.
 Weak range registrations are repaired transactionally by the
 existing internal bounded/cancellable mutation scope, when installed, for
 insertion, removal, replacement, moves, adoption, CharacterData replacement,
@@ -115,9 +118,8 @@ filters and prospective result/reference validation. Attribute,
 CDATA, entity and notation node types have no native node representation here.
 
 Mutable DOM objects are neither thread-safe nor IPC payloads. Events,
-MutationObserver, all other Range operations (including selection, point and
-content methods), Range script bindings, shadow DOM, namespace APIs, custom
-elements and generated Web IDL are deferred.
+MutationObserver, remaining Range content mutation methods, shadow DOM,
+namespace APIs, custom elements and generated Web IDL are deferred.
 See the [HTML/DOM guide](../../../docs/html-dom.md).
 The optional [scripting foundation](../../../docs/scripting.md) wraps a finite
 title/ID/textContent subset without importing these nodes as CLR objects.

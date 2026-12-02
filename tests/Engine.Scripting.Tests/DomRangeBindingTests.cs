@@ -9,6 +9,75 @@ public sealed class DomRangeBindingTests
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void StringifierUsesLiveTextAndPrivateReceiverBrand()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root=document.createDocumentFragment(), a=document.createTextNode('A🐈B'),
+                    nested=document.createElement('n'), b=document.createTextNode('middle'),
+                    c=document.createTextNode('XYZ'), range=document.createRange();
+                root.appendChild(a); root.appendChild(document.createComment('ignored'));
+                root.appendChild(nested); nested.appendChild(b);
+                nested.appendChild(document.createProcessingInstruction('x','ignored')); root.appendChild(c);
+                range.setStart(a,1); range.setEnd(a,2);
+                if(range.toString().length!==1 || range.toString().charCodeAt(0)!==0xD83D) return false;
+                range.setStart(a,1); range.setEnd(c,2);
+                if(String(range)!=='🐈BmiddleXY' || range.toString()!=='🐈BmiddleXY') return false;
+                range.setStart(root,1); range.setEnd(root,3);
+                if(`${range}`!=='middle') return false;
+                range.selectNode(b); b.replaceData(0,6,'new');
+                if(range.toString()!=='new') return false;
+                range.collapse();
+                if(range.toString()!=='' || Range.prototype.toString.length!==0) return false;
+                try { Range.prototype.toString.call({}); return false; }
+                catch(e) { return e instanceof TypeError; }
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void StringifierEnforcesExactOutputLimitAndLatchesCaughtFailure()
+    {
+        static DomDocument Document(int length)
+        {
+            var document = new DomDocument();
+            var root = document.CreateElement("root");
+            root.AppendChild(document.CreateTextNode(new string('x', length)));
+            document.AppendChild(root);
+            return document;
+        }
+
+        using var exact = new V8ScriptHost(document: Document(65536));
+        Assert.True(exact.Evaluate("""
+            (()=>{const r=document.createRange();r.selectNodeContents(document.documentElement);
+                return r.toString().length===65536;})()
+            """, Cancellation).Boolean);
+        using var over = new V8ScriptHost(document: Document(65537));
+        Assert.Throws<ScriptLimitException>(() => over.ExecuteClassic("""
+            const r=document.createRange();r.selectNodeContents(document.documentElement);
+            try { r.toString(); } catch(e) {}
+            """, Cancellation));
+        Assert.Throws<InvalidOperationException>(() => over.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void StringifierSharesWorkBudgetAndLatchesCaughtExhaustion()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("root");
+        document.AppendChild(root);
+        for (var index = 0; index < 1000; index++) { root.AppendChild(document.CreateComment("")); }
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("let r=document.createRange();r.selectNodeContents(document.documentElement);", Cancellation);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("""
+            try { for(let n=0;n<100;n++) r.toString(); } catch(e) {}
+            """, Cancellation));
+        Assert.Equal(65536, UsedWork(host));
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
     public void CreationConstantsReadonlyPropertiesAndReceiverBrandsAreBounded()
     {
         using var host = new V8ScriptHost(document: new DomDocument());

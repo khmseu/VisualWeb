@@ -5,6 +5,70 @@ namespace VisualWeb.Engine.Dom.Tests;
 public sealed class RangeTests
 {
     [Fact]
+    public void StringificationUsesLiveUtf16BoundariesAndOnlySelectedTextInTreeOrder()
+    {
+        var document = new DomDocument();
+        var root = document.CreateDocumentFragment();
+        var first = document.CreateTextNode("A\U0001F600B");
+        var nested = document.CreateElement("nested");
+        var middle = document.CreateTextNode("middle");
+        var last = document.CreateTextNode("XYZ");
+        root.AppendChild(first);
+        root.AppendChild(document.CreateComment("ignored"));
+        root.AppendChild(nested);
+        nested.AppendChild(middle);
+        nested.AppendChild(document.CreateProcessingInstruction("target", "ignored"));
+        root.AppendChild(last);
+        var range = document.CreateRange();
+        range.SetStart(first, 1);
+        range.SetEnd(first, 2);
+        Assert.Equal("\uD83D", range.ToString());
+        range.SetEnd(last, 2);
+        Assert.Equal("\U0001F600BmiddleXY", range.ToString());
+        range.SetStart(root, 1);
+        range.SetEnd(root, 3);
+        Assert.Equal("middle", range.ToString());
+        range.SelectNodeContents(root);
+        Assert.Equal("A\U0001F600BmiddleXYZ", range.ToString());
+        range.Collapse();
+        Assert.Equal("", range.ToString());
+        range.SelectNode(middle);
+        middle.ReplaceData(0, 6, "new");
+        Assert.Equal("new", range.ToString());
+        range.SelectNodeContents(root.ChildNodes[1]);
+        Assert.Equal("", range.ToString());
+    }
+
+    [Fact]
+    public void StringificationHonorsExactWorkAndCancellation()
+    {
+        var fixture = SelectionFixture();
+        fixture.Target.AppendChild(fixture.Parent.OwnerDocument!.CreateTextNode("test"));
+        fixture.Range.SelectNode(fixture.Target);
+        var measured = new DomNodeIterator.TraversalWork(100_000);
+        using (DomNodeIterator.BeginMutationPreflight(100_000, measured, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal("test", fixture.Range.ToString());
+        }
+        Assert.True(measured.Used > 0);
+        var work = new DomNodeIterator.TraversalWork(measured.Used - 1);
+        using (DomNodeIterator.BeginMutationPreflight(measured.Used - 1, work, TestContext.Current.CancellationToken))
+        {
+            Assert.Throws<InvalidOperationException>(() => fixture.Range.ToString());
+        }
+        using (DomNodeIterator.BeginMutationPreflight(measured.Used, new(measured.Used), TestContext.Current.CancellationToken))
+        {
+            Assert.Equal("test", fixture.Range.ToString());
+        }
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        using (DomNodeIterator.BeginMutationPreflight(100_000, new(100_000), canceled.Token))
+        {
+            Assert.Throws<OperationCanceledException>(() => fixture.Range.ToString());
+        }
+    }
+
+    [Fact]
     public void CreationAndBoundaryUpdatesValidateNodeOffsetsAndRootOrdering()
     {
         var document = new DomDocument();

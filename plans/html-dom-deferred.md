@@ -59,7 +59,9 @@ binding described below are implemented. The script subset includes the
 `Range()` constructor and `document.createRange()`, readonly live endpoints,
 collapsed/common-ancestor state, boundary setters and selection,
 collapse/comparison, independent cloning, no-op detach, point/intersection
-queries, and the four constants. It shares operation-wide native preflight
+queries, Text-only `toString`, and the four constants. Stringification shares
+the traversal and callback text budgets and limits output to 65,536 UTF-16
+code units. It shares operation-wide native preflight
 with checked tree/CharacterData mutations, plus the script host's identity,
 ownership, cancellation/deadline and failure-latching limits. Range content
 operations, contextual-fragment methods, other unlisted Range operations, and
@@ -95,7 +97,7 @@ claimed.
   The bounded script Range increment exposes the `Range()` constructor and
   `document.createRange()`, readonly endpoints/collapsed/common-ancestor
   properties, boundary setters and selection, collapse/comparison, cloning,
-  no-op detach, point/intersection queries and constants.
+  no-op detach, point/intersection queries, Text-only stringification and constants.
   [Script Range tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs)
   cover defaults, Web IDL conversions/branding, disconnected roots, UTF-16
   offsets, selection and live clone repair, adoption/identity ownership,

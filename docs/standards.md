@@ -161,13 +161,16 @@ callbacks, sharing task work with registration and both traversals. Retention,
 callback/text/identity, cancellation/deadline, failure latching and atomic
 mutation/publication limits apply. See [NodeIterator](scripting.md#bounded-live-nodeiterator).
 The native `Range` foundation supports creation, validated live boundaries,
-selection, boundary comparison, point/intersection inspection, and preflighted
+selection, boundary comparison, point/intersection inspection, Text-only
+stringification, and preflighted
 repair for represented node types across checked tree and CharacterData
 mutations. The bounded script binding exposes the `Range()` constructor and
 `document.createRange()`, live readonly endpoints/collapsed/common-ancestor
 properties, boundary setters and selection, collapse/comparison, cloning,
-no-op detach, point/intersection queries, and the four constants. It uses
+no-op detach, point/intersection queries, `toString`, and the four constants. It uses
 wrapper identity/ownership preflight and shared cancellable mutation budgets.
+Stringification shares the traversal and text budgets and is limited to 65,536
+UTF-16 output code units.
 Range content operations and other unlisted Range members, plus
 `MutationObserver`, remain unsupported. The rough DOM estimate is unchanged.
 Only remaining Range operations are deferred; the documented subset above is

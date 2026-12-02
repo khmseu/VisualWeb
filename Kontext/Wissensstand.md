@@ -349,14 +349,27 @@ Der Review genehmigte das Inkrement ohne Befunde. Lokaler und
 required-confined V8Smoke bestanden ohne Range-spezifischen Smoke-Fall.
 Der Solution-Volltest bestand mit 18.150 gemeldeten Tests; zwei
 CPU-Druck-Tests erzeugten Skip-Meldungen trotz null gemeldeter Browser-Skips.
-Range-Inhaltsoperationen bleiben offen. Die Aenderungen sind uncommitted.
+Range-Inhaltsoperationen bleiben offen. Das Range-Inspektionsinkrement
+wurde als `2c3fa18e` auf `origin/main` gepusht. Nach sauberem Push wurde
+die begrenzte native und scriptseitige Range-Stringifizierung implementiert:
+selektierte Textdaten in Baumreihenfolge und UTF-16-Grenzen, ohne Kommentar-
+und Verarbeitungsanweisungsdaten; das Script-Ergebnis ist auf 65.536 Codeeinheiten
+begrenzt und teilt Traversierungs- und Textbudgets. Solution-Build,
+171 DOM- und 482 Scripting-Tests, Formatpruefung sowie lokaler und
+required-confined V8Smoke bestanden. Der Solution-Volltest bestand mit 18.155
+gemeldeten Tests; zwei CPU-Druck-Tests erzeugten Skip-Meldungen trotz null
+gemeldeter Browser-Skips. Das Inkrement ist uncommitted;
+Inhaltsextraktion/-mutation, Kontextfragmente und
+MutationObserver bleiben offen.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
 [KP-676](./Kontextprotokoll.md#kp-676---iterator-vorpruefung-gepusht) und
 [KP-677](./Kontextprotokoll.md#kp-677---script-nodeiterator-gepusht) und
 [KP-678](./Kontextprotokoll.md#kp-678---native-range-gepusht) und
-[KP-679](./Kontextprotokoll.md#kp-679---script-range-gepusht).
+[KP-679](./Kontextprotokoll.md#kp-679---script-range-gepusht) und
+[KP-680](./Kontextprotokoll.md#kp-680---range-inspektion-gepusht) und
+[KP-681](./Kontextprotokoll.md#kp-681---begrenzte-range-stringifizierung).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

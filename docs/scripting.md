@@ -1047,7 +1047,7 @@ create a range collapsed at `(document, 0)`. Readonly live properties include
 `setStartBefore`, `setStartAfter`, `setEndBefore`, `setEndAfter`, `selectNode`,
 `selectNodeContents`, `collapse` (default `toStart=false)`,
 `compareBoundaryPoints`, `cloneRange`, no-op `detach`, `isPointInRange`,
-`comparePoint`, and `intersectsNode`. The four Range comparison constants are
+`comparePoint`, `intersectsNode`, and the `toString` stringifier. The four Range comparison constants are
 available on the interface object and range prototype. Boundary containers are
 limited to native Document, DocumentFragment, Element, Text, Comment, and
 ProcessingInstruction nodes; DocumentType is rejected as a boundary container
@@ -1063,7 +1063,11 @@ per-task** traversal/registration/mutation work budgets with TreeWalker and
 NodeIterator. Registration work can exhaust a task before the retention cap.
 The existing **4,096 bridge calls per task**, **1,024 node-wrapper identities
 per host**, callback/text, cancellation, deadline and caught-resource-failure
-latching rules apply. Before a boundary or selection operation commits,
+latching rules apply. Stringification visits the common-ancestor subtree under
+the shared work limits and returns at most **65,536 UTF-16 code units**; it
+includes only selected Text data in tree order, including partial boundary
+Text, and excludes Comment and ProcessingInstruction data. Output also counts
+against the task's shared callback text budget. Before a boundary or selection operation commits,
 prospective endpoint identities and ownership are preflighted; an identity or
 native mutation failure cannot publish partially updated endpoints. Clone
 registration and endpoint identity reservations complete before the wrapper is
@@ -1076,7 +1080,8 @@ Errors use the existing bounded bridge mapping, not DOMException objects;
 generated Web IDL and unsupported node representations remain deferred. See
 the cached DOM Standard
 [Range](../specs/cache/dom.html#interface-range) and
-[boundary point algorithms](../specs/cache/dom.html#concept-range-bp).
+[boundary point algorithms](../specs/cache/dom.html#concept-range-bp) and
+[Range stringifier](../specs/cache/dom.html#dom-range-stringifier).
 
 ## Live bounded class tokens (phase 11j)
 

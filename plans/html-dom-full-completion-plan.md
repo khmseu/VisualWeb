@@ -140,11 +140,12 @@ record of its completed, bounded scope.
      prevent publication and latch task failure. Disposal clears host retention.
      The native live Range foundation now also supports atomic node/content
      selection, before/after boundaries, cloning, common-ancestor lookup and
-     point/intersection queries over represented node types. The bounded
+     point/intersection queries and Text-only stringification over represented node types. The bounded
      script binding exposes the `Range()` constructor and `document.createRange`,
      live endpoint/collapsed/common-ancestor properties, supported boundary
      setters/selection, collapse/comparison, clone/no-op detach, point/
-     intersection queries and constants. It shares operation-wide cancellable
+     intersection queries, `toString` and constants. Stringification uses the
+     shared traversal/text budgets and a 65,536 UTF-16-unit output limit. It shares operation-wide cancellable
      mutation preflight and wrapper identity/ownership guards. Content
      extraction/insertion/deletion, contextual fragments, other Range
      operations, MutationObserver and DOMException objects remain deferred.
@@ -174,16 +175,18 @@ record of its completed, bounded scope.
      failure, cancellation/deadline, identity publication and cleanup.
      Native Range tests cover boundary validation/order, selection and
      before/after offsets, detached roots and doctype cases, UTF-16 point
-     queries, common ancestors/intersections, independent live clones,
+     queries, common ancestors/intersections, independent live clones and
+     Text stringification,
      exact work failure boundaries, cancellation and atomicity. Script Range
      tests cover constructor/defaults, Web IDL conversion/branding, selection,
      point/intersection/root semantics, clone independence/live repair,
-     endpoint identity/ownership, exact shared Range/NodeIterator work,
+     endpoint identity/ownership, stringifier brands, UTF-16 and output limits,
+     exact shared Range/NodeIterator work,
      cancellation, atomic failure, retention and disposal.
    - **Steps:** The bounded TreeWalker filter increment, native NodeIterator
      repair prerequisite and bounded script NodeIterator are implemented.
      The native and bounded script Range foundations—including boundary/
-     selection/point inspection, clone/detach and live mutation repair—are
+     selection/point inspection, clone/detach, stringification and live mutation repair—are
      implemented with shared mutation preflight. Range content operations,
      contextual fragments, remaining Range members and MutationObserver
      require separate increments; no full Range or DOM conformance is claimed.

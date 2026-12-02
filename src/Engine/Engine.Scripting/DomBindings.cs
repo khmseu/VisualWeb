@@ -189,7 +189,7 @@ internal sealed class DomBindings : IDisposable
                     or "range-set-start-before" or "range-set-start-after" or "range-set-end-before"
                     or "range-set-end-after" or "range-select-node" or "range-select-contents"
                     or "range-clone" or "range-common-ancestor" or "range-is-point" or "range-compare-point"
-                    or "range-intersects" or "range-detach"
+                    or "range-intersects" or "range-detach" or "range-stringify"
                     => RangeOperation(operation, handle, other, reference, name, value),
                 "iterator-root" or "iterator-reference" or "iterator-pointer" or "iterator-mask" or "iterator-filter"
                     or "iterator-detach" or "iterator-next" or "iterator-previous"
@@ -1194,6 +1194,11 @@ internal sealed class DomBindings : IDisposable
                 }
             case "range-common-ancestor":
                 return Identity(range.CommonAncestorContainer);
+            case "range-stringify":
+                return Observe(range.Stringify(length =>
+                {
+                    if (length > MaxTextCharacters) { throw new ScriptLimitException("Range stringification text limit exceeded."); }
+                }));
             case "range-is-point":
                 {
                     var node = Node(other);
@@ -1567,6 +1572,9 @@ internal sealed class DomBindings : IDisposable
             define(rangePrototype, 'intersectsNode', {enumerable: true, value: function(node) {
                 const id = rangeBrand(this); required(arguments.length, 1);
                 return call('range-intersects', id, '', brand(node)) === 'true';
+            }});
+            define(rangePrototype, 'toString', {enumerable: true, value: function() {
+                return call('range-stringify', rangeBrand(this));
             }});
             freeze(rangePrototype);
             freeze(Range);
