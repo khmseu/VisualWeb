@@ -5,7 +5,7 @@ namespace VisualWeb.Engine.Dom;
 /// <summary>Renderer-local nodes with checked, adopting tree mutations.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#concept-node-pre-insert">pre-insert</see>
 /// and <see href="https://dom.spec.whatwg.org/#concept-node-adopt">adopt</see>.
-/// Mutations repair the supported native live Range subset; events, observers,
+/// Mutations repair the supported native live Range subset; events, child-list observers,
 /// shadow DOM and custom-element reactions are not implemented.</remarks>
 public abstract partial class DomNode
 {
@@ -113,7 +113,7 @@ public abstract partial class DomNode
     /// <summary>Remove this ChildNode from its parent, or do nothing when detached.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-childnode-remove">remove</see>.
     /// Only Element, CharacterData and DocumentType implement this mixin.
-    /// Ownership and descendant links are retained; observers and reactions are deferred.</remarks>
+    /// Ownership and descendant links are retained; child-list observers and reactions are deferred.</remarks>
     public void Remove()
     {
         if (this is not (DomElement or DomCharacterData or DomDocumentType))

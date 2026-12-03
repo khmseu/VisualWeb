@@ -54,7 +54,11 @@ and [replace](https://dom.spec.whatwg.org/#concept-node-replace) algorithms.
 | HDF-014 | VisualWeb.Browser, PageRendering, Engine.Layout, Engine.Scripting | A bounded reveal trigger/source, ancestor and rendering policy, `beforematch` ordering, and retained-page tests.                                                                                |
 | HDF-015 | Engine.Html, Engine.Dom, Engine.Scripting                         | Parent-derived fragment contexts, checked multi-node replace/insert operations, and transactional conversion/limit/cancellation tests.                                                          |
 
-**HDF-002 status update:** native `DomStaticRange` retains immutable boundary
+**HDF-002 status update:** native `DomAttributeObserver` provides bounded,
+direct-target attribute records with optional old values and transactional
+queueing. It is not the script `MutationObserver` API: filters, subtree,
+child-list and character-data records, callbacks and microtask delivery remain
+deferred. Native `DomStaticRange` retains immutable boundary
 points and checks current validity with cancellable traversal. The bounded script
 `StaticRange` exposes the immutable points and collapsed state with ownership
 and retention limits; native validity and full prototype inheritance are not

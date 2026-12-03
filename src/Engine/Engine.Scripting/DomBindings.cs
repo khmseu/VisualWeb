@@ -244,6 +244,11 @@ internal sealed class DomBindings : IDisposable
         catch (UnsupportedHtmlException exception) { return "unsupported:" + exception.Message; }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         { return "error:DOM operation canceled."; }
+        catch (DomAttributeObserverLimitException exception)
+        {
+            traversalFailure ??= exception.Message;
+            return "error:" + exception.Message;
+        }
         catch (ScriptLimitException exception)
         {
             if (boundedMutations || operation.StartsWith("walker-", StringComparison.Ordinal)
@@ -882,10 +887,10 @@ internal sealed class DomBindings : IDisposable
             _ => document.CreateDocumentFragment()
         });
     }
-    private static string SetAttribute(DomElement element, string name, string value)
+    private string SetAttribute(DomElement element, string name, string value)
     {
         CheckAttributeStorage(element, name, value);
-        element.SetAttribute(name, value);
+        element.SetAttributeCancellable(name, value, cancellation);
         return "";
     }
     private string Hidden(int handle)
@@ -893,7 +898,7 @@ internal sealed class DomBindings : IDisposable
         var value = Element(handle).GetAttribute("hidden");
         return value is null ? "false" : AsciiEqualsIgnoreCase(value, "until-found") ? "until-found" : "true";
     }
-    private static string SetHiddenString(DomElement element, string value)
+    private string SetHiddenString(DomElement element, string value)
     {
         if (AsciiEqualsIgnoreCase(value, "until-found")) { return SetAttribute(element, "hidden", "until-found"); }
         return value.Length == 0 ? RemoveAttribute(element, "hidden") : SetAttribute(element, "hidden", "");
@@ -940,7 +945,7 @@ internal sealed class DomBindings : IDisposable
         var present = element.GetAttribute(name) is not null;
         if (!present && forced != false) { CheckAttributeStorage(element, name, ""); }
         Budget((forced ?? !present) ? "true" : "false");
-        return element.ToggleAttribute(name, forced) ? "true" : "false";
+        return element.ToggleAttributeCancellable(name, forced, cancellation) ? "true" : "false";
     }
     private static bool AsciiEquals(string left, string right)
     {
@@ -963,9 +968,9 @@ internal sealed class DomBindings : IDisposable
         }
         return true;
     }
-    private static string RemoveAttribute(DomElement element, string name)
+    private string RemoveAttribute(DomElement element, string name)
     {
-        element.RemoveAttribute(name);
+        element.RemoveAttributeCancellable(name, cancellation);
         return "";
     }
     private string CheckClassInput(int handle)

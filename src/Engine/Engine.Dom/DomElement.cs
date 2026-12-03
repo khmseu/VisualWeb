@@ -9,6 +9,7 @@ public class DomElement : DomNode
 {
     public const string HtmlNamespace = "http://www.w3.org/1999/xhtml";
     private readonly OrderedDictionary<string, string> attributes = new(StringComparer.Ordinal);
+    internal List<DomAttributeObserver.Registration> AttributeObservers { get; } = [];
     public string LocalName { get; }
     public string NamespaceUri => HtmlNamespace;
     public IReadOnlyDictionary<string, string> Attributes { get; }
@@ -33,32 +34,68 @@ public class DomElement : DomNode
         return attributes.GetValueOrDefault(DomDocument.AsciiLower(name));
     }
 
-    public void SetAttribute(string name, string value)
+    public void SetAttribute(string name, string value) => SetAttributeCancellable(name, value, default);
+
+    public void SetAttributeCancellable(string name, string value, CancellationToken cancellationToken)
     {
         DomDocument.ValidateAttributeName(name);
         ArgumentNullException.ThrowIfNull(value);
-        attributes[DomDocument.AsciiLower(name)] = value;
+        ChangeAttribute(DomDocument.AsciiLower(name), value, cancellationToken);
     }
 
-    internal void SetAttributeFromParser(string name, string value) => attributes[name] = value;
+    internal void SetAttributeFromParser(string name, string value, CancellationToken cancellationToken = default)
+        => ChangeAttribute(name, value, cancellationToken);
 
-    public void RemoveAttribute(string name)
+    public void RemoveAttribute(string name) => RemoveAttributeCancellable(name, default);
+
+    public void RemoveAttributeCancellable(string name, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(name);
-        attributes.Remove(DomDocument.AsciiLower(name));
+        ChangeAttribute(DomDocument.AsciiLower(name), null, cancellationToken);
     }
 
     /// <summary>Toggle a checked HTML attribute, optionally forcing its presence.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-element-toggleattribute">toggleAttribute</see>.
     /// Existing values remain unchanged when force is true.</remarks>
-    public bool ToggleAttribute(string name, bool? force = null)
+    public bool ToggleAttribute(string name, bool? force = null) => ToggleAttributeCancellable(name, force, default);
+
+    public bool ToggleAttributeCancellable(string name, bool? force, CancellationToken cancellationToken)
     {
         DomDocument.ValidateAttributeName(name);
+        cancellationToken.ThrowIfCancellationRequested();
         var normalized = DomDocument.AsciiLower(name);
         var present = attributes.ContainsKey(normalized);
         var wanted = force ?? !present;
-        if (wanted && !present) { attributes.Add(normalized, ""); }
-        else if (!wanted && present) { attributes.Remove(normalized); }
+        if (wanted && !present) { ChangeAttribute(normalized, "", cancellationToken); }
+        else if (!wanted && present) { ChangeAttribute(normalized, null, cancellationToken); }
         return wanted;
+    }
+
+    internal void PruneAttributeObservers()
+        => AttributeObservers.RemoveAll(registration => !registration.Observer.TryGetTarget(out _));
+
+    private void ChangeAttribute(string name, string? value, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var present = attributes.TryGetValue(name, out var oldValue);
+        if (!present && value is null) { return; }
+        List<(DomAttributeObserver Observer, DomAttributeRecord Record)>? pending = null;
+        foreach (var registration in AttributeObservers)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (registration.Observer.TryGetTarget(out var observer))
+            {
+                var record = observer.Prepare(this, name, registration.IncludeOldValue ? oldValue : null);
+                (pending ??= []).Add((observer, record));
+            }
+        }
+        if (!present && value is not null) { attributes.EnsureCapacity(attributes.Count + 1); }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (value is null) { attributes.Remove(name); }
+        else { attributes[name] = value; }
+        if (pending is not null)
+        {
+            foreach (var (observer, record) in pending) { observer.Publish(record); }
+        }
     }
 }

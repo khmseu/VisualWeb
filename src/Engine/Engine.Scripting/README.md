@@ -13,6 +13,9 @@ Phase 11e extends this bridge with bounded attributes, element/text/fragment
 creation, document roots and branded Node navigation/mutation. Native checked
 algorithms preserve tree invariants; all non-document wrappers share one
 lifetime identity budget. Attribute/tree/resource failures precede mutation.
+Native direct-target attribute observers can record script-driven attribute
+changes, but are never exposed to JavaScript. Their queue limit failures
+leave attributes and all observer queues unchanged and latch task failure.
 The static browser still
 executes no page scripts by default. PageRendering's phase-11d opt-in composes
 these APIs for post-parse inline classics, not HTML scheduling. Full Web IDL

@@ -580,6 +580,23 @@ recovery can emit malformed attribute names that a public DOM setter rejects;
 an internal friend-assembly path preserves those recovered names without
 weakening the public API. Node/attribute case folding is ASCII-only.
 
+Native `DomAttributeObserver` supports direct-element attribute changes only:
+explicit registration with optional old values, ordered draining and
+disconnect. Checked setters, removals, toggles, parser merges and script
+attribute reflection share transactional record preflight. Records carry the
+stored attribute name and null namespace; same-value setting queues a record,
+while absent removal and no-op toggling do not. Adoption does not discard a
+registration. Limits are 64 targets per observer, 64 observers per target,
+256 queued records and 65,536 UTF-16 name/old-value units per observer, with
+lower caller-selected limits. Targets weakly reference observers; the
+observer retains registered targets and queued records. Cancellation and
+quota failures leave the individual attribute and all queues unchanged;
+script observer-limit failures latch the task. This native facility has no
+script exposure, callback, microtask, filters, namespaces, subtree,
+child-list or character-data observation. It is not DOM conformance.
+Focused coverage is in `AttributeObserverTests` (Engine.Dom) and
+`NativeAttributeObserverTests` (Engine.Html and Engine.Scripting).
+
 Child and attribute collections have read-only public views; node/data/attribute
 mutations remain explicit. These objects are **not thread-safe** and must not be
 shared between tabs, passed over IPC or treated as security principals.
@@ -756,7 +773,7 @@ and instruction data reuse CharacterData, with pseudoattributes/reactions deferr
 Phase 11t exposes checked ChildNode.remove for Element, CharacterData and
 DocumentType with bounded parent-subtree preflight. Detached nodes keep
 ownership, children, data and listeners; Document/Fragment receivers reject.
-No observer or custom-element reactions are introduced; checked removal also
+No child-list observer records or custom-element reactions are introduced; checked removal also
 performs the native live-Range repair described above.
 Phase 11u exposes live document.doctype and native name/publicId/systemId as
 readonly privately branded script getters. The lookup scans only document

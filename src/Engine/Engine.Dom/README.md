@@ -30,6 +30,27 @@ existing values. Ordered storage preserves replacement position and appends
 attributes after removal/readdition, consistently across native mutation paths.
 CharacterData Length/SubstringData/ReplaceData operate on UTF-16 code units,
 clamp counts and reject invalid offsets before mutation.
+`DomAttributeObserver` is a native-only, direct-element attribute queue, not
+the DOM `MutationObserver` API. `Observe` registers an element with optional
+old-value snapshots; re-observing updates that option. `TakeRecords` drains
+an ordered read-only snapshot and `Disconnect` unregisters and discards queued
+records. Insertions, same-value replacements and removals each produce a
+record; absent removals and no-op forced toggles do not. Names use the stored
+HTML/parser name (ASCII-lowercased by checked setters), including colons;
+the attribute namespace is always null. Parser recovery names are retained.
+All setter, removal, toggle, parser and script-reflection paths use the same
+preflight. A failure or cancellation publishes neither the attribute change
+nor records; there are no callbacks or microtasks. Each observer has at most
+64 registered targets, 256 queued records and 65,536 retained UTF-16 code
+units of record names and requested old values; constructors can lower these
+limits. Each target has at most 64 live registrations, bounding fanout.
+Registrations on targets weakly reference observers; observers retain their
+registered targets and queued records until disconnected or collected.
+Native cancellable methods provide explicit cancellation. Script mutations
+use the host token; observer-limit failure latches and invalidates the task.
+No attribute filters, namespace-aware attributes, subtree observation,
+child-list/character-data observation, callback delivery or script API is
+provided. These limits and behavior are not a DOM conformance claim.
 `DomDocument.CreateRange` creates a live native boundary range for the supported
 node types: Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is rejected as a boundary container.
@@ -140,7 +161,7 @@ filters and prospective result/reference validation. Attribute,
 CDATA, entity and notation node types have no native node representation here.
 
 Mutable DOM objects are neither thread-safe nor IPC payloads. Events,
-MutationObserver, remaining Range content mutation methods, shadow DOM,
+script MutationObserver and other observation kinds, remaining Range content mutation methods, shadow DOM,
 namespace APIs, custom elements and generated Web IDL are deferred.
 See the [HTML/DOM guide](../../../docs/html-dom.md).
 The optional [scripting foundation](../../../docs/scripting.md) wraps a finite

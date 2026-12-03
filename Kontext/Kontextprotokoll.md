@@ -20180,3 +20180,61 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs),
   [DOM](../specs/cache/dom.html#interface-staticrange) und
   [Web IDL](../specs/cache/webidl.html#es-dictionary).
+
+### KP-701 - Script StaticRange gepusht
+
+- Dokumentiert am: 2026-12-03, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen, dieselben Dateien erneut
+  stagen und gegebenenfalls committen/pushen; bei sauberem Arbeitsbaum fortsetzen.
+- Belegt: Das Script-`StaticRange` wurde als `d40148bb` nach `origin/main`
+  gepusht. Der Hook pruefte zehn Dateien ohne Befund; erneutes Stagen ergab
+  keine Aenderung, der zweite Push war aktuell und der Arbeitsbaum sauber.
+- Naechster Schritt: Die native MutationObserver-Grundlage und ein
+  selbststaendiges begrenztes Folgeinkrement werden untersucht; Beobachtung
+  und Microtask-Zustellung sind noch nicht implementiert.
+- Quellen: [Plan](../plans/html-dom-full-completion-plan.md),
+  [Deferred-Inventar](../plans/html-dom-deferred.md) und KP-700.
+
+### KP-702 - Observer-Vorpruefung
+
+- Dokumentiert am: 2026-12-03, Europe/Berlin (UTC+01:00).
+- Belegt: Die Untersuchung eines nativen Direct-Target-Child-List-Observers
+  ergab Integrationsrisiken: Der MutationPlan fuehrt ersetzte Knoten und
+  Normalisierung in einer anderen Reihenfolge als die zugehoerigen
+  Record-Algorithmen aus; Fragmente und Replace-All brauchen gruppierte
+  Records mit unterdrueckten internen Records. Korrekte Reihenfolge,
+  Geschwistersnapshots und atomare Queue-Kapazitaet brauchen eine eigene
+  transaktionale Projektion. Es wurde deshalb keine Child-List-Implementierung
+  begonnen; zwoelf bestehende fokussierte Mutationstests bestanden.
+- Offen: Als engeres, separat nutzbares natives Inkrement wird direkte
+  Attributbeobachtung geprueft. Script-API, Microtask-Zustellung, Subtree und
+  weitere Record-Arten bleiben weiterhin deferred.
+- Quellen: [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [DOM-Standard](../specs/cache/dom.html#mutation-observers) und
+  [Plan](../plans/html-dom-full-completion-plan.md).
+
+### KP-703 - Native Attributbeobachtung
+
+- Dokumentiert am: 2026-12-03, Europe/Berlin (UTC+01:00).
+- Umsetzung: `DomAttributeObserver` beobachtet native direkte
+  Attributaenderungen auf registrierten Elementen, optional mit altem Wert;
+  Records werden geordnet gepuffert, abgerufen und per Disconnect verworfen.
+  Setter, Remove, Toggle, Parser-Merge und Script-Reflexion teilen die
+  Vorpruefung. Cancellation und Quotenfehler veroeffentlichen weder die
+  einzelne Attributaenderung noch Records; beim Script wird ein Quotenfehler
+  auch nach Catch als Taskfehler festgehalten. Ziele referenzieren Observer
+  schwach. Die dokumentierten Limits begrenzen Registrierungen, Records und
+  gespeicherte Zeichen. Dies ist keine Script-MutationObserver-API;
+  Callbacks, Microtasks, Filter, Subtree und andere Record-Arten fehlen.
+- Belegt: Solution-Build, Formatpruefung, V8-Smoke und die betroffenen
+  Testsuiten bestanden: DOM 218, HTML 7.917 und Scripting 539 Tests.
+  Ein unabhaengiges Code-Review meldete keine Befunde. Der serialisierte
+  Solution-Volltest endete mit Exit 0 und 18.260 gemeldeten Erfolgen; zwei
+  Browser-CPU-Drucktests meldeten Skip, obwohl der Runner null Skips zaehlte.
+  Ein vorheriger Volltest wurde waehrend Browser-Tests beendet; die zuvor
+  abgeschlossenen Suiten bestanden.
+- Quellen: [Observer](../src/Engine/Engine.Dom/DomAttributeObserver.cs),
+  [DOM-Tests](../tests/Engine.Dom.Tests/AttributeObserverTests.cs),
+  [HTML-Tests](../tests/Engine.Html.Tests/NativeAttributeObserverTests.cs),
+  [Script-Tests](../tests/Engine.Scripting.Tests/NativeAttributeObserverTests.cs)
+  und [DOM-Standard](../specs/cache/dom.html#mutation-observers).

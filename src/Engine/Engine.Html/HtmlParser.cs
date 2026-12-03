@@ -2231,7 +2231,7 @@ public static class HtmlParser
             CountNode();
             var element = ownerDocument.CreateElement(token.Name);
             if (element is DomTemplateElement) { CountNode(); }
-            foreach (var (name, value) in token.Attributes) { element.SetAttributeFromParser(name, value); }
+            foreach (var (name, value) in token.Attributes) { element.SetAttributeFromParser(name, value, cancellationToken); }
             return element;
         }
 
@@ -2301,11 +2301,11 @@ public static class HtmlParser
             return false;
         }
 
-        private static void Merge(DomElement element, HtmlTag token)
+        private void Merge(DomElement element, HtmlTag token)
         {
             foreach (var (name, value) in token.Attributes)
             {
-                if (element.GetAttribute(name) is null) { element.SetAttributeFromParser(name, value); }
+                if (element.GetAttribute(name) is null) { element.SetAttributeFromParser(name, value, cancellationToken); }
             }
         }
 

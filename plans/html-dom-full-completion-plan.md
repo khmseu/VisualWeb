@@ -216,7 +216,9 @@ record of its completed, bounded scope.
      Native `DomStaticRange` stores immutable points and checks current validity;
      the bounded script `StaticRange` exposes immutable points and collapsed
      state with separate retention and ownership limits. Native validity and
-     full prototype inheritance are not exposed. Other Range content
+     full prototype inheritance are not exposed. The native-only
+     `DomAttributeObserver` supports bounded direct-target attribute records,
+     not script `MutationObserver` or callback delivery. Other Range content
      operations, remaining Range members and MutationObserver
      require separate increments; no full Range or DOM conformance is claimed.
 

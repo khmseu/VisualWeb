@@ -468,7 +468,18 @@ Fuenf fokussierte und 536 Scripting-Tests, Solution-Build, Formatpruefung und
 lokale sowie confined V8-Smokes bestanden; der serialisierte Solution-Volltest
 bestand mit 18.246 gemeldeten Erfolgen. Zwei Browser-CPU-Drucktests meldeten
 Skip, obwohl der Runner null Skips zaehlte. Weitere Range-Operationen und MutationObserver bleiben offen
-(KP-697 bis KP-700).
+(KP-697 bis KP-700). Das Script-`StaticRange` wurde als `d40148bb` nach
+`origin/main` gepusht; erneutes Stagen ergab keine Aenderung, der zweite Push
+war aktuell und der Arbeitsbaum sauber. Der naechste begrenzte Schritt fuer
+MutationObserver wird untersucht (KP-701). Ein natives Child-List-Inkrement
+ist durch abweichende Transaktionsreihenfolge und gruppierte Records blockiert;
+als Alternative implementiert `DomAttributeObserver` native direkte
+Attributbeobachtung mit begrenzten Registrierungen und transaktionalen Queues.
+Skript-API, Callback-Zustellung, Subtree und weitere Record-Arten fehlen.
+Build, Format, V8-Smoke und betroffene DOM-, HTML- und Scripting-Tests
+bestanden; ein unabhaengiges Review war ohne Befund. Der serialisierte
+Solution-Volltest bestand mit 18.260 gemeldeten Erfolgen; zwei Browser-Tests
+meldeten Skip trotz null gezaehlter Skips (KP-702 bis KP-703).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -496,7 +507,10 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-697](./Kontextprotokoll.md#kp-697---native-range-umhuellung) und
 [KP-698](./Kontextprotokoll.md#kp-698---script-range-umhuellung) und
 [KP-699](./Kontextprotokoll.md#kp-699---native-staticrange-grundlage) und
-[KP-700](./Kontextprotokoll.md#kp-700---script-staticrange).
+[KP-700](./Kontextprotokoll.md#kp-700---script-staticrange) und
+[KP-701](./Kontextprotokoll.md#kp-701---script-staticrange-gepusht) und
+[KP-702](./Kontextprotokoll.md#kp-702---observer-vorpruefung) und
+[KP-703](./Kontextprotokoll.md#kp-703---native-attributbeobachtung).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende
