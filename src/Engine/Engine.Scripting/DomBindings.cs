@@ -44,6 +44,7 @@ namespace VisualWeb.Engine.Scripting;
 /// <see href="https://html.spec.whatwg.org/multipage/semantics.html#dom-base-target">base target</see>,
 /// <see href="https://html.spec.whatwg.org/multipage/parsing.html#the-insertadjacenthtml()-method">insertAdjacentHTML</see>,
 /// <see href="https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-range-createcontextualfragment">Range.createContextualFragment</see>,
+/// <see href="https://dom.spec.whatwg.org/#interface-staticrange">StaticRange</see>,
 /// <see href="https://dom.spec.whatwg.org/#dom-element-tagname">Element names</see>,
 /// <see href="https://dom.spec.whatwg.org/#dom-element-getattributenames">attribute name snapshots</see>,
 /// <see href="https://dom.spec.whatwg.org/#dom-element-hasattributes">attribute presence</see>,
@@ -58,6 +59,7 @@ internal sealed class DomBindings : IDisposable
     internal const int MaxWalkers = 1024;
     internal const int MaxIterators = 1024;
     internal const int MaxRanges = 1024;
+    internal const int MaxStaticRanges = 1024;
     internal const int MaxWalkerTaskWork = 65536;
     internal const int MaxTextCharacters = 65536;
     internal const int MaxAttributes = 128;
@@ -71,6 +73,7 @@ internal sealed class DomBindings : IDisposable
     private readonly List<DomTreeWalker> walkers = [];
     private readonly List<DomNodeIterator> iterators = [];
     private readonly List<DomRange> ranges = [];
+    private readonly List<DomStaticRange> staticRanges = [];
     // One private filter invoker: walker keys are nonnegative, iterator keys
     // are -(native iterator identity + 1). No callback object leaves V8.
     private Func<int, string, int>? invokeTraversalFilter;
@@ -185,6 +188,9 @@ internal sealed class DomBindings : IDisposable
                 "walker-create" => CreateWalker(handle, unchecked((uint)other), name == "1"),
                 "iterator-create" => CreateIterator(handle, unchecked((uint)other), name == "1"),
                 "range-create" => CreateRange(),
+                "static-range-create" => CreateStaticRange(handle, other, value, name),
+                "static-range-start-container" or "static-range-start-offset" or "static-range-end-container"
+                    or "static-range-end-offset" or "static-range-collapsed" => StaticRangeOperation(operation, handle),
                 "range-start-container" or "range-start-offset" or "range-end-container" or "range-end-offset"
                     or "range-collapsed" or "range-set-start" or "range-set-end" or "range-collapse" or "range-compare"
                     or "range-set-start-before" or "range-set-start-after" or "range-set-end-before"
@@ -240,7 +246,8 @@ internal sealed class DomBindings : IDisposable
         { return "error:DOM operation canceled."; }
         catch (ScriptLimitException exception)
         {
-            if (boundedMutations || operation.StartsWith("walker-", StringComparison.Ordinal))
+            if (boundedMutations || operation.StartsWith("walker-", StringComparison.Ordinal)
+                || operation.StartsWith("static-range-", StringComparison.Ordinal))
             { traversalFailure ??= exception.Message; }
             return "error:" + exception.Message;
         }
@@ -1128,7 +1135,39 @@ internal sealed class DomBindings : IDisposable
     public void Dispose()
     {
         lock (Owners) { Owners.Remove(document); }
-        identities.Clear(); nodes.Clear(); walkers.Clear(); iterators.Clear(); ranges.Clear(); invokeTraversalFilter = null;
+        identities.Clear(); nodes.Clear(); walkers.Clear(); iterators.Clear(); ranges.Clear(); staticRanges.Clear(); invokeTraversalFilter = null;
+    }
+
+    private string CreateStaticRange(int start, int end, string startOffset, string endOffset)
+    {
+        var startNode = Node(start);
+        var endNode = Node(end);
+        var range = new DomStaticRange(startNode, uint.Parse(startOffset, NumberStyles.None, CultureInfo.InvariantCulture),
+            endNode, uint.Parse(endOffset, NumberStyles.None, CultureInfo.InvariantCulture));
+        if (staticRanges.Count >= MaxStaticRanges) { throw new ScriptLimitException("StaticRange retention limit exceeded."); }
+        var identity = Observe(staticRanges.Count.ToString(CultureInfo.InvariantCulture))!;
+        CheckWalkerDeadline();
+        staticRanges.Add(range);
+        return identity;
+    }
+
+    private string StaticRangeOperation(string operation, int handle)
+    {
+        if (handle < 0 || handle >= staticRanges.Count)
+        { throw new InvalidOperationException("Invalid private StaticRange identity."); }
+        var range = staticRanges[handle];
+        CheckRangeNode(range.StartContainer);
+        CheckRangeNode(range.EndContainer);
+        CheckWalkerDeadline();
+        return operation switch
+        {
+            "static-range-start-container" => Identity(range.StartContainer),
+            "static-range-start-offset" => Observe(range.StartOffset.ToString(CultureInfo.InvariantCulture))!,
+            "static-range-end-container" => Identity(range.EndContainer),
+            "static-range-end-offset" => Observe(range.EndOffset.ToString(CultureInfo.InvariantCulture))!,
+            "static-range-collapsed" => Observe(range.Collapsed ? "true" : "false")!,
+            _ => throw new InvalidOperationException("Unknown private StaticRange operation.")
+        };
     }
 
     private string CreateRange()
@@ -1439,12 +1478,31 @@ internal sealed class DomBindings : IDisposable
             const map = new Map(), brands = new WeakMap(), elementBrands = new WeakMap(), parentBrands = new WeakMap(),
                 characterBrands = new WeakMap(), textBrands = new WeakMap(), instructionBrands = new WeakMap(),
                 childBrands = new WeakMap(), doctypeBrands = new WeakMap(), hyperlinkBrands = new WeakMap(),
-                baseBrands = new WeakMap(), rangeBrands = new WeakMap();
+                baseBrands = new WeakMap(), rangeBrands = new WeakMap(), staticRangeBrands = new WeakMap();
             const Range = function(){
                 if (!new.target) throw new TypeErrorCtor('Range constructor requires new');
                 return createRangeFacade();
             },
                 rangePrototype = Range.prototype;
+            const StaticRange = function(init) {
+                if (!new.target) throw new TypeErrorCtor('StaticRange constructor requires new');
+                required(arguments.length, 1);
+                if (init == null || (typeof init !== 'object' && typeof init !== 'function'))
+                    throw new TypeErrorCtor('StaticRange requires a dictionary');
+                const endNode = init.endContainer;
+                if (endNode === undefined) throw new TypeErrorCtor('Missing endContainer');
+                const endId = brand(endNode), rawEnd = init.endOffset;
+                if (rawEnd === undefined) throw new TypeErrorCtor('Missing endOffset');
+                const endOffset = (+rawEnd) >>> 0, startNode = init.startContainer;
+                if (startNode === undefined) throw new TypeErrorCtor('Missing startContainer');
+                const startId = brand(startNode), rawStart = init.startOffset;
+                if (rawStart === undefined) throw new TypeErrorCtor('Missing startOffset');
+                const startOffset = (+rawStart) >>> 0;
+                const id = +call('static-range-create', startId, string(startOffset), endId, -1, string(endOffset));
+                const result = create(staticRangePrototype);
+                apply(brandSet, staticRangeBrands, result, id);
+                return result;
+            }, staticRangePrototype = StaticRange.prototype;
             const mapGet = Map.prototype.get, mapSet = Map.prototype.set;
             const brandGet = WeakMap.prototype.get, brandSet = WeakMap.prototype.set;
             const walkerFilters = new Map(), filterErrors = create(null);
@@ -1655,6 +1713,23 @@ internal sealed class DomBindings : IDisposable
                 if (id === undefined) throw new TypeErrorCtor('Illegal Range receiver');
                 return id;
             };
+            const staticRangeBrand = receiver => {
+                const id = apply(brandGet, staticRangeBrands, receiver);
+                if (id === undefined) throw new TypeErrorCtor('Illegal StaticRange receiver');
+                return id;
+            };
+            define(staticRangePrototype, Symbol.toStringTag, {value: 'StaticRange'});
+            for (const [property, operation] of [
+                ['startContainer', 'static-range-start-container'], ['startOffset', 'static-range-start-offset'],
+                ['endContainer', 'static-range-end-container'], ['endOffset', 'static-range-end-offset'],
+                ['collapsed', 'static-range-collapsed']
+            ]) define(staticRangePrototype, property, {enumerable: true, get() {
+                const result = call(operation, staticRangeBrand(this));
+                return property === 'startContainer' || property === 'endContainer'
+                    ? wrap(result) : property === 'collapsed' ? result === 'true' : +result;
+            }});
+            freeze(staticRangePrototype);
+            freeze(StaticRange);
             define(rangePrototype, Symbol.toStringTag, {value: 'Range'});
             for (const [property, operation] of [
                 ['startContainer', 'range-start-container'], ['startOffset', 'range-start-offset'],
@@ -2131,6 +2206,7 @@ internal sealed class DomBindings : IDisposable
             }});
             define(globalThis, 'document', { value: document, enumerable: true });
             define(globalThis, 'Range', {value: Range, enumerable: true});
+            define(globalThis, 'StaticRange', {value: StaticRange, enumerable: true});
             const wrapperLookup = value => wrap(value);
             define(wrapperLookup, 'invokeTraversalFilter', {value: (walkerId, nodeIdentity) => {
                 const filter = apply(mapGet, walkerFilters, walkerId);

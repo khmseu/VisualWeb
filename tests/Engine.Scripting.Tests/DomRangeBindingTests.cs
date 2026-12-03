@@ -9,6 +9,134 @@ public sealed class DomRangeBindingTests
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void StaticRangeKeepsBoundaryIdentityAndOffsetsAfterMutation()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const root=document.createElement('root'), text=document.createTextNode('abc'),
+                    other=document.createTextNode('xyz');
+                root.appendChild(text);
+                const snapshot=new StaticRange({startContainer:text,startOffset:1,endContainer:text,endOffset:3}),
+                    detached=new StaticRange({startContainer:other,startOffset:99,endContainer:text,endOffset:0}),
+                    collapsed=new StaticRange({startContainer:root,startOffset:4294967295,endContainer:root,endOffset:-1});
+                text.deleteData(0,2); root.removeChild(text);
+                return snapshot instanceof StaticRange && Object.prototype.toString.call(snapshot)==='[object StaticRange]' &&
+                    snapshot.startContainer===text && snapshot.endContainer===text &&
+                    snapshot.startOffset===1 && snapshot.endOffset===3 && !snapshot.collapsed &&
+                    detached.startContainer===other && detached.startOffset===99 &&
+                    detached.endContainer===text && detached.endOffset===0 &&
+                    collapsed.collapsed && collapsed.startOffset===4294967295 &&
+                    collapsed.endOffset===4294967295 && !('isValid' in snapshot);
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void StaticRangeConvertsRequiredDictionaryMembersInOrderAndChecksBrands()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                let order='', caught=0;
+                const init={
+                    get endContainer(){order+='e';return document},
+                    get endOffset(){order+='f';return {valueOf(){order+='v';return -1}}},
+                    get startContainer(){order+='s';return document},
+                    get startOffset(){order+='t';return 4294967297}
+                };
+                const r=new StaticRange(init);
+                const getter=Object.getOwnPropertyDescriptor(StaticRange.prototype,'startContainer').get;
+                for(const action of [
+                    ()=>StaticRange(init), ()=>new StaticRange(), ()=>new StaticRange(null),
+                    ()=>new StaticRange(1), ()=>new StaticRange({}),
+                    ()=>new StaticRange({...init,startOffset:undefined}),
+                    ()=>new StaticRange({...init,startContainer:{}}),
+                    ()=>new StaticRange({...init,endOffset:Symbol()}),
+                    ()=>getter.call({}), ()=>getter.call(document.createRange())
+                ]) {try{action()}catch(e){if(e instanceof TypeError)caught++}}
+                const converted=new StaticRange({startContainer:document,startOffset:null,
+                    endContainer:document,endOffset:NaN});
+                return order.startsWith('efvst') && r.startOffset===1 && r.endOffset===4294967295 &&
+                    converted.collapsed && caught===10 && StaticRange.length===1;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void StaticRangeRejectsDoctypeAndBothAdoptedEndpoints()
+    {
+        var document = new DomDocument();
+        var doctype = document.CreateDocumentType("html");
+        var root = document.CreateElement("root");
+        var first = document.CreateTextNode("a");
+        var second = document.CreateTextNode("b");
+        root.AppendChild(first);
+        root.AppendChild(second);
+        document.AppendChild(doctype);
+        document.AppendChild(root);
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let first=document.documentElement.firstChild, second=first.nextSibling,
+                init={startContainer:first,startOffset:0,endContainer:second,endOffset:1},
+                range=new StaticRange(init),
+                startRange=new StaticRange({startContainer:first,startOffset:0,endContainer:document,endOffset:0}),
+                doctype=document.doctype;
+            """, Cancellation);
+        Assert.True(host.Evaluate("""
+            (()=>{let count=0;for(const init of [
+                {startContainer:doctype,startOffset:0,endContainer:first,endOffset:0},
+                {startContainer:first,startOffset:0,endContainer:doctype,endOffset:0}
+            ])try{new StaticRange(init)}catch(e){if(e instanceof TypeError)count++}return count===2})()
+            """, Cancellation).Boolean);
+        new DomDocument().AdoptNode(second);
+        Assert.True(host.Evaluate("""
+            (()=>{let count=0;for(const action of [()=>range.startContainer,()=>range.endOffset,
+                ()=>range.collapsed,()=>new StaticRange(init)])
+                try{action()}catch(e){if(e instanceof TypeError)count++}return count===4})()
+            """, Cancellation).Boolean);
+        new DomDocument().AdoptNode(first);
+        Assert.True(host.Evaluate("""
+            (()=>{try{startRange.endContainer;return false}catch(e){return e instanceof TypeError}})()
+            """, Cancellation).Boolean);
+        Assert.Equal(2, ((System.Collections.IList)Field(Bindings(host), "staticRanges")).Count);
+    }
+
+    [Fact]
+    public void StaticRangeRetentionIsBoundedAndDisposalReleasesIt()
+    {
+        var document = new DomDocument();
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("""
+            let init={startContainer:document,startOffset:0,endContainer:document,endOffset:0};
+            """, Cancellation);
+        for (var batch = 0; batch < 4; batch++)
+        {
+            host.ExecuteClassic("for(let i=0;i<256;i++)new StaticRange(init);", Cancellation);
+        }
+        var retained = (System.Collections.IList)Field(Bindings(host), "staticRanges");
+        Assert.Equal(1024, retained.Count);
+        Assert.Throws<ScriptLimitException>(() =>
+            host.ExecuteClassic("try{new StaticRange(init)}catch(e){}", Cancellation));
+        Assert.Equal(1024, retained.Count);
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+        host.Dispose();
+        Assert.Empty(retained);
+    }
+
+    [Fact]
+    public void StaticRangeCancellationDoesNotRetainAResult()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => host.ExecuteClassic("""
+            new StaticRange({startContainer:document,startOffset:0,endContainer:document,endOffset:0})
+            """, canceled.Token));
+        Assert.Empty(((System.Collections.IList)Field(Bindings(host), "staticRanges")).Cast<object>());
+    }
+
+    [Fact]
     public void SurroundContentsPreservesNodeIdentityListenersAndLiveRanges()
     {
         using var host = new V8ScriptHost(document: new DomDocument(), enableEvents: true);

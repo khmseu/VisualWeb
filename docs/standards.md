@@ -169,7 +169,9 @@ repair for represented node types across checked tree and CharacterData
 mutations. Native `DomStaticRange` retains immutable boundaries and checks their
 current tree validity under the cancellable traversal scope; its constructor
 allows disconnected, reversed and out-of-bounds boundaries but rejects
-doctypes. Script `StaticRange` remains deferred. The bounded script binding exposes the `Range()` constructor and
+doctypes. The bounded script `StaticRange` exposes immutable boundaries and
+collapsed state with ownership and retention limits, not the native validity
+check or full prototype inheritance. The bounded script binding exposes the `Range()` constructor and
 `document.createRange()`, live readonly endpoints/collapsed/common-ancestor
 properties, boundary setters and selection, collapse/comparison, cloning,
 no-op detach, point/intersection queries, `toString`, `deleteContents`, `insertNode`,

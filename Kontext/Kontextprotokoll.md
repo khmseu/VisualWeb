@@ -20154,3 +20154,29 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [Tests](../tests/Engine.Dom.Tests/RangeTests.cs),
   [Konstruktor](../specs/cache/dom.html#dom-staticrange-staticrange) und
   [Gueltigkeit](../specs/cache/dom.html#staticrange-valid).
+
+### KP-700 - Script StaticRange
+
+- Dokumentiert am: 2026-12-03, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen, dieselben Dateien erneut
+  stagen und gegebenenfalls committen/pushen; bei sauberem Arbeitsbaum fortsetzen.
+- Belegt: Die native Grundlage wurde als `995a73e0` nach `origin/main` gepusht.
+  Der Hook pruefte neun Dateien ohne Befund; erneutes Stagen ergab keine
+  Aenderung, der zweite Push war aktuell und der Arbeitsbaum sauber.
+- Umsetzung: Der private Primitive-Bridge bindet `new StaticRange(init)` mit
+  lexikalischer Reihenfolge der erforderlichen Dictionary-Felder, unveraenderlichen
+  Grenzen und `collapsed`. Beide Endpunkte werden bei Zugriff und Konstruktion
+  auf Dokumentbesitz geprueft. 1.024 StaticRanges pro Host sind separat von
+  Live-Ranges zulaessig; Ressourcenfehler latchen auch wenn Script sie faengt,
+  und Disposal loest die Retention. Die native Gueltigkeitspruefung und
+  vollstaendige AbstractRange-/NodeRange-Prototype-Vererbung bleiben unexponiert.
+- Validierung bisher: Fuenf neue Tests scheiterten vor Implementierung; ein
+  zunaechst fehlendes Ressourcenfehler-Latching wurde im Green-Schritt korrigiert.
+  536 Scripting-Tests, Solution-Build, Formatpruefung und lokale sowie confined
+  V8-Smokes bestanden. Der serialisierte Solution-Volltest endete mit Exit 0
+  und 18.246 gemeldeten Erfolgen; zwei Browser-CPU-Drucktests meldeten Skip,
+  obwohl der Runner null Skips zaehlte.
+- Quellen: [Binding](../src/Engine/Engine.Scripting/DomBindings.cs),
+  [Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs),
+  [DOM](../specs/cache/dom.html#interface-staticrange) und
+  [Web IDL](../specs/cache/webidl.html#es-dictionary).

@@ -459,8 +459,16 @@ Doctype-Grenzen sind es nicht. Baum- und Textmutationen koennen die Gueltigkeit
 veraendern, reparieren aber keine Grenzen. Vier fokussierte Faelle, 208 DOM-Tests,
 Solution-Build, Formatpruefung und der serialisierte Solution-Volltest mit
 18.241 gemeldeten Erfolgen bestanden. Zwei CPU-Druck-Tests gaben Skip-Meldungen
-trotz null gemeldeter Browser-Skips aus. Script-`StaticRange`, weitere Range-Operationen und
-MutationObserver bleiben offen (KP-697 bis KP-699).
+trotz null gemeldeter Browser-Skips aus. Die native Grundlage wurde als `995a73e0`
+gepusht. Das folgende Script-`StaticRange` exponiert unveraenderliche Grenzen
+und `collapsed` mit lexikalischer Dictionary-Konvertierung, Pruefung beider
+Endpunkte und eigenem Limit von 1.024 gespeicherten Objekten. Der native
+Gueltigkeitstest und vollstaendige Prototype-Vererbung werden nicht exponiert.
+Fuenf fokussierte und 536 Scripting-Tests, Solution-Build, Formatpruefung und
+lokale sowie confined V8-Smokes bestanden; der serialisierte Solution-Volltest
+bestand mit 18.246 gemeldeten Erfolgen. Zwei Browser-CPU-Drucktests meldeten
+Skip, obwohl der Runner null Skips zaehlte. Weitere Range-Operationen und MutationObserver bleiben offen
+(KP-697 bis KP-700).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -487,7 +495,8 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-696](./Kontextprotokoll.md#kp-696---projizierte-characterdata-operationen) und
 [KP-697](./Kontextprotokoll.md#kp-697---native-range-umhuellung) und
 [KP-698](./Kontextprotokoll.md#kp-698---script-range-umhuellung) und
-[KP-699](./Kontextprotokoll.md#kp-699---native-staticrange-grundlage).
+[KP-699](./Kontextprotokoll.md#kp-699---native-staticrange-grundlage) und
+[KP-700](./Kontextprotokoll.md#kp-700---script-staticrange).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

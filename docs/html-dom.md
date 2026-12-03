@@ -525,8 +525,11 @@ Native `DomStaticRange` stores immutable node and unsigned-offset boundary
 points. Its constructor rejects doctype boundaries but permits disconnected,
 reversed and out-of-bounds points. `IsValid` checks current roots, node lengths
 and boundary order under the shared cancellable traversal scope; mutations
-can change validity but never repair its endpoints. Script `StaticRange` remains
-deferred. See the cached [StaticRange](../specs/cache/dom.html#interface-staticrange).
+can change validity but never repair its endpoints. The bounded script
+`StaticRange` constructor exposes the immutable boundaries and collapsed state,
+with both-endpoint ownership checks and a separate 1,024-per-host retention
+limit; it does not expose the native validity check. See the cached
+[StaticRange](../specs/cache/dom.html#interface-staticrange).
 
 The bounded script facade exposes the `Range()` constructor and
 `document.createRange()`, live readonly endpoints/collapsed/common-ancestor

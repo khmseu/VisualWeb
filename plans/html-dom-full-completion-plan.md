@@ -214,7 +214,9 @@ record of its completed, bounded scope.
      `deleteContents`, `insertNode`, `cloneContents`, `extractContents`,
      `surroundContents` and script `createContextualFragment` are implemented.
      Native `DomStaticRange` stores immutable points and checks current validity;
-     its script binding remains a separate increment. Other Range content
+     the bounded script `StaticRange` exposes immutable points and collapsed
+     state with separate retention and ownership limits. Native validity and
+     full prototype inheritance are not exposed. Other Range content
      operations, remaining Range members and MutationObserver
      require separate increments; no full Range or DOM conformance is claimed.
 

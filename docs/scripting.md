@@ -1078,6 +1078,19 @@ registration and endpoint identity reservations complete before the wrapper is
 retained. Adoption does not transfer wrapper ownership. Disposal clears the
 host's strong range retention; native registry links remain weak.
 
+Bound documents also expose `new StaticRange(init)` with readonly
+`startContainer`, `startOffset`, `endContainer`, `endOffset` and `collapsed`.
+Required dictionary members are converted in lexical order, with unsigned-long
+offset conversion. The constructor rejects doctypes but accepts disconnected,
+reversed and out-of-bounds boundary points; their identities and offsets do not
+change after mutation. Both endpoints must remain owned by the host document.
+The host retains at most **1,024 StaticRanges**, separately from live Ranges,
+and clears them on disposal. Existing callback/text, node identity,
+cancellation/deadline and caught-resource-failure latching limits apply.
+The native validity check is not a script property. Full AbstractRange/NodeRange
+prototype inheritance and DOMException objects remain deferred. See
+[StaticRange](../specs/cache/dom.html#interface-staticrange).
+
 `deleteContents` uses the native single mutation plan, including live Range and
 NodeIterator repair. Before publication it reserves the resulting boundary
 identity, checks ownership and the shared deadline, and limits each resulting

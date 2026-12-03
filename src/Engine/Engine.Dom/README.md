@@ -58,7 +58,8 @@ also exposes `surroundContents`.
 Native `DomStaticRange` stores immutable node/unsigned-offset boundaries without
 normalizing disconnected, reversed or out-of-bounds points. It rejects doctype
 boundaries; `IsValid` checks current tree roots, lengths and order using the
-shared cancellable traversal scope. Script `StaticRange` remains deferred.
+shared cancellable traversal scope. The bounded script `StaticRange` exposes
+immutable boundaries and collapsed state; the native validity check stays native.
 Weak range registrations are repaired transactionally by the
 existing internal bounded/cancellable mutation scope, when installed, for
 insertion, removal, replacement, moves, adoption, CharacterData replacement,
