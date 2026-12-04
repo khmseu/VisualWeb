@@ -244,7 +244,7 @@ internal sealed class DomBindings : IDisposable
         catch (UnsupportedHtmlException exception) { return "unsupported:" + exception.Message; }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         { return "error:DOM operation canceled."; }
-        catch (DomAttributeObserverLimitException exception)
+        catch (Exception exception) when (exception is DomAttributeObserverLimitException or DomCharacterDataObserverLimitException)
         {
             traversalFailure ??= exception.Message;
             return "error:" + exception.Message;

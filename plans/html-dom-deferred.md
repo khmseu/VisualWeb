@@ -57,8 +57,10 @@ and [replace](https://dom.spec.whatwg.org/#concept-node-replace) algorithms.
 **HDF-002 status update:** native `DomAttributeObserver` provides bounded,
 direct-target attribute records with optional old values and transactional
 queueing. It is not the script `MutationObserver` API: filters, subtree,
-child-list and character-data records, callbacks and microtask delivery remain
-deferred. Native `DomStaticRange` retains immutable boundary
+child-list records, callbacks and microtask delivery remain deferred. Native
+`DomCharacterDataObserver` separately supplies direct-target CharacterData
+records with optional old values and transactional bounded queueing; it is not
+a script API. Native `DomStaticRange` retains immutable boundary
 points and checks current validity with cancellable traversal. The bounded script
 `StaticRange` exposes the immutable points and collapsed state with ownership
 and retention limits; native validity and full prototype inheritance are not

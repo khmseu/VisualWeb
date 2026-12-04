@@ -480,6 +480,17 @@ Build, Format, V8-Smoke und betroffene DOM-, HTML- und Scripting-Tests
 bestanden; ein unabhaengiges Review war ohne Befund. Der serialisierte
 Solution-Volltest bestand mit 18.260 gemeldeten Erfolgen; zwei Browser-Tests
 meldeten Skip trotz null gezaehlter Skips (KP-702 bis KP-703).
+Das Attributbeobachtungs-Inkrement wurde als `98d31adc` nach `origin/main`
+gepusht. Erneutes Stagen ergab keine Aenderung, der zweite Push war aktuell
+und der Arbeitsbaum sauber. Direkte native CharacterData-Beobachtung wird
+als naechstes begrenztes Inkrement bearbeitet (KP-704). Die Umsetzung erfasst
+direkte CharacterData-Records mit optionalen alten Werten und transaktionaler
+Vorpruefung auch fuer zusammengesetzte Mutationen. DOM-, HTML- und
+Scripting-Tests, Build, Format und lokaler V8-Smoke bestanden. Ein erster
+Volltest meldete einen Browser-V8-Deadlinefehler; der isolierte Nachlauf
+bestand. Unabhaengiges Review, erforderlicher confined V8-Smoke und
+serialisierter Volltest mit 18.275 gemeldeten Erfolgen bestanden; zwei
+Browser-Tests meldeten Skip trotz null gezaehlter Skips (KP-705).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -510,7 +521,9 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-700](./Kontextprotokoll.md#kp-700---script-staticrange) und
 [KP-701](./Kontextprotokoll.md#kp-701---script-staticrange-gepusht) und
 [KP-702](./Kontextprotokoll.md#kp-702---observer-vorpruefung) und
-[KP-703](./Kontextprotokoll.md#kp-703---native-attributbeobachtung).
+[KP-703](./Kontextprotokoll.md#kp-703---native-attributbeobachtung) und
+[KP-704](./Kontextprotokoll.md#kp-704---native-attributbeobachtung-gepusht) und
+[KP-705](./Kontextprotokoll.md#kp-705---native-characterdata-beobachtung).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

@@ -49,8 +49,19 @@ registered targets and queued records until disconnected or collected.
 Native cancellable methods provide explicit cancellation. Script mutations
 use the host token; observer-limit failure latches and invalidates the task.
 No attribute filters, namespace-aware attributes, subtree observation,
-child-list/character-data observation, callback delivery or script API is
+child-list observation, callback delivery or script API is
 provided. These limits and behavior are not a DOM conformance claim.
+`DomCharacterDataObserver` separately queues direct Text, Comment and
+ProcessingInstruction changes, with the same registration and queue count
+limits and up to 65,536 UTF-16 units of requested old values per observer.
+It supports re-registration, cancellation, drain and disconnect with the same
+weak target-to-observer ownership. Checked replacement, script nodeValue and
+textContent, splitting, normalization and Range edits share mutation-plan
+preflight, including repeated projected edits and all observers. Records are
+ordered by the underlying mutation algorithms; normalization queues even for
+an unchanged nonempty singleton. Quota/work/cancellation failures publish no
+tree, data, live cursor or queue changes. No JavaScript observer or delivery
+is provided.
 `DomDocument.CreateRange` creates a live native boundary range for the supported
 node types: Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is rejected as a boundary container.

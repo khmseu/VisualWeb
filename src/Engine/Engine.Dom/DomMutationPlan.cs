@@ -15,6 +15,8 @@ public abstract partial class DomNode
         private readonly Dictionary<DomDocument, DomRangeRegistryPlan> rangeRegistries = [];
         private readonly List<(DomCharacterData Node, string Data)> textUpdates = [];
         private readonly Dictionary<DomCharacterData, string> projectedData = [];
+        private readonly List<(DomCharacterDataObserver Observer, DomCharacterDataRecord Record)> observerRecords = [];
+        private readonly Dictionary<DomCharacterDataObserver, (int Count, long Characters)> observerTotals = [];
 
         internal MutationPlan(CancellationToken cancellation = default) => Budget = new(cancellation);
 
@@ -405,6 +407,18 @@ public abstract partial class DomNode
         internal void UpdateData(DomCharacterData node, string data)
         {
             Budget.Consume();
+            var oldData = Data(node);
+            foreach (var registration in node.CharacterDataObservers)
+            {
+                Budget.Consume();
+                if (!registration.Observer.TryGetTarget(out var observer)) { continue; }
+                var oldValue = registration.IncludeOldValue ? oldData : null;
+                observerTotals.TryGetValue(observer, out var total);
+                total = (total.Count + 1, total.Characters + (oldValue?.Length ?? 0));
+                observer.Check(total.Count, total.Characters);
+                observerTotals[observer] = total;
+                observerRecords.Add((observer, new DomCharacterDataRecord(node, oldValue)));
+            }
             textUpdates.Add((node, data));
             projectedData[node] = data;
         }
@@ -509,6 +523,12 @@ public abstract partial class DomNode
             Charge(textUpdates.Count);
             foreach (var registry in registries.Values) { registry.PrepareCommit(Budget); }
             foreach (var registry in rangeRegistries.Values) { registry.PrepareCommit(Budget); }
+            foreach (var (observer, total) in observerTotals)
+            {
+                Budget.Consume();
+                observer.Prepare(total.Count, total.Characters);
+            }
+            Charge(observerRecords.Count);
             Budget.CheckCancellation();
             foreach (var (node, list) in children) { node.children.Clear(); node.children.AddRange(list); }
             foreach (var (node, additions) in appended) { node.children.AddRange(additions); }
@@ -517,6 +537,7 @@ public abstract partial class DomNode
             foreach (var (text, data) in textUpdates) { text.SetDataDirect(data); }
             foreach (var registry in registries.Values) { registry.Commit(); }
             foreach (var registry in rangeRegistries.Values) { registry.Commit(); }
+            foreach (var (observer, record) in observerRecords) { observer.Publish(record); }
         }
     }
 }

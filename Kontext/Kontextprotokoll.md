@@ -20238,3 +20238,39 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [HTML-Tests](../tests/Engine.Html.Tests/NativeAttributeObserverTests.cs),
   [Script-Tests](../tests/Engine.Scripting.Tests/NativeAttributeObserverTests.cs)
   und [DOM-Standard](../specs/cache/dom.html#mutation-observers).
+
+### KP-704 - Native Attributbeobachtung gepusht
+
+- Dokumentiert am: 2026-12-03, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen, dieselben Dateien erneut
+  stagen und gegebenenfalls committen/pushen; bei sauberem Arbeitsbaum fortsetzen.
+- Belegt: Die native Attributbeobachtung wurde als `98d31adc` nach `origin/main`
+  gepusht. Der Hook pruefte 16 Dateien ohne Befund; erneutes Stagen ergab
+  keine Aenderung, der zweite Push war aktuell und der Arbeitsbaum sauber.
+- Naechster Schritt: Direkte native CharacterData-Beobachtung wird auf korrekte
+  transaktionale Record-Reihenfolge und Grenzen geprueft und, falls sicher,
+  implementiert. Die Script-MutationObserver-API und Zustellung bleiben offen.
+- Quellen: [Plan](../plans/html-dom-full-completion-plan.md), KP-702 und KP-703.
+
+### KP-705 - Native CharacterData-Beobachtung
+
+- Dokumentiert am: 2026-12-03, Europe/Berlin (UTC+01:00).
+- Umsetzung: `DomCharacterDataObserver` erfasst native direkte
+  CharacterData-Aenderungen mit optionalem alten Wert und begrenzten Queues.
+  Der MutationPlan projiziert Werte und Records in Reihenfolge und reserviert
+  Kapazitaet vor dem Commit; Quotenfehler und Cancellation verhindern
+  Teilveroeffentlichungen. Normalisierung beruecksichtigt Record-Reihenfolge;
+  gefangene Script-Quotenfehler latchen den Task. Eine Script-Observer-API,
+  Callback-Zustellung, Subtree und Child-List-Records fehlen weiterhin.
+- Belegt: Solution-Build, Format, lokaler V8-Smoke sowie DOM 229, HTML 7.918
+  und Scripting 542 Tests bestanden. Ein erster Volltest meldete einen
+  V8-Deadlinefehler in `ScopeQueriesMutateTitleAndRootScopedStyleBeforeTransactionalRetainedPaint`
+  fuer `process: True`; der isolierte Filter-Nachlauf bestand mit 2/2 Tests.
+  Der lokale und der erforderliche confined V8-Smoke bestanden. Ein
+  unabhaengiges Review meldete keine Befunde. Der serialisierte Solution-Test
+  endete mit Exit 0 und 18.275 gemeldeten Erfolgen; zwei Browser-CPU-Drucktests
+  meldeten Skip, obwohl der Runner null Skips zaehlte.
+- Quellen: [Observer](../src/Engine/Engine.Dom/DomCharacterDataObserver.cs),
+  [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [DOM-Tests](../tests/Engine.Dom.Tests/CharacterDataObserverTests.cs) und
+  [DOM-Standard](../specs/cache/dom.html#mutation-observers).

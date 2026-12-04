@@ -194,7 +194,10 @@ script `MutationObserver`, remain unsupported. A native-only direct-target
 attribute observer supports bounded registrations and transactional ordered
 record queues, optional old values and explicit drain/disconnect. Its HTML
 attributes have null namespace; filtering, subtree/other mutation types,
-callbacks and microtask delivery remain deferred. The rough DOM estimate is unchanged.
+callbacks and microtask delivery remain deferred. Native `DomCharacterDataObserver`
+also provides bounded direct-target CharacterData records with optional old
+values and transactional mutation-plan queueing, without JavaScript exposure
+or delivery. The rough DOM estimate is unchanged.
 Native surrounding preflights the entire transaction; unlike the standard's
 sequential steps, even later hierarchy failures do not publish partial changes.
 Only remaining Range operations are deferred; the documented subset above is

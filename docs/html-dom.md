@@ -593,9 +593,23 @@ observer retains registered targets and queued records. Cancellation and
 quota failures leave the individual attribute and all queues unchanged;
 script observer-limit failures latch the task. This native facility has no
 script exposure, callback, microtask, filters, namespaces, subtree,
-child-list or character-data observation. It is not DOM conformance.
+or child-list observation. It is not DOM conformance.
 Focused coverage is in `AttributeObserverTests` (Engine.Dom) and
 `NativeAttributeObserverTests` (Engine.Html and Engine.Scripting).
+
+Native `DomCharacterDataObserver` independently observes direct Text, Comment
+and ProcessingInstruction targets. Ordered records include optional old UTF-16
+values, including same-value edits and normalization of nonempty singleton
+Text nodes. Replacement, splitting, normalization and Range operations share
+atomic mutation-plan preflight, including script paths and repeated projected
+edits. Limits are 64 targets/observer, 64 observers/target, 256 records and
+65,536 retained old-value units/observer, adjustable downward. Registrations
+are weak from target to observer; observers retain targets and queued records.
+Drain and disconnect release retained records; failures and cancellation leave
+data, trees, live cursors and all queues unchanged. Observer-limit failures
+latch script tasks. No callback, delivery, subtree or JavaScript API is added.
+Focused coverage is in `CharacterDataObserverTests` (Engine.Dom) and
+`NativeCharacterDataObserverTests` (Engine.Html and Engine.Scripting).
 
 Child and attribute collections have read-only public views; node/data/attribute
 mutations remain explicit. These objects are **not thread-safe** and must not be

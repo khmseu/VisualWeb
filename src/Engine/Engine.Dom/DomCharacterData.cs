@@ -1,9 +1,10 @@
 namespace VisualWeb.Engine.Dom;
 
-/// <summary>CharacterData content; edits repair native live ranges without observer/event side effects.</summary>
+/// <summary>CharacterData content; checked edits repair live ranges and queue direct native observations.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-characterdata">CharacterData</see>.</remarks>
 public abstract class DomCharacterData : DomNode
 {
+    internal List<DomCharacterDataObserver.Registration> CharacterDataObservers { get; } = [];
     private string data;
     protected DomCharacterData(DomDocument document, string data) : base(document)
     {

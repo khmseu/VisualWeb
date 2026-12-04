@@ -7,7 +7,7 @@ public abstract partial class DomNode
     /// <summary>Remove empty descendant Text nodes and merge adjacent Text siblings.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-node-normalize">normalize</see>.
     /// The first nonempty Text identity survives; removed nodes retain their data and ownership.
-    /// Registered native live ranges are repaired transactionally. Mutation observers remain deferred.
+    /// Registered native live ranges and direct CharacterData observations are updated transactionally.
     /// Cancellation precedes all writes.</remarks>
     public void Normalize(CancellationToken cancellationToken = default)
         => Normalize(int.MaxValue, int.MaxValue, null, cancellationToken);
@@ -16,7 +16,7 @@ public abstract partial class DomNode
     {
         var plan = new MutationPlan(cancellationToken);
         var pending = new Stack<DomNode>();
-        var updates = new List<(DomText Text, string Data)>();
+        var updates = new Dictionary<DomText, string>();
         var mergedRanges = new List<(DomText Removed, DomText Survivor, int SurvivorLength, DomNode Parent, int Index)>();
         var removals = new HashSet<DomNode>();
         var parents = new List<DomNode>();
@@ -74,7 +74,7 @@ public abstract partial class DomNode
                 {
                     var data = merged?.ToString() ?? survivor.Data;
                     checkText?.Invoke(data);
-                    if (merged is not null) { updates.Add((survivor, data)); }
+                    updates.Add(survivor, data);
                 }
                 survivor = null; merged = null;
             }
@@ -85,7 +85,19 @@ public abstract partial class DomNode
         {
             plan.MergeText(removed, survivor, length, parent, index);
         }
-        foreach (var (text, data) in updates) { plan.UpdateText(text, data); }
+        // Mutation records follow descendant tree order, including unchanged
+        // nonempty singletons: normalize invokes replace data even for those.
+        pending.Push(this);
+        while (pending.TryPop(out var node))
+        {
+            plan.Budget.Consume();
+            if (node is DomText text && updates.TryGetValue(text, out var data)) { plan.UpdateText(text, data); }
+            for (var index = node.children.Count - 1; index >= 0; index--)
+            {
+                plan.Budget.Consume();
+                pending.Push(node.children[index]);
+            }
+        }
         foreach (var parent in parents)
         {
             plan.Budget.Consume();

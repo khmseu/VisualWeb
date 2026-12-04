@@ -217,7 +217,8 @@ record of its completed, bounded scope.
      the bounded script `StaticRange` exposes immutable points and collapsed
      state with separate retention and ownership limits. Native validity and
      full prototype inheritance are not exposed. The native-only
-     `DomAttributeObserver` supports bounded direct-target attribute records,
+     `DomAttributeObserver` and `DomCharacterDataObserver` support bounded
+     direct-target attribute and CharacterData records respectively,
      not script `MutationObserver` or callback delivery. Other Range content
      operations, remaining Range members and MutationObserver
      require separate increments; no full Range or DOM conformance is claimed.
