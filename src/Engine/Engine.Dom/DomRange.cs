@@ -474,7 +474,9 @@ public sealed class DomRange
         preflight?.Invoke(parent, node, start as DomText);
         if (start is DomText text) { reference = plan.SplitTextNode(text, startOffset); }
         if (ReferenceEquals(node, reference)) { reference = plan.Sibling(node, true); }
-        plan.Remove(node);
+        // Range insertion explicitly removes the incoming node before invoking
+        // pre-insert, so its insertion snapshot must see that removal as well.
+        plan.RemoveAndJournal(node);
         var siblings = plan.Children(parent);
         var index = reference is null ? siblings.Count : plan.Index(siblings, reference);
         if (index < 0) { throw new DomException(DomError.InvalidState, "Range reference is absent from its parent."); }
@@ -798,6 +800,41 @@ internal sealed class DomRangeRegistryPlan
         }
     }
 
+    internal ChildRemovalPlan PrepareChildRemovals(DomNode parent, DomNode.MutationPlan tree)
+        => new(this, parent, tree);
+
+    internal sealed class ChildRemovalPlan
+    {
+        private readonly List<DomRangeState> states = [];
+        private readonly DomNode parent;
+        private readonly DomNode.MutationPlan tree;
+
+        internal ChildRemovalPlan(DomRangeRegistryPlan registry, DomNode parent, DomNode.MutationPlan tree)
+        {
+            this.parent = parent;
+            this.tree = tree;
+            tree.Budget.Consume();
+            foreach (var state in registry.states)
+            {
+                tree.Budget.Consume();
+                if (tree.IsAncestor(parent, state.StartContainer) || tree.IsAncestor(parent, state.EndContainer))
+                {
+                    tree.Budget.Consume();
+                    states.Add(state);
+                }
+            }
+        }
+
+        internal void Remove(DomNode node)
+        {
+            foreach (var state in states)
+            {
+                tree.Budget.Consume();
+                state.Remove(node, parent, 0, tree);
+            }
+        }
+    }
+
     internal void Insert(DomNode parent, int index, int count, DomNodeIterator.MutationBudget budget)
     {
         foreach (var state in states) { budget.Consume(); state.Insert(parent, index, count, budget); }
@@ -953,8 +990,10 @@ internal sealed class DomRangeState
         if (ReferenceEquals(StartContainer, parent) && StartOffset > index) { StartOffset--; }
         tree.Budget.Consume();
         if (ReferenceEquals(EndContainer, parent) && EndOffset > index) { EndOffset--; }
-        if (tree.IsAncestor(removed, StartContainer)) { StartContainer = parent; StartOffset = index; }
-        if (tree.IsAncestor(removed, EndContainer)) { EndContainer = parent; EndOffset = index; }
+        if (!ReferenceEquals(StartContainer, parent) && tree.IsAncestor(removed, StartContainer))
+        { StartContainer = parent; StartOffset = index; }
+        if (!ReferenceEquals(EndContainer, parent) && tree.IsAncestor(removed, EndContainer))
+        { EndContainer = parent; EndOffset = index; }
     }
 
     internal void Insert(DomNode parent, int index, int count, DomNodeIterator.MutationBudget budget)

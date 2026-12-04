@@ -1621,14 +1621,14 @@ public sealed class DomRangeBindingTests
         using var measured = new V8ScriptHost(document: Chain(1001));
         PrepareRangeBudgetHost(measured);
         measured.ExecuteClassicBatch([
-            "for(let n=0;n<12;n++)walker.firstChild();",
+            "for(let n=0;n<13;n++)walker.firstChild();",
             "root.appendChild(document.createComment('marker'));"
         ], Cancellation);
         var mutationCost = UsedWork(measured);
         using var probe = new V8ScriptHost(document: Chain(1001));
         PrepareRangeBudgetHost(probe);
         probe.ExecuteClassicBatch([
-            "for(let n=0;n<12;n++)walker.firstChild();",
+            "for(let n=0;n<13;n++)walker.firstChild();",
             "for(let n=0;n<100;n++)iterator.nextNode();",
             "root.appendChild(document.createComment('marker'));"
         ], Cancellation);
@@ -1642,7 +1642,7 @@ public sealed class DomRangeBindingTests
         using var exact = new V8ScriptHost(document: Chain(1001));
         PrepareRangeBudgetHost(exact);
         exact.ExecuteClassicBatch([
-            "for(let n=0;n<12;n++)walker.firstChild();",
+            "for(let n=0;n<13;n++)walker.firstChild();",
             $"for(let n=0;n<{filler};n++)iterator.nextNode();",
             "root.appendChild(document.createComment('marker'));"
         ], Cancellation);
@@ -1653,7 +1653,7 @@ public sealed class DomRangeBindingTests
         var parent = NativeDocumentRoot(failed);
         var originalChildren = parent.ChildNodes.ToArray();
         Assert.Throws<ScriptLimitException>(() => failed.ExecuteClassicBatch([
-            "for(let n=0;n<12;n++)walker.firstChild();",
+            "for(let n=0;n<13;n++)walker.firstChild();",
             $"for(let n=0;n<{filler};n++)iterator.nextNode();",
             "try{root.appendChild(document.createComment('marker'))}catch(e){}"
         ], Cancellation));

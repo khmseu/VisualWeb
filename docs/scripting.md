@@ -418,6 +418,8 @@ Expandos are ordinary JavaScript properties, not native DOM mutations.
 | Callbacks per evaluation/single script/whole batch                             |   4,096 |
 | Descendants per traversal/destination subtree; siblings per scan               |   8,192 |
 | Ancestor chain per connectivity/mutation check, including receiver             |   8,192 |
+| Native mutation/registration work units per operation                          |   8,192 |
+| Shared native traversal/mutation/registration work units per task              |  65,536 |
 | UTF-16 text per callback argument/result                                       |  65,536 |
 | Aggregate callback argument/result UTF-16 characters per execution             | 262,144 |
 | Attributes per script-mutated element                                          |     128 |
@@ -425,6 +427,12 @@ Expandos are ordinary JavaScript properties, not native DOM mutations.
 
 Budgets are checked before writes; traversal/text assembly is bounded. Counters
 reset per execution, but wrapper identities persist until host disposal.
+All DOM bridge calls install the native mutation scope, even without any
+TreeWalker, NodeIterator or Range. Native mutations and observer projection share
+the task's work and linked cancellation/deadline. Work limits can reject a
+mutation below the independent subtree/sibling count limits; in particular a
+wide removal, split or normalization need not fit merely because its node count
+does. Native work/observer quota failures latch even if caught by script.
 Caller conversion hooks run in V8 under the normal deadline. Host callbacks
 are synchronous finite DOM work, not network/storage or arbitrary CLR execution.
 These limits do not substitute for process quotas or constitute an exploit
@@ -936,8 +944,8 @@ Sources: cached `dom`, [Node](https://dom.spec.whatwg.org/#interface-node),
 ## Bounded live TreeWalker
 
 TreeWalker and [NodeIterator](#bounded-live-nodeiterator) reuse one private
-NodeFilter invoker and share task traversal work. The iterator binding also
-installs the native operation-wide mutation preflight described below.
+NodeFilter invoker and share task traversal work. All DOM bridge calls install
+the native operation-wide mutation preflight described below.
 
 Bound document facades expose `createTreeWalker(root, whatToShow, filter)`
 over the native `DomTreeWalker`. The root must be a branded node owned by the
@@ -1010,11 +1018,10 @@ Limits are **1,024 retained iterators per host**, independently of the existing
 1,024 TreeWalker cap; **8,192 traversal work units per navigation** and
 **8,192 work units per native mutation/registration operation**; and **65,536
 shared native work units per execution task** across both traversals,
-registration/pruning and iterator-aware mutation preflight. All script DOM
-bridge calls install the synchronous native mutation scope once an iterator or
-range is retained (and during creation); scopes include nested filter calls and
-dispose in nesting order. Hosts without retained iterators or ranges keep their
-prior mutation budgeting. Native callers outside script tasks must supply their
+registration/pruning and mutation preflight (including observer projection).
+All script DOM bridge calls install the synchronous native mutation scope
+independently of cursor existence; scopes include nested filter calls and
+dispose in nesting order. Native callers outside script tasks must supply their
 own scope if they require bounded mutation work.
 
 The shared **4,096 DOM bridge/filter operations per task**, **1,024 node

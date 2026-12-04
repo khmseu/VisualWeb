@@ -20360,3 +20360,55 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [Journal](../src/Engine/Engine.Dom/DomMutationJournal.cs),
   [DOM-Einfuegealgorithmus](../specs/cache/dom.html#concept-node-insert),
   [Tests](../tests/Engine.Dom.Tests/ChildListJournalTests.cs).
+
+### KP-711 - Journal gepusht
+
+- Dokumentiert am: 2026-12-04, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; bei verbleibenden
+  uncommitteten Dateien stoppen, andernfalls fortsetzen.
+- Belegt: Das interne Mutation-Journal wurde als `881883eb` nach `origin/main`
+  gepusht. Der Hook pruefte zehn Dateien ohne Befund; danach war der
+  Arbeitsbaum sauber.
+- Naechster Schritt: Native direkte Child-List-Beobachtung mit atomarer
+  Queue-Vorpruefung auf Grundlage des Journals wird bearbeitet. Script-API,
+  Callback-Zustellung und Subtree bleiben offen.
+- Quellen: [Journal](../src/Engine/Engine.Dom/DomMutationJournal.cs), KP-710.
+
+### KP-712 - Native Child-List-Beobachtung
+
+- Dokumentiert am: 2026-12-04, Europe/Berlin (UTC+01:00).
+- Umsetzung: `DomChildListObserver` stellt native direkte Beobachtung mit
+  geordneten unveraenderlichen Knotenlisten und Geschwistersnapshots bereit.
+  Das Journal speist die Queue; Limits, gemeinsames Arbeitsbudget und
+  Cancellation werden vor Commit geprueft. Gefangene Observer-Limitfehler im
+  Script latchen den Task. Script-Observer-API, Callback-Zustellung,
+  Microtasks und Subtree bleiben offen.
+- Belegt: Laut Implementierungsbericht bestanden Solution-Build, Format,
+  lokale und confined V8-Smokes sowie DOM 264, HTML 7.918 und Scripting 544
+  Tests. Das Review fand vier Korrekturpunkte: Sibling-Snapshot vor Adoption
+  bei Moves, fehlendes gemeinsames Script-Mutationsbudget ohne Iterator/Range,
+  nicht abgerechnete List-Verschiebungen und quadratisches Materialisieren bei
+  Tail-Append. Die Korrekturen sind implementiert. Laut Implementierungsbericht
+  bestanden Solution-Build, Format, lokale und confined V8-Smokes sowie der
+  serialisierte Solution-Volltest mit Exit 0 und 18.320 gemeldeten Erfolgen;
+  final bestanden DOM 270, HTML 7.918 und Scripting 546 Tests. Zwei Browser-
+  CPU-Drucktests meldeten Skip, obwohl der Runner null Skips zaehlte.
+  Das Nachreview fand eine nicht journalisierte explizite Entfernung bei
+  Range-Insertion sowie quadratische Fragmententleerung, die unter dem
+  Script-Arbeitslimit bereits moderate Fragmente abweist. Die Korrekturen
+  journalisieren Range-Entfernung und entleeren ohne aktive Cursor linear.
+  Laut Implementierungsbericht bestanden Build, Format, beide V8-Smokes und
+  der serialisierte Volltest mit Exit 0 und 18.327 gemeldeten Erfolgen
+  (DOM 275, HTML 7.918, Scripting 548); dieselben zwei Browser-Skip-Meldungen
+  standen null gezaehlten Skips gegenueber. Das Nachreview fand weitere
+  quadratische Faelle: Replace-All bei registrierten Live-Cursorn und
+  Fragment-Einfuegung vor einer Referenz. Batch-Verarbeitung und Tests fuer
+  Cursor-Reparatur, Arbeitsabrechnung und atomare Fehler wurden implementiert.
+  Laut Implementierungsbericht bestanden Build, Format, beide V8-Smokes und
+  der serialisierte Volltest mit Exit 0 und 18.341 gemeldeten Erfolgen
+  (DOM 287, HTML 7.918, Scripting 550); dieselbe Browser-Skip-Diskrepanz
+  bestand. Das fokussierte Nachreview meldete keine weiteren Befunde.
+  Der Volltest der ersten Version wurde vor Abschluss angehalten.
+- Quellen: [Observer](../src/Engine/Engine.Dom/DomChildListObserver.cs),
+  [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs) und
+  [Tests](../tests/Engine.Dom.Tests/ChildListObserverTests.cs).

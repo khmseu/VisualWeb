@@ -108,14 +108,25 @@ public sealed class TextTests
     }
 
     [Fact]
-    public void WholeTextSiblingAndSplitDestinationBoundsAreExactAndAtomic()
+    public void WholeTextSiblingAndSplitDestinationAndWorkBoundsAreAtomic()
     {
         var document = Document(); var body = document.Body!;
         var text = document.CreateTextNode("kept"); body.AppendChild(text);
         for (var i = 1; i < 8191; i++) { body.AppendChild(document.CreateTextNode("")); }
+        using (var limited = new V8ScriptHost(document: document))
+        {
+            limited.ExecuteClassic("let text=document.body.firstChild;", Cancellation);
+            Assert.Throws<ScriptLimitException>(() => limited.ExecuteClassic(
+                "try{text.splitText(2)}catch(e){}", Cancellation));
+            Assert.Equal(8191, body.ChildNodes.Count);
+            Assert.Equal("kept", text.Data);
+        }
+        // The independent sibling/result bound still permits inspection of
+        // 8,192 Text nodes; mutation work can reject a split below that bound.
+        text.SplitText(2);
         using var host = new V8ScriptHost(document: document);
         host.ExecuteClassic("let text=document.body.firstChild;", Cancellation);
-        host.ExecuteClassic("let tail=text.splitText(2);", Cancellation);
+        host.ExecuteClassic("let tail=text.nextSibling;", Cancellation);
         Assert.Equal(8192, body.ChildNodes.Count);
         Assert.Equal("kept", host.Evaluate("text.wholeText", Cancellation).Text);
         Assert.True(host.Evaluate("""

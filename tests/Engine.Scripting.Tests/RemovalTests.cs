@@ -83,15 +83,21 @@ public sealed class RemovalTests
     }
 
     [Fact]
-    public void ExactParentSubtreeBoundSucceedsAndOverLimitRemovalIsAtomic()
+    public void ParentSubtreeAndMutationWorkBoundsRejectRemovalAtomically()
     {
         var document = Document(); var body = document.Body!; var target = document.CreateElement("i");
         body.AppendChild(target);
         for (var i = 0; i < 8191; i++) { body.AppendChild(document.CreateComment("")); }
+        using (var limited = new V8ScriptHost(document: document))
+        {
+            Assert.Throws<ScriptLimitException>(() => limited.ExecuteClassic(
+                "try{document.body.firstChild.remove()}catch(e){}", Cancellation));
+            Assert.Same(body, target.ParentNode);
+            Assert.Equal(8192, body.ChildNodes.Count);
+        }
+        body.AppendChild(document.CreateComment(""));
         using var host = new V8ScriptHost(document: document);
-        host.ExecuteClassic("let target=document.body.firstChild;target.remove()", Cancellation);
-        Assert.Null(target.ParentNode); Assert.Equal(8191, body.ChildNodes.Count);
-        body.InsertBefore(target, body.FirstChild); body.AppendChild(document.CreateComment(""));
+        host.ExecuteClassic("let target=document.body.firstChild;", Cancellation);
         Assert.True(host.Evaluate("""
             (()=>{try{target.remove();return false}catch(e){return e instanceof TypeError&&target.parentNode!==null}})()
             """, Cancellation).Boolean);

@@ -109,9 +109,13 @@ market share; Phase 1 may adjust it when the inventory exposes better evidence.
      endpoints/collapsed/common-ancestor state, boundary setters and selection,
      collapse/comparison, clone/no-op detach, point/intersection queries and
      constants, under shared mutation/identity/ownership limits. Content
-     operations, contextual fragments, other Range members and
-     `MutationObserver` remain separately deferred under HDF-002; no full
-     Range conformance is claimed.
+     operations and contextual fragments are now implemented in a bounded
+     subset. Native direct-target `DomAttributeObserver`,
+     `DomCharacterDataObserver` and transactionally journaled
+     `DomChildListObserver` queues have no script `MutationObserver` surface,
+     callbacks or delivery. Other Range members and script `MutationObserver`
+     remain separately deferred under HDF-002; no full Range conformance is
+     claimed.
    - **Files/Functions to Modify/Create:** `src/Engine/Engine.Dom/`,
      `src/Engine/Engine.Html/` fragment/serialization paths,
      `src/Engine/Engine.Scripting/` bindings, and tests under

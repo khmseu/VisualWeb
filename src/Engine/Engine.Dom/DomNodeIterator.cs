@@ -311,6 +311,41 @@ public sealed class DomNodeIterator
             }
         }
 
+        internal ChildRemovalPlan PrepareChildRemovals(DomNode parent, DomNode.MutationPlan tree)
+            => new(this, parent, tree);
+
+        internal sealed class ChildRemovalPlan
+        {
+            private readonly List<IteratorState> states = [];
+            private readonly DomNode parent;
+            private readonly DomNode.MutationPlan tree;
+
+            internal ChildRemovalPlan(RegistryPlan registry, DomNode parent, DomNode.MutationPlan tree)
+            {
+                this.parent = parent;
+                this.tree = tree;
+                tree.Budget.Consume();
+                foreach (var state in registry.states)
+                {
+                    tree.Budget.Consume();
+                    if (state.IsWithin(parent, tree))
+                    {
+                        tree.Budget.Consume();
+                        states.Add(state);
+                    }
+                }
+            }
+
+            internal void Remove(DomNode node)
+            {
+                foreach (var state in states)
+                {
+                    tree.Budget.Consume();
+                    state.Repair(node, tree, parent);
+                }
+            }
+        }
+
         internal void Move(DomNode subtree, DomDocument oldDocument, RegistryPlan destination, DomNode.MutationPlan tree)
         {
             for (var index = states.Count - 1; index >= 0; index--)
@@ -360,19 +395,32 @@ public sealed class DomNodeIterator
             }
         }
 
-        internal void Repair(DomNode removed, DomNode.MutationPlan tree)
+        internal bool IsWithin(DomNode parent, DomNode.MutationPlan tree)
         {
-            pointer = Adjust(pointer, removed, tree);
+            if (tree.IsAncestor(parent, pointer.Node)) { return true; }
+            foreach (var (_, value) in candidates)
+            {
+                tree.Budget.Consume();
+                if (tree.IsAncestor(parent, value.Node)) { return true; }
+            }
+            return false;
+        }
+
+        internal void Repair(DomNode removed, DomNode.MutationPlan tree, DomNode? parent = null)
+        {
+            pointer = Adjust(pointer, removed, tree, parent);
             for (var index = 0; index < candidates.Count; index++)
             {
                 tree.Budget.Consume();
                 var item = candidates[index];
-                candidates[index] = (item.Candidate, Adjust(item.Pointer, removed, tree));
+                candidates[index] = (item.Candidate, Adjust(item.Pointer, removed, tree, parent));
             }
         }
 
-        private NodePointer Adjust(NodePointer value, DomNode removed, DomNode.MutationPlan tree)
+        private NodePointer Adjust(NodePointer value, DomNode removed, DomNode.MutationPlan tree, DomNode? knownParent)
         {
+            // A direct child's removal cannot affect a pointer at its parent.
+            if (ReferenceEquals(value.Node, knownParent)) { return value; }
             if (!tree.IsAncestor(removed, value.Node) || tree.IsAncestor(removed, Iterator.Root)) { return value; }
             if (value.PointerBefore)
             {
@@ -388,7 +436,7 @@ public sealed class DomNodeIterator
             var replacement = previous ?? tree.Parent(removed);
             if (previous is not null)
             {
-                while (tree.Children(replacement!).LastOrDefault() is { } child) { replacement = child; }
+                while (tree.Children(replacement!).LastChild is { } child) { replacement = child; }
             }
             return replacement is null ? value : new(replacement, false);
         }

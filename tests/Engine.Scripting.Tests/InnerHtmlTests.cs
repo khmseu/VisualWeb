@@ -5,6 +5,51 @@ namespace VisualWeb.Engine.Scripting.Tests;
 
 public sealed class InnerHtmlTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ModerateInnerHtmlReplacementPreservesUnrelatedAndAffectedLiveCursors(bool affected)
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document);
+        Assert.True(host.Evaluate($$"""
+            (() => {
+                document.body.innerHTML = '<i></i>'.repeat(128);
+                const unrelated = document.createDocumentFragment();
+                unrelated.appendChild(document.createComment('unrelated'));
+                const root = {{(affected ? "document.body" : "unrelated")}};
+                const child = root.firstChild, range = document.createRange();
+                range.selectNodeContents(root);
+                const iterator = document.createNodeIterator(root);
+                iterator.nextNode(); iterator.nextNode();
+                document.body.innerHTML = '<b></b>'.repeat(128);
+                return document.body.firstChild.localName === 'b'
+                    && document.body.lastChild.localName === 'b'
+                    && range.startContainer === root && range.startOffset === 0
+                    && range.endContainer === root && range.endOffset === {{(affected ? 0 : 1)}}
+                    && iterator.referenceNode === {{(affected ? "root" : "child")}}
+                    && !iterator.pointerBeforeReferenceNode;
+            })()
+            """, Cancellation).Boolean);
+        Assert.Equal(128, document.Body!.ChildNodes.Count);
+    }
+
+    [Fact]
+    public void ModerateFlatInnerHtmlWithoutObserversFitsMutationWorkBudget()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document);
+        Assert.True(host.Evaluate("""
+            (() => {
+                document.body.innerHTML = '<i></i>'.repeat(128);
+                document.body.innerHTML = '<b></b>'.repeat(128);
+                return document.body.firstChild.localName === 'b'
+                    && document.body.lastChild.localName === 'b';
+            })()
+            """, Cancellation).Boolean);
+        Assert.Equal(128, document.Body!.ChildNodes.Count);
+    }
+
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     private static DomDocument Document()

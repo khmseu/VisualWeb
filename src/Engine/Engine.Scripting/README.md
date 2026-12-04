@@ -148,9 +148,12 @@ pointer directions and active filter candidates. It reuses this same private
 filter invoker, conversions, brands and exception transport.
 Limits are 1,024 retained iterators/host separately from walkers, 8,192 work
 units/navigation and per native mutation/registration preflight, and 65,536
-task-shared units across both traversals, registration/pruning and iterator-aware
-mutations. Every script DOM bridge call while iterators are retained installs
-the committed synchronous mutation scope, including nested filters.
+task-shared units across both traversals, registration/pruning and mutations.
+Every script DOM bridge call installs the synchronous mutation scope, even
+without iterators or ranges, including nested filters. Native observer projection
+shares that work and linked cancellation/deadline. The work bound can reject
+wide removals, splits or normalization below the independent node-count cap;
+native work and observer-quota failures latch even when caught.
 Registration work can exhaust a task before the lifetime cap. Shared callback,
 text, identity, deadline and cancellation budgets apply; failed preflight does
 not write tree/data/ownership/cursors. Prospective result/reference identities

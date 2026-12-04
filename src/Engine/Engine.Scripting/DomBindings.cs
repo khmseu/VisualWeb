@@ -124,7 +124,7 @@ internal sealed class DomBindings : IDisposable
 
     internal string Invoke(string operation, int handle, int other, int reference, string name, string value)
     {
-        var boundedMutations = iterators.Count != 0 || ranges.Count != 0
+        var cursorTask = iterators.Count != 0 || ranges.Count != 0
             || operation is "iterator-create" or "range-create";
         try
         {
@@ -132,9 +132,10 @@ internal sealed class DomBindings : IDisposable
             if (++calls > MaxCalls) { throw new ScriptLimitException("DOM callback count limit exceeded."); }
             Budget(name); Budget(value);
             cancellation.ThrowIfCancellationRequested();
-            if (boundedMutations) { CheckWalkerDeadline(); }
-            using var mutationScope = boundedMutations
-                ? DomNodeIterator.BeginMutationPreflight(MaxNodes, iteratorWork, cancellation) : null;
+            CheckWalkerDeadline();
+            // Mutation plans (including observer projection) share task work and
+            // in-flight cancellation even when no live cursor has been created.
+            using var mutationScope = DomNodeIterator.BeginMutationPreflight(MaxNodes, iteratorWork, cancellation);
             var result = operation switch
             {
                 "lookup" => Lookup(value),
@@ -244,15 +245,20 @@ internal sealed class DomBindings : IDisposable
         catch (UnsupportedHtmlException exception) { return "unsupported:" + exception.Message; }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         { return "error:DOM operation canceled."; }
-        catch (Exception exception) when (exception is DomAttributeObserverLimitException or DomCharacterDataObserverLimitException)
+        catch (Exception exception) when (exception is DomAttributeObserverLimitException
+            or DomCharacterDataObserverLimitException or DomChildListObserverLimitException)
         {
             traversalFailure ??= exception.Message;
             return "error:" + exception.Message;
         }
         catch (ScriptLimitException exception)
         {
-            if (boundedMutations || operation.StartsWith("walker-", StringComparison.Ordinal)
-                || operation.StartsWith("static-range-", StringComparison.Ordinal))
+            // Preserve recoverable storage/identity validation in cursor-free
+            // callers. Native mutation work and observer quotas latch in their
+            // dedicated handlers independently of cursor existence.
+            if (cursorTask || operation.StartsWith("walker-", StringComparison.Ordinal)
+                || operation.StartsWith("static-range-", StringComparison.Ordinal)
+                || exception.Message == "DOM traversal execution deadline exceeded.")
             { traversalFailure ??= exception.Message; }
             return "error:" + exception.Message;
         }

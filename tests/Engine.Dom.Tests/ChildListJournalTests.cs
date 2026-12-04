@@ -39,7 +39,7 @@ public sealed class ChildListJournalTests
     }
 
     [Fact]
-    public void SameParentMoveSnapshotsSiblingsAfterSourceRemoval()
+    public void SameParentMoveSnapshotsSiblingsBeforeAdoption()
     {
         var document = new DomDocument();
         var root = document.CreateElement("root");

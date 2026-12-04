@@ -592,8 +592,9 @@ lower caller-selected limits. Targets weakly reference observers; the
 observer retains registered targets and queued records. Cancellation and
 quota failures leave the individual attribute and all queues unchanged;
 script observer-limit failures latch the task. This native facility has no
-script exposure, callback, microtask, filters, namespaces, subtree,
-or child-list observation. It is not DOM conformance.
+script exposure, callback, microtask, filters, namespaces or subtree observation.
+Child-list changes are covered only by the separate native direct-target facility
+below. Neither facility is DOM conformance.
 Focused coverage is in `AttributeObserverTests` (Engine.Dom) and
 `NativeAttributeObserverTests` (Engine.Html and Engine.Scripting).
 
@@ -611,17 +612,49 @@ latch script tasks. No callback, delivery, subtree or JavaScript API is added.
 Focused coverage is in `CharacterDataObserverTests` (Engine.Dom) and
 `NativeCharacterDataObserverTests` (Engine.Html and Engine.Scripting).
 
-The mutation plan separately projects an internal child-list journal with
-immutable added/removed-node and sibling snapshots. It models grouped fragment,
-replace, replace-all, normalization and composed Range changes in logical
-algorithm order rather than physical commit order, sharing transaction work
-and cancellation preflight. The journal is not published or delivered and
-adds no observer registration, queue, public API or conformance claim.
+Native `DomChildListObserver` independently observes direct child-list mutations
+on any node. Its immutable records expose ordered added/removed node snapshots
+and previous/next siblings. Fragment insertion, replacement/self-replacement,
+replace-all, normalization and composed Range operations are projected in
+logical algorithm order through the transaction-local `DomMutationJournal`,
+separate from physical tree, CharacterData and cursor update order. All
+registered observers are preflighted together under the same operation/task work
+budget and cancellation before tree, data, cursor or queue publication.
+Insertion snapshots its previous sibling before adoption removes an incoming
+node (so the snapshot can be that node), but queues the removal record before
+the insertion record. Journal tail appends retain a lazy additions projection
+without copying existing siblings; materialization and removal shifts are
+charged before projected writes. Script mutations share 8,192 work units per
+operation and 65,536 per task even without live cursors.
+Range insertion explicitly removes an attached incoming node before pre-insert;
+its insertion sibling snapshot therefore reflects that earlier removal.
+Fragment journal drains clear the complete child projection in linear charged
+work and retain one grouped removal record. Physical projections consume a
+prefix without shifting the remaining siblings. Complete drains select
+potentially affected Range/iterator states once, then retain each individual
+repair in original child-removal order, including active filter candidates.
+Unrelated cursors cannot become affected during the callback-free drain.
+Fragment insertion projects the destination as one block rather than repeatedly
+scanning/shifting before the reference. Prefix clearing, block copies/growth,
+cursor selection and repairs all consume preflight work and cancellation.
+
+Each child-list observer is limited to 64 targets, 256 queued records and 65,536
+retained node references (record targets, added/removed nodes and sibling
+references); each target allows 64 live registrations. Constructors can lower
+these limits. Targets weakly reference observers, while observers retain their
+registered targets and queued records. `TakeRecords` and `Disconnect` release
+queued-node retention. Quota/work/cancellation failures leave trees, live
+cursors and every observer queue unchanged; native resource failures propagate
+through script mutations and latch the current task even when caught. This is
+not the script `MutationObserver` API: filters, subtree observation, callbacks,
+microtask delivery and script exposure remain deferred.
+Focused coverage is in `ChildListObserverTests` (Engine.Dom) and
+`NativeChildListObserverTests` (Engine.Scripting).
 
 Child and attribute collections have read-only public views; node/data/attribute
 mutations remain explicit. These objects are **not thread-safe** and must not be
 shared between tabs, passed over IPC or treated as security principals.
-MutationObserver, native event machinery, remaining Range content operations and other
+Script `MutationObserver`, native event machinery, remaining Range content operations and other
 unlisted Range script bindings, shadow DOM, namespace-aware APIs, most special
 element behavior and full generated Web IDL are deferred. Additional
 table/select template algorithms remain unsupported.
@@ -774,7 +807,7 @@ nodes and merge adjacent runs into the first nonempty identity, preserving
 detached node data/ownership. The iterative native plan preflights the entire
 subtree before mutation; the script bridge supplies finite traversal/storage
 and shared text-work limits. Native Range endpoints are repaired during
-normalization; MutationObserver remains deferred.
+normalization; script `MutationObserver` remains deferred.
 Phase 11p adds native/script structural equality: exact interface payloads,
 unordered attributes and ordered child trees. Native comparisons can span
 documents; script comparisons preserve single-document ownership and preflight
@@ -794,8 +827,9 @@ and instruction data reuse CharacterData, with pseudoattributes/reactions deferr
 Phase 11t exposes checked ChildNode.remove for Element, CharacterData and
 DocumentType with bounded parent-subtree preflight. Detached nodes keep
 ownership, children, data and listeners; Document/Fragment receivers reject.
-No child-list observer records or custom-element reactions are introduced; checked removal also
-performs the native live-Range repair described above.
+Checked removal also projects a direct-target native child-list record when
+registered; custom-element reactions remain unsupported. It performs the
+native live-Range repair described above.
 Phase 11u exposes live document.doctype and native name/publicId/systemId as
 readonly privately branded script getters. The lookup scans only document
 children; detached metadata retains its values and adopted wrappers reject.

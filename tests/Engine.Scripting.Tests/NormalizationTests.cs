@@ -102,14 +102,18 @@ public sealed class NormalizationTests
     }
 
     [Fact]
-    public void ExactDescendantLimitSucceedsButOverLimitFailsBeforeRemovingAnyEmptyNodes()
+    public void DescendantAndMutationWorkLimitsFailBeforeRemovingAnyEmptyNodes()
     {
         var document = Document(); var body = document.Body!;
         for (var i = 0; i < 8192; i++) { body.AppendChild(document.CreateTextNode("")); }
+        using (var limited = new V8ScriptHost(document: document))
+        {
+            Assert.Throws<ScriptLimitException>(() => limited.ExecuteClassic(
+                "try{document.body.normalize()}catch(e){}", Cancellation));
+            Assert.Equal(8192, body.ChildNodes.Count);
+        }
+        body.AppendChild(document.CreateTextNode(""));
         using var host = new V8ScriptHost(document: document);
-        host.ExecuteClassic("document.body.normalize()", Cancellation);
-        Assert.Empty(body.ChildNodes);
-        for (var i = 0; i < 8193; i++) { body.AppendChild(document.CreateTextNode("")); }
         Assert.True(host.Evaluate("""
             (()=>{try{document.body.normalize();return false}catch(e){return e instanceof TypeError}})()
             """, Cancellation).Boolean);
@@ -123,7 +127,14 @@ public sealed class NormalizationTests
             """, Cancellation).Boolean);
         Assert.Same(body, empty.ParentNode); Assert.Equal(8191, nested.ChildNodes.Count);
         nested.RemoveChild(nested.LastChild!);
-        host.ExecuteClassic("document.body.normalize()", Cancellation);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic(
+            "try{document.body.normalize()}catch(e){}", Cancellation));
+        Assert.Same(body, empty.ParentNode);
+        Assert.Equal(8190, nested.ChildNodes.Count);
+        host.Dispose();
+        while (nested.ChildNodes.Count > 10) { nested.RemoveChild(nested.LastChild!); }
+        using var small = new V8ScriptHost(document: document);
+        small.ExecuteClassic("document.body.normalize()", Cancellation);
         Assert.Same(nested, Assert.Single(body.ChildNodes)); Assert.Null(empty.ParentNode);
     }
 

@@ -5,6 +5,22 @@ namespace VisualWeb.Engine.Scripting.Tests;
 
 public sealed class DomMutationTests
 {
+    [Fact]
+    public void ModerateFragmentInsertionWithoutObserversFitsMutationWorkBudget()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document);
+        Assert.True(host.Evaluate("""
+            (() => {
+                const fragment = document.createDocumentFragment();
+                for (let n = 0; n < 128; n++) fragment.appendChild(document.createComment('x'));
+                document.body.appendChild(fragment);
+                return fragment.firstChild === null && document.body.firstChild.data === 'x';
+            })()
+            """, Cancellation).Boolean);
+        Assert.Equal(128, document.Body!.ChildNodes.Count);
+    }
+
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
     private static DomDocument Document()
     {
@@ -235,7 +251,7 @@ public sealed class DomMutationTests
     }
 
     [Fact]
-    public void DestinationSubtreeLimitRejectsGrowthBeforeMovingNodesAndAllowsReorderAtLimit()
+    public void DestinationSubtreeAndWorkLimitsRejectGrowthAndReorderAtomically()
     {
         var document = Document();
         var parent = document.CreateElement("div"); parent.SetAttribute("id", "parent"); document.Body!.AppendChild(parent);
@@ -245,8 +261,17 @@ public sealed class DomMutationTests
         Assert.Throws<ScriptExecutionException>(() => host.ExecuteClassic("parent.appendChild(added);", Cancellation));
         Assert.Equal(ScriptValueKind.Null, host.Evaluate("added.parentNode", Cancellation).Kind);
         Assert.Equal(8192, parent.ChildNodes.Count);
-        Assert.True(host.Evaluate("parent.appendChild(first) === first && parent.lastChild === first", Cancellation).Boolean);
-        Assert.True(host.Evaluate("parent.replaceChild(added, first) === first && added.parentNode === parent", Cancellation).Boolean);
+        var original = parent.ChildNodes.ToArray();
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic(
+            "try{parent.appendChild(first)}catch(e){}", Cancellation));
+        Assert.Equal(original, parent.ChildNodes);
+        host.Dispose();
+        using var replacementHost = new V8ScriptHost(document: document);
+        Assert.Throws<ScriptLimitException>(() => replacementHost.ExecuteClassic("""
+            const parent=document.getElementById('parent');
+            try{parent.replaceChild(document.createTextNode('new'),parent.firstChild)}catch(e){}
+            """, Cancellation));
+        Assert.Equal(original, parent.ChildNodes);
         Assert.Equal(8192, parent.ChildNodes.Count);
     }
 }

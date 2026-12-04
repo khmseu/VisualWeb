@@ -170,7 +170,7 @@ record of its completed, bounded scope.
      Stringification uses the
      shared traversal/text budgets and a 65,536 UTF-16-unit output limit. It shares operation-wide cancellable
      mutation preflight and wrapper identity/ownership guards. Other Range
-     operations, MutationObserver and DOMException objects remain deferred.
+     operations, script MutationObserver and DOMException objects remain deferred.
      See the cached DOM Standard
      [Traversal](../specs/cache/dom.html#traversal),
      [NodeFilter](../specs/cache/dom.html#interface-nodefilter),
@@ -217,11 +217,21 @@ record of its completed, bounded scope.
      the bounded script `StaticRange` exposes immutable points and collapsed
      state with separate retention and ownership limits. Native validity and
      full prototype inheritance are not exposed. The native-only
-     `DomAttributeObserver` and `DomCharacterDataObserver` support bounded
-     direct-target attribute and CharacterData records respectively,
-     not script `MutationObserver` or callback delivery. Other Range content
-     operations, remaining Range members and MutationObserver
-     require separate increments; no full Range or DOM conformance is claimed.
+     `DomAttributeObserver`, `DomCharacterDataObserver` and
+     `DomChildListObserver` support bounded native direct-target attribute,
+     CharacterData and child-list records, respectively. Child-list records use
+     the transaction-local journal to preserve grouping/order and are atomically
+     preflighted with tree, data and cursor changes. Script mutation work is
+     bounded independently of live cursor existence; journal appends are lazy,
+     and scans/removal shifts are charged before projected writes. Fragment
+     journal drains are linear; physical drains consume a prefix and select
+     affected cursor states once while preserving per-removal repair order.
+     Fragment destination insertion is block-based. Range insertion journals
+     its explicit removal before pre-insert snapshots.
+     None is script
+     `MutationObserver` or callback delivery. Other Range content operations,
+     remaining Range members and script MutationObserver require separate
+     increments; no full Range or DOM conformance is claimed.
 
 4. **Phase 4: Reveal and form interaction** — HDF-014 and HDF-013; high.
    - **Objective:** Add hidden-until-found ancestor reveal and `beforematch`,

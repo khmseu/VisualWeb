@@ -7,7 +7,7 @@ public abstract partial class DomNode
     internal sealed class MutationPlan
     {
         internal DomNodeIterator.MutationBudget Budget { get; }
-        private readonly Dictionary<DomNode, List<DomNode>> children = [];
+        private readonly Dictionary<DomNode, DomProjectedChildList> children = [];
         private readonly Dictionary<DomNode, List<DomNode>> appended = [];
         private readonly Dictionary<DomNode, DomNode?> parents = [];
         private readonly Dictionary<DomNode, DomDocument> documents = [];
@@ -17,6 +17,8 @@ public abstract partial class DomNode
         private readonly Dictionary<DomCharacterData, string> projectedData = [];
         private readonly List<(DomCharacterDataObserver Observer, DomCharacterDataRecord Record)> observerRecords = [];
         private readonly Dictionary<DomCharacterDataObserver, (int Count, long Characters)> observerTotals = [];
+        private readonly List<(DomChildListObserver Observer, DomChildListRecord Record)> childListObserverRecords = [];
+        private readonly Dictionary<DomChildListObserver, (int Count, long Nodes)> childListObserverTotals = [];
 
         internal DomMutationJournal Journal { get; }
 
@@ -31,12 +33,12 @@ public abstract partial class DomNode
             for (var index = 0; index < count; index++) { Budget.Consume(); }
         }
 
-        internal List<DomNode> Children(DomNode node)
+        internal DomProjectedChildList Children(DomNode node)
         {
             Budget.Consume();
             if (!children.TryGetValue(node, out var list))
             {
-                list = [];
+                list = new();
                 foreach (var child in node.children)
                 {
                     Budget.Consume();
@@ -73,7 +75,7 @@ public abstract partial class DomNode
             return false;
         }
 
-        internal int Index(List<DomNode> list, DomNode node)
+        internal int Index(IReadOnlyList<DomNode> list, DomNode node)
         {
             for (var index = 0; index < list.Count; index++)
             {
@@ -214,7 +216,7 @@ public abstract partial class DomNode
             { throw new DomException(DomError.InvalidState, "Removal projection does not match its child index."); }
             RangeRegistry(Document(node)).Remove(node, parent, index, this);
             Registry(Document(node)).Remove(node, this);
-            Charge(list.Count - index - 1);
+            Charge(list.RemovalWork(index));
             list.RemoveAt(index);
             parents[node] = null;
         }
@@ -340,6 +342,7 @@ public abstract partial class DomNode
             {
                 Remove(node);
                 AdoptSubtree(node, Document(parent));
+                RemoveChildren(node);
             }
             if (inserted.Length != 0)
             {
@@ -353,23 +356,31 @@ public abstract partial class DomNode
                 Budget.Consume();
                 Remove(child);
                 AdoptSubtree(child, Document(parent));
-                if (reference is null && !children.ContainsKey(parent))
+            }
+            if (inserted.Length == 0) { return; }
+            if (reference is null && !children.ContainsKey(parent))
+            {
+                // Stage the entire tail block without copying existing siblings.
+                if (!appended.TryGetValue(parent, out var additions))
                 {
-                    // Stage tail insertions without copying the existing list.
-                    // A later read materializes the projection if necessary.
-                    if (!appended.TryGetValue(parent, out var additions))
-                    {
-                        additions = [];
-                        appended.Add(parent, additions);
-                    }
-                    additions.Add(child);
-                    parents[child] = parent;
-                    continue;
+                    additions = [];
+                    appended.Add(parent, additions);
                 }
+                Charge(inserted.Length);
+                if (inserted.Length > additions.Capacity - additions.Count) { Charge(additions.Count); }
+                additions.AddRange(inserted);
+            }
+            else
+            {
                 var list = Children(parent);
                 var index = reference is null ? list.Count : Index(list, reference);
-                Charge(list.Count - index);
-                list.Insert(index, child);
+                if (index < 0) { throw new DomException(DomError.InvalidState, "Insertion reference is absent."); }
+                Charge(list.InsertionWork(index, inserted.Length));
+                list.InsertRange(index, inserted);
+            }
+            foreach (var child in inserted)
+            {
+                Budget.Consume();
                 parents[child] = parent;
             }
         }
@@ -411,8 +422,23 @@ public abstract partial class DomNode
         internal void RemoveChildren(DomNode parent)
         {
             var list = Children(parent);
+            if (list.Count == 0) { return; }
+            var document = Document(parent);
+            // No callbacks run during a drain: an unrelated cursor cannot
+            // become affected. Select once, but repair each selected state in
+            // original child-removal order against the shrinking projection.
+            var ranges = RangeRegistry(document).PrepareChildRemovals(parent, this);
+            var iterators = Registry(document).PrepareChildRemovals(parent, this);
             Charge(list.Count);
-            foreach (var child in list.ToArray()) { Budget.Consume(); Remove(child); }
+            foreach (var child in list.ToArray())
+            {
+                Budget.Consume();
+                ranges.Remove(child);
+                iterators.Remove(child);
+                Charge(list.RemovalWork(0));
+                list.RemoveAt(0);
+                parents[child] = null;
+            }
         }
 
         internal void SetText(DomNode parent, string? value)
@@ -533,6 +559,8 @@ public abstract partial class DomNode
 
         internal void Commit()
         {
+            PrepareChildListObserverRecords();
+
             // Account for publishing every projected field and list entry before
             // the last cancellation check. List capacity is reserved pre-write.
             foreach (var (node, list) in children)
@@ -559,7 +587,13 @@ public abstract partial class DomNode
                 Budget.Consume();
                 observer.Prepare(total.Count, total.Characters);
             }
+            foreach (var (observer, total) in childListObserverTotals)
+            {
+                Budget.Consume();
+                observer.Prepare(total.Count, total.Nodes);
+            }
             Charge(observerRecords.Count);
+            Charge(childListObserverRecords.Count);
             Budget.CheckCancellation();
             foreach (var (node, list) in children) { node.children.Clear(); node.children.AddRange(list); }
             foreach (var (node, additions) in appended) { node.children.AddRange(additions); }
@@ -569,6 +603,32 @@ public abstract partial class DomNode
             foreach (var registry in registries.Values) { registry.Commit(); }
             foreach (var registry in rangeRegistries.Values) { registry.Commit(); }
             foreach (var (observer, record) in observerRecords) { observer.Publish(record); }
+            foreach (var (observer, record) in childListObserverRecords) { observer.Publish(record); }
+        }
+
+        private void PrepareChildListObserverRecords()
+        {
+            foreach (var entry in Journal.Entries)
+            {
+                Budget.Consume();
+                if (entry is not DomChildListJournalEntry childEntry) { continue; }
+                var journalRecord = childEntry.Record;
+                Budget.Consume();
+                foreach (var registration in journalRecord.Target.ChildListObservers)
+                {
+                    Budget.Consume();
+                    if (!registration.Observer.TryGetTarget(out var observer)) { continue; }
+
+                    var record = new DomChildListRecord(journalRecord.Target, journalRecord.AddedNodes,
+                        journalRecord.RemovedNodes, journalRecord.PreviousSibling, journalRecord.NextSibling);
+                    Charge(checked((int)record.RetainedNodeCount));
+                    childListObserverTotals.TryGetValue(observer, out var total);
+                    total = (checked(total.Count + 1), checked(total.Nodes + record.RetainedNodeCount));
+                    observer.Check(total.Count, total.Nodes);
+                    childListObserverTotals[observer] = total;
+                    childListObserverRecords.Add((observer, record));
+                }
+            }
         }
     }
 }

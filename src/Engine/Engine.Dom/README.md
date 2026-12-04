@@ -49,7 +49,7 @@ registered targets and queued records until disconnected or collected.
 Native cancellable methods provide explicit cancellation. Script mutations
 use the host token; observer-limit failure latches and invalidates the task.
 No attribute filters, namespace-aware attributes, subtree observation,
-child-list observation, callback delivery or script API is
+callback delivery or script API is
 provided. These limits and behavior are not a DOM conformance claim.
 `DomCharacterDataObserver` separately queues direct Text, Comment and
 ProcessingInstruction changes, with the same registration and queue count
@@ -62,12 +62,41 @@ ordered by the underlying mutation algorithms; normalization queues even for
 an unchanged nonempty singleton. Quota/work/cancellation failures publish no
 tree, data, live cursor or queue changes. No JavaScript observer or delivery
 is provided.
-The transaction plan also stages an internal logical child-list journal, separate
-from physical commit order. It retains immutable node/sibling snapshots and
-groups fragment insertion, replacement, replace-all, normalization and composed
-Range edits under the same work budget and cancellation preflight. This journal
-is private mutation-plan groundwork only: it is not published, drained, exposed
-as an observer API or delivered to scripts.
+
+`DomChildListObserver` independently records direct child-list mutations on
+registered nodes. Its ordered records preserve immutable added/removed arrays
+and sibling snapshots, including algorithmic grouping for moves, fragments,
+replace/self-replacement, replace-all, normalization and Range operations. The
+transaction-local `DomMutationJournal` projects those logical records separately
+from physical commit order, then preflights every observer under the existing
+operation/task work budget and cancellation before tree, data, cursor or queue
+writes. Native observer quota failures propagate through script mutation calls
+and latch the task even if caught; no observer objects or records cross the
+script bridge.
+Insertion captures its previous sibling before adoption; removal records still
+precede insertion records. The journal keeps tail additions lazy to avoid
+scanning a wide parent's existing children on every append. Materialization and
+every removal shift consume preflight work before the corresponding projection
+write. Script mutation work is bounded even when no live cursor exists.
+Range insertion journals its explicit removal before pre-insert, so its sibling
+snapshot differs from an ordinary adoption move. Fragment journal drains use a
+single linear charged clear with parent-map updates and one grouped record.
+Physical projections support prefix removal without shifting the suffix.
+Complete drains select potentially affected cursor states once and still run
+their exact per-child repairs in original order, including active candidates;
+unrelated states cannot become affected during this callback-free phase.
+Destination fragment insertion uses one block copy/shift with the original
+reference, adoption and grouped records. Prefix clearing, block copying/growth,
+selection and cursor repair are all charged before publication.
+
+Each observer retains at most 64 targets, 256 queued records and 65,536 node
+references across record targets, added/removed nodes and sibling snapshots;
+each target supports 64 live registrations. Lower constructor limits are
+available. Targets weakly reference observers, while observers retain registered
+targets and queued records. `TakeRecords` and `Disconnect` release queued
+records; cancellation and quota failures leave every queue and the tree/live
+cursors unchanged. This native facility has no filters, subtree observation,
+callbacks, microtask delivery or script API and is not DOM conformance.
 `DomDocument.CreateRange` creates a live native boundary range for the supported
 node types: Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is rejected as a boundary container.

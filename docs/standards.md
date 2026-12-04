@@ -190,14 +190,20 @@ storage and boundary identity. Contextual fragments use
 the bounded HTML fragment parser with start-node context selection; inserted
 scripts stay inert, and Trusted Types and custom-element reactions are deferred.
 Other Range content operations and unlisted Range members, plus
-script `MutationObserver`, remain unsupported. A native-only direct-target
-attribute observer supports bounded registrations and transactional ordered
-record queues, optional old values and explicit drain/disconnect. Its HTML
-attributes have null namespace; filtering, subtree/other mutation types,
-callbacks and microtask delivery remain deferred. Native `DomCharacterDataObserver`
-also provides bounded direct-target CharacterData records with optional old
-values and transactional mutation-plan queueing, without JavaScript exposure
-or delivery. The rough DOM estimate is unchanged.
+script `MutationObserver`, remain unsupported. Native-only direct-target
+`DomAttributeObserver` and `DomCharacterDataObserver` provide bounded ordered
+records and transactional queueing; the supported HTML attribute namespace is
+always null. `DomChildListObserver` now uses the
+transaction-local mutation journal for ordered added/removed arrays and sibling
+snapshots; move, fragment, replacement, normalization and Range mutations
+preflight all registered observers with tree/data/cursor writes. These queues
+are native-only and bounded by registrations, records and retained references;
+they expose no filters, subtree observation, callbacks, microtask delivery or
+script API. The rough DOM estimate is unchanged.
+Native mutation work and observer projection use the same per-operation/task
+budgets for all script callers, including hosts with no live cursors. Count
+limits are independent ceilings, not a guarantee that every mutation below
+those counts fits the work budget.
 Native surrounding preflights the entire transaction; unlike the standard's
 sequential steps, even later hierarchy failures do not publish partial changes.
 Only remaining Range operations are deferred; the documented subset above is

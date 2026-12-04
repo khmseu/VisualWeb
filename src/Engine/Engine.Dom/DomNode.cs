@@ -5,11 +5,13 @@ namespace VisualWeb.Engine.Dom;
 /// <summary>Renderer-local nodes with checked, adopting tree mutations.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#concept-node-pre-insert">pre-insert</see>
 /// and <see href="https://dom.spec.whatwg.org/#concept-node-adopt">adopt</see>.
-/// Mutations repair the supported native live Range subset; events, child-list observers,
-/// shadow DOM and custom-element reactions are not implemented.</remarks>
+/// Mutations repair the supported native live Range subset and synchronously queue
+/// bounded native direct-target child-list records; script MutationObserver delivery,
+/// events, shadow DOM and custom-element reactions are not implemented.</remarks>
 public abstract partial class DomNode
 {
     private readonly List<DomNode> children = [];
+    internal List<DomChildListObserver.Registration> ChildListObservers { get; } = [];
     public IReadOnlyList<DomNode> ChildNodes { get; }
     public DomNode? ParentNode { get; private set; }
     /// <summary>The owning document, or null for a Document node.</summary>
@@ -44,6 +46,9 @@ public abstract partial class DomNode
         OwnerDocument = ownerDocument;
         ChildNodes = new ReadOnlyCollection<DomNode>(children);
     }
+
+    internal void PruneChildListObservers()
+        => ChildListObservers.RemoveAll(registration => !registration.Observer.TryGetTarget(out _));
 
     /// <summary>Descendant text, excluding comments; null for Document and DocumentType.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-node-textcontent">textContent</see>.</remarks>
@@ -113,7 +118,8 @@ public abstract partial class DomNode
     /// <summary>Remove this ChildNode from its parent, or do nothing when detached.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-childnode-remove">remove</see>.
     /// Only Element, CharacterData and DocumentType implement this mixin.
-    /// Ownership and descendant links are retained; child-list observers and reactions are deferred.</remarks>
+    /// Ownership and descendant links are retained; registered native direct-target child-list observers
+    /// are updated transactionally, while custom-element reactions remain deferred.</remarks>
     public void Remove()
     {
         if (this is not (DomElement or DomCharacterData or DomDocumentType))

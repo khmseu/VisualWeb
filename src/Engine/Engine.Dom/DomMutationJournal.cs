@@ -22,6 +22,7 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
 {
     private static readonly IReadOnlyList<DomNode> EmptyNodes = Array.AsReadOnly(Array.Empty<DomNode>());
     private readonly Dictionary<DomNode, List<DomNode>> children = [];
+    private readonly Dictionary<DomNode, List<DomNode>> appended = [];
     private readonly Dictionary<DomNode, DomNode?> parents = [];
     private readonly List<DomMutationJournalEntry> entries = [];
 
@@ -47,17 +48,52 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         {
             RemoveFragmentChildren(fragment, inserted);
         }
-        else
+        // Insert captures this snapshot before adopting (and thus removing)
+        // an attached node. It can intentionally reference the inserted node.
+        var previous = Previous(target, reference);
+        if (node is not DomDocumentFragment)
         {
             RemoveWithRecord(node);
         }
 
-        var targetChildren = Children(target);
-        var index = reference is null ? targetChildren.Count : Index(targetChildren, reference);
-        if (index < 0) { throw InvalidProjection(); }
-        var previous = index == 0 ? null : targetChildren[index - 1];
         AddRecord(target, inserted, [], previous, reference);
-        InsertAt(target, targetChildren, index, inserted);
+        if (reference is null && !children.ContainsKey(target))
+        {
+            if (!appended.TryGetValue(target, out var additions))
+            {
+                additions = [];
+                appended.Add(target, additions);
+            }
+            Charge(inserted.Length);
+            foreach (var child in inserted)
+            {
+                budget.Consume();
+                additions.Add(child);
+                parents[child] = target;
+            }
+        }
+        else
+        {
+            var targetChildren = Children(target);
+            var index = reference is null ? targetChildren.Count : Index(targetChildren, reference);
+            if (index < 0) { throw InvalidProjection(); }
+            InsertAt(target, targetChildren, index, inserted);
+        }
+    }
+
+    private DomNode? Previous(DomNode target, DomNode? reference)
+    {
+        budget.Consume();
+        if (reference is not null)
+        {
+            var list = Children(target);
+            var index = Index(list, reference);
+            if (index < 0) { throw InvalidProjection(); }
+            return index == 0 ? null : list[index - 1];
+        }
+        if (children.TryGetValue(target, out var projected)) { return projected.LastOrDefault(); }
+        if (appended.TryGetValue(target, out var additions)) { return additions[^1]; }
+        return target.LastChild;
     }
 
     internal void Remove(DomNode node) => RemoveWithRecord(node);
@@ -147,11 +183,16 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
     {
         if (inserted.Length == 0) { return; }
         var source = Children(fragment);
+        // This is the entire fragment projection, not a series of independent
+        // removals. Charge clearing references and parent updates, without
+        // repeatedly shifting the remaining siblings.
+        Charge(source.Count);
         foreach (var node in inserted)
         {
             budget.Consume();
-            RemoveSuppressed(node, source);
+            parents[node] = null;
         }
+        source.Clear();
         AddRecord(fragment, [], inserted, null, null);
     }
 
@@ -177,6 +218,7 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
     private void RemoveAt(DomNode node, List<DomNode> siblings, int index)
     {
         budget.Consume();
+        Charge(siblings.Count - index - 1);
         siblings.RemoveAt(index);
         parents[node] = null;
     }
@@ -228,6 +270,14 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
             {
                 budget.Consume();
                 list.Add(child);
+            }
+            if (appended.Remove(node, out var additions))
+            {
+                foreach (var child in additions)
+                {
+                    budget.Consume();
+                    list.Add(child);
+                }
             }
             children.Add(node, list);
         }

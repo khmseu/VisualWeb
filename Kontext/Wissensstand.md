@@ -512,6 +512,26 @@ Selbstersetzung; auch diese Korrektur ist implementiert. Fokussierte Tests
 und Nachreview bestanden. Der serialisierte Volltest nach erneutem
 Solution-Build bestand mit 18.297 gemeldeten Erfolgen; zwei Browser-Tests
 meldeten Skip trotz null gezaehlter Skips (KP-710).
+Das Journal wurde als `881883eb` nach `origin/main` gepusht; danach war der
+Arbeitsbaum sauber. Native direkte Child-List-Beobachtung auf dieser Grundlage
+wird als naechster Schritt bearbeitet (KP-711). Ein nativer
+Direct-Target-Observer mit begrenzten Queues und transaktionaler Vorpruefung
+ist implementiert; Script-Observer-API, Subtree und Zustellung bleiben offen.
+Build, Format, betroffene Tests und lokale sowie confined V8-Smokes bestanden;
+das Review fand Korrekturbedarf bei Sibling-Snapshots, scriptseitigem
+Mutationsbudget, Arbeitsabrechnung und quadratischem Append-Verhalten. Diese
+Korrekturen sind implementiert; laut Implementierungsbericht bestanden
+Solution-Build, Format, V8-Smokes und der Volltest mit 18.320 gemeldeten
+Erfolgen; zwei Browser-Tests meldeten Skip trotz null gezaehlter Skips.
+Das Nachreview fand weitere Fehler bei Range-Moves und quadratischer
+Fragmententleerung. Diese sind korrigiert; laut Implementierungsbericht
+bestanden Build, Format, V8-Smokes und der Volltest mit 18.327 gemeldeten
+Erfolgen und derselben Browser-Skip-Diskrepanz. Das Nachreview der Korrekturen
+fand weitere quadratische Faelle bei Live-Cursorn und Fragment-Einfuegung vor
+einer Referenz. Batch-Verarbeitung ist implementiert; laut
+Implementierungsbericht bestanden Build, Format, V8-Smokes und der Volltest
+mit 18.341 gemeldeten Erfolgen und derselben Browser-Skip-Diskrepanz.
+Das fokussierte Nachreview fand keine weiteren Befunde (KP-712).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -549,7 +569,9 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-707](./Kontextprotokoll.md#kp-707---child-list-projektion-blockiert) und
 [KP-708](./Kontextprotokoll.md#kp-708---separate-record-projektion) und
 [KP-709](./Kontextprotokoll.md#kp-709---record-projektion-beauftragt) und
-[KP-710](./Kontextprotokoll.md#kp-710---journal-im-review).
+[KP-710](./Kontextprotokoll.md#kp-710---journal-im-review) und
+[KP-711](./Kontextprotokoll.md#kp-711---journal-gepusht) und
+[KP-712](./Kontextprotokoll.md#kp-712---native-child-list-beobachtung).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende
