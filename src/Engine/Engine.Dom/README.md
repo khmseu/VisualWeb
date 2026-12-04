@@ -62,6 +62,12 @@ ordered by the underlying mutation algorithms; normalization queues even for
 an unchanged nonempty singleton. Quota/work/cancellation failures publish no
 tree, data, live cursor or queue changes. No JavaScript observer or delivery
 is provided.
+The transaction plan also stages an internal logical child-list journal, separate
+from physical commit order. It retains immutable node/sibling snapshots and
+groups fragment insertion, replacement, replace-all, normalization and composed
+Range edits under the same work budget and cancellation preflight. This journal
+is private mutation-plan groundwork only: it is not published, drained, exposed
+as an observer API or delivered to scripts.
 `DomDocument.CreateRange` creates a live native boundary range for the supported
 node types: Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is rejected as a boundary container.

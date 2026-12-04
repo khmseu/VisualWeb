@@ -18,7 +18,13 @@ public abstract partial class DomNode
         private readonly List<(DomCharacterDataObserver Observer, DomCharacterDataRecord Record)> observerRecords = [];
         private readonly Dictionary<DomCharacterDataObserver, (int Count, long Characters)> observerTotals = [];
 
-        internal MutationPlan(CancellationToken cancellation = default) => Budget = new(cancellation);
+        internal DomMutationJournal Journal { get; }
+
+        internal MutationPlan(CancellationToken cancellation = default)
+        {
+            Budget = new(cancellation);
+            Journal = new(Budget);
+        }
 
         internal void Charge(int count)
         {
@@ -213,8 +219,15 @@ public abstract partial class DomNode
             parents[node] = null;
         }
 
+        internal void RemoveAndJournal(DomNode node, int? knownIndex = null)
+        {
+            Journal.Remove(node);
+            Remove(node, knownIndex);
+        }
+
         internal void Adopt(DomNode node, DomDocument document)
         {
+            Journal.Remove(node);
             Remove(node);
             AdoptSubtree(node, document);
         }
@@ -323,7 +336,11 @@ public abstract partial class DomNode
         internal void InsertValidated(DomNode parent, DomNode node, DomNode? reference)
         {
             var inserted = Inserted(node);
-            if (node is DomDocumentFragment) { Adopt(node, Document(parent)); }
+            if (node is DomDocumentFragment)
+            {
+                Remove(node);
+                AdoptSubtree(node, Document(parent));
+            }
             if (inserted.Length != 0)
             {
                 var position = reference is not null || children.ContainsKey(parent)
@@ -334,7 +351,8 @@ public abstract partial class DomNode
             foreach (var child in inserted)
             {
                 Budget.Consume();
-                Adopt(child, Document(parent));
+                Remove(child);
+                AdoptSubtree(child, Document(parent));
                 if (reference is null && !children.ContainsKey(parent))
                 {
                     // Stage tail insertions without copying the existing list.
@@ -362,6 +380,7 @@ public abstract partial class DomNode
             { throw new DomException(DomError.NotFound, "Reference child is not a child of this node."); }
             if (reference == node) { reference = Sibling(node, true); }
             ValidateInsertion(parent, node, reference, null);
+            Journal.Insert(parent, node, reference);
             InsertValidated(parent, node, reference);
         }
 
@@ -369,10 +388,13 @@ public abstract partial class DomNode
         {
             if (Parent(child) != parent)
             { throw new DomException(DomError.NotFound, "Replaced node is not a child of this node."); }
-            if (node == child) { return; }
             var reference = Sibling(child, true);
             if (reference == node) { reference = Sibling(node, true); }
             ValidateInsertion(parent, node, reference, child);
+            Journal.Replace(parent, node, child);
+            // Preserve the existing physical self-replacement no-op, while the
+            // journal models the standard's adoption removal and reinsertion.
+            if (node == child) { return; }
             Remove(child);
             InsertValidated(parent, node, reference);
         }
@@ -381,6 +403,7 @@ public abstract partial class DomNode
         {
             if (parent == fragment) { throw Hierarchy("A node cannot replace its children with itself."); }
             ValidateInsertion(parent, fragment, null, null);
+            Journal.ReplaceAll(parent, fragment);
             RemoveChildren(parent);
             InsertValidated(parent, fragment, null);
         }
@@ -398,16 +421,24 @@ public abstract partial class DomNode
             if (!string.IsNullOrEmpty(value))
             {
                 var text = Document(parent).CreateTextNode(value);
-                Insert(parent, text, null);
+                ValidateInsertion(parent, text, null, null);
+                Journal.ReplaceAll(parent, text);
+                InsertValidated(parent, text, null);
+            }
+            else
+            {
+                Journal.ReplaceAll(parent, null);
             }
         }
 
-        internal void UpdateText(DomText text, string data) => UpdateData(text, data);
+        internal void UpdateText(DomText text, string data, bool journalRecord = true)
+            => UpdateData(text, data, journalRecord);
 
-        internal void UpdateData(DomCharacterData node, string data)
+        internal void UpdateData(DomCharacterData node, string data, bool journalRecord = true)
         {
             Budget.Consume();
             var oldData = Data(node);
+            if (journalRecord) { Journal.CharacterDataChanged(node); }
             foreach (var registration in node.CharacterDataObservers)
             {
                 Budget.Consume();

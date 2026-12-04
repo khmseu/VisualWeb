@@ -314,7 +314,7 @@ public sealed class DomRange
         return fragment;
     }
 
-    private DomDocumentFragment StageExtractContents(DomNode.MutationPlan plan, Action<DomNode>? checkClone)
+    internal DomDocumentFragment StageExtractContents(DomNode.MutationPlan plan, Action<DomNode>? checkClone)
     {
         var budget = plan.Budget;
         var start = StartContainerValue;
@@ -410,6 +410,7 @@ public sealed class DomRange
         { throw new DomException(DomError.InvalidNodeType, "This node type cannot surround a Range."); }
 
         var fragment = StageExtractContents(plan, checkClone);
+        plan.Journal.ReplaceAll(newParent, null);
         plan.RemoveChildren(newParent);
         var (start, offset) = plan.RangeStart(this);
         StageInsertNode(plan, newParent, start, offset, preflight);
@@ -541,7 +542,7 @@ public sealed class DomRange
         {
             plan.ReplaceData(startData, startOffset, startData.Length - startOffset, "");
         }
-        foreach (var node in removals) { plan.Remove(node); }
+        foreach (var node in removals) { plan.RemoveAndJournal(node); }
         if (end is DomCharacterData endData) { plan.ReplaceData(endData, 0, endOffset, ""); }
         beforeCommit?.Invoke();
         plan.Commit();

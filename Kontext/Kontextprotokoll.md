@@ -20274,3 +20274,89 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
   [DOM-Tests](../tests/Engine.Dom.Tests/CharacterDataObserverTests.cs) und
   [DOM-Standard](../specs/cache/dom.html#mutation-observers).
+
+### KP-706 - CharacterData-Beobachtung gepusht
+
+- Dokumentiert am: 2026-12-04, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; bei verbleibenden
+  uncommitteten Dateien stoppen, andernfalls fortsetzen.
+- Belegt: Die native CharacterData-Beobachtung wurde als `1e31336d` nach
+  `origin/main` gepusht. Der Hook pruefte 15 Dateien ohne Befund; danach
+  war der Arbeitsbaum sauber.
+- Naechster Schritt: Native direkte Child-List-Beobachtung mit korrekter
+  Gruppierung, Reihenfolge und atomarer Projektion wird bearbeitet. Script-API,
+  Callback-Zustellung und Subtree bleiben offen.
+- Quellen: [Plan](../plans/html-dom-full-completion-plan.md), KP-702 und KP-705.
+
+### KP-707 - Child-List-Projektion blockiert
+
+- Dokumentiert am: 2026-12-04, Europe/Berlin (UTC+01:00).
+- Belegt: Die Umsetzung direkter nativer Child-List-Beobachtung wurde vor
+  Implementierung gestoppt. Replace und Replace-All brauchen gruppierte
+  Records mit unterdrueckten internen Mutationen; Fragmente benoetigen eigene
+  Gruppierung. Normalisierung plant Datenupdates und Kindentfernungen in
+  anderer Reihenfolge, und Range komponiert dieselben MutationPlan-Helfer.
+  Deshalb lassen sich Records und Geschwistersnapshots nicht einfach aus der
+  bisherigen Planreihenfolge ableiten.
+- Validierung: Ein fokussierter Test fuer die fehlende API scheiterte wie
+  erwartet beim Kompilieren und wurde anschliessend entfernt. Der lokale
+  DOM-Standard war aktuell; keine Implementierung, Build oder Volltest wurde
+  fuer dieses Inkrement ausgefuehrt.
+- Offen: Eine transaktionale logische Record-Projektion samt Tests fuer Replace,
+  Replace-All, Fragmente, Normalisierung und Range muss definiert werden, bevor
+  korrekte begrenzte Beobachtung veroeffentlicht werden kann.
+- Quellen: [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [DOM-Standard](../specs/cache/dom.html#mutation-observers) und KP-702.
+
+### KP-708 - Separate Record-Projektion
+
+- Dokumentiert am: 2026-12-04, Europe/Berlin (UTC+01:00).
+- Nutzerfrage: Kann die separate Projektion logischer Records zuerst
+  eingefuehrt werden?
+- Vorschlag, noch nicht beschlossen: Ein internes Journal beschreibt logische
+  Record-Gruppen und Geschwistersnapshots unabhaengig von der physischen
+  Ausfuehrungsreihenfolge des MutationPlan. Es muss unter demselben
+  Arbeitsbudget und Cancellation vor dem Commit erstellt und anhand von
+  Replace, Replace-All, Fragmenten, Normalisierung und Range getestet werden.
+  Observer-Registrierung, Queue-Kapazitaet und Veroeffentlichung folgen als
+  integrierter Schritt; das Journal allein ist keine Observer-Unterstuetzung.
+- Offen: Die konkrete Einbindung und Testbarkeit ohne ungenutzte Produktions-
+  Infrastruktur sowie die Reihenfolge gegenueber CharacterData-Records sind
+  vor einer Implementierung zu klaeren.
+- Quellen: [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs), KP-707.
+
+### KP-709 - Record-Projektion beauftragt
+
+- Dokumentiert am: 2026-12-04, Europe/Berlin (UTC+01:00).
+- Nutzerentscheidung: Die separate interne Projektion logischer Records soll
+  zuerst umgesetzt werden, bevor eine Observer-API hinzukommt (KP-708).
+- Status: Umsetzung und Tests sind beauftragt, aber noch nicht abgeschlossen
+  oder validiert. Logische Gruppierung/Reihenfolge, Snapshots, gemeinsame
+  Budgets, Cancellation und transaktionale Integritaet bleiben Anforderungen.
+- Quellen: Aktuelle Unterhaltung, [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs).
+
+### KP-710 - Journal im Review
+
+- Dokumentiert am: 2026-12-04, Europe/Berlin (UTC+01:00).
+- Umsetzung: Ein internes Journal projiziert logische Child-List-Gruppen und
+  CharacterData-Marker getrennt von physischen MutationPlan-Schritten.
+  Es exponiert noch keine Observer-API oder Zustellung.
+- Belegt: Die erste Version bestand laut Implementierungsbericht DOM 241,
+  HTML 7.918 und Scripting 542 Tests, Build, Format und lokale sowie confined
+  V8-Smokes. Bei eigener Pruefung fiel auf, dass Fragmententleerung im Journal
+  entfernte Knoten faelschlich als hinzugefuegt meldet und leere Fragmente
+  keinen solchen Record erzeugen duerfen. Die Korrektur bestand 15 fokussierte
+  Journal- und 244 DOM-Tests sowie Formatpruefung. Das unabhaengige Review
+  fand fehlende Records bei Selbstersetzung: Adoption entfernt den Knoten
+  zunaechst mit eigenem Record, anschliessend fuegt der abschliessende Record
+  ihn wieder hinzu. Die Korrektur bestand 22 fokussierte Journal- und 251
+  DOM-Tests sowie Formatpruefung. Das Nachreview bestaetigte beide
+  Korrekturen. Der Solution-Build bestand erneut mit null Warnungen/Fehlern;
+  der serialisierte Volltest gegen den erneuten Build endete mit Exit 0 und
+  18.297 gemeldeten Erfolgen. Zwei Browser-CPU-Drucktests meldeten Skip, obwohl
+  der Runner null Skips zaehlte. Zwei fruehere Volltestversuche wurden vor
+  Abschluss gestoppt, zuletzt um nach den Korrekturen zuerst alle abhaengigen
+  Assemblies neu zu bauen.
+- Quellen: [Journal](../src/Engine/Engine.Dom/DomMutationJournal.cs),
+  [DOM-Einfuegealgorithmus](../specs/cache/dom.html#concept-node-insert),
+  [Tests](../tests/Engine.Dom.Tests/ChildListJournalTests.cs).

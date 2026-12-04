@@ -15,6 +15,13 @@ public abstract partial class DomNode
     internal void Normalize(int maxNodes, int maxTextCharacters, Action<string>? checkText, CancellationToken cancellationToken)
     {
         var plan = new MutationPlan(cancellationToken);
+        StageNormalize(plan, maxNodes, maxTextCharacters, checkText, cancellationToken);
+        plan.Commit();
+    }
+
+    internal void StageNormalize(MutationPlan plan, int maxNodes, int maxTextCharacters,
+        Action<string>? checkText, CancellationToken cancellationToken)
+    {
         var pending = new Stack<DomNode>();
         var updates = new Dictionary<DomText, string>();
         var mergedRanges = new List<(DomText Removed, DomText Survivor, int SurvivorLength, DomNode Parent, int Index)>();
@@ -91,13 +98,37 @@ public abstract partial class DomNode
         while (pending.TryPop(out var node))
         {
             plan.Budget.Consume();
-            if (node is DomText text && updates.TryGetValue(text, out var data)) { plan.UpdateText(text, data); }
+            if (node is DomText text && updates.TryGetValue(text, out var data))
+            { plan.UpdateText(text, data, journalRecord: false); }
             for (var index = node.children.Count - 1; index >= 0; index--)
             {
                 plan.Budget.Consume();
                 pending.Push(node.children[index]);
             }
         }
+
+        // The record projection follows normalize's logical tree-order walk,
+        // rather than the later reverse-index physical removals below.
+        var journalTraversal = new Stack<(DomNode Parent, int Index)>();
+        journalTraversal.Push((this, 0));
+        while (journalTraversal.TryPop(out var frame))
+        {
+            plan.Budget.Consume();
+            if (frame.Index == frame.Parent.children.Count) { continue; }
+            var child = frame.Parent.children[frame.Index];
+            journalTraversal.Push((frame.Parent, frame.Index + 1));
+            if (child is DomText text)
+            {
+                if (updates.ContainsKey(text)) { plan.Journal.CharacterDataChangedForNormalization(text); }
+                if (removals.Contains(child)) { plan.Journal.RemoveForNormalization(child); }
+            }
+            else if (child.children.Count != 0)
+            {
+                plan.Budget.Consume();
+                journalTraversal.Push((child, 0));
+            }
+        }
+
         foreach (var parent in parents)
         {
             plan.Budget.Consume();
@@ -109,6 +140,5 @@ public abstract partial class DomNode
                 plan.Remove(child, index);
             }
         }
-        plan.Commit();
     }
 }

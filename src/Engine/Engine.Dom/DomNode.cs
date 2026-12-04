@@ -94,7 +94,7 @@ public abstract partial class DomNode
         }
 
         var plan = new MutationPlan();
-        plan.Remove(child);
+        plan.RemoveAndJournal(child);
         plan.Commit();
         return child;
     }

@@ -611,6 +611,13 @@ latch script tasks. No callback, delivery, subtree or JavaScript API is added.
 Focused coverage is in `CharacterDataObserverTests` (Engine.Dom) and
 `NativeCharacterDataObserverTests` (Engine.Html and Engine.Scripting).
 
+The mutation plan separately projects an internal child-list journal with
+immutable added/removed-node and sibling snapshots. It models grouped fragment,
+replace, replace-all, normalization and composed Range changes in logical
+algorithm order rather than physical commit order, sharing transaction work
+and cancellation preflight. The journal is not published or delivered and
+adds no observer registration, queue, public API or conformance claim.
+
 Child and attribute collections have read-only public views; node/data/attribute
 mutations remain explicit. These objects are **not thread-safe** and must not be
 shared between tabs, passed over IPC or treated as security principals.
