@@ -125,6 +125,17 @@ registration limit; all queue quota checks precede mutation publication.
 Typed observer instances retain their own per-type queue order and cannot
 reconstruct cross-type order after separate drains.
 
+The unified observer exposes `NotificationCheckpoint` and
+`NotificationCheckpointCancellable` as explicit per-observer notification
+boundaries, returning and draining a stable snapshot even when empty. These do
+not schedule work or call user code. `TakeRecords` is only a drain, not a
+notification boundary. No transient registrations exist in the direct-target
+implementation; a future subtree implementation must clean them up at the
+checkpoint, including with an empty queue, not at `TakeRecords`. Cancellation
+before publication leaves the queue unchanged. Checkpoints retain regular
+registrations, while `Disconnect` clears both registrations and records;
+checkpoint after disconnect is empty and re-registration works normally.
+
 `DomDocument.CreateRange` creates a live native boundary range for the supported
 node types: Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is rejected as a boundary container.

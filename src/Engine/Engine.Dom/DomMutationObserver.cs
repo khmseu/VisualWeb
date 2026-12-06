@@ -194,6 +194,32 @@ public sealed class DomMutationObserver
         return result;
     }
 
+    /// <summary>Perform an explicit native notification boundary for this observer.</summary>
+    /// <remarks>
+    /// Spec: dom; <see href="https://dom.spec.whatwg.org/#notify-mutation-observers"/>.
+    /// Returns and drains a stable queue snapshot, even when empty. Unlike
+    /// <see cref="TakeRecords"/>, this is a notification boundary; the current
+    /// direct-target implementation has no transient registrations to clean up.
+    /// It does not invoke callbacks or schedule microtasks.
+    /// </remarks>
+    public IReadOnlyList<DomMutationRecord> NotificationCheckpoint()
+        => NotificationCheckpointCancellable(default);
+
+    /// <summary>Perform a notification boundary with cancellation before publication.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#notify-mutation-observers"/>.</remarks>
+    public IReadOnlyList<DomMutationRecord> NotificationCheckpointCancellable(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = Array.AsReadOnly(records.ToArray());
+        cancellationToken.ThrowIfCancellationRequested();
+        records.Clear();
+        retainedUnits = 0;
+        // A future subtree implementation must remove this observer's transient
+        // registrations here, including when the snapshot is empty, but not in
+        // TakeRecords. Direct-target observation creates no such registrations.
+        return result;
+    }
+
     internal void Check(int addedRecords, long addedUnits)
     {
         if (addedRecords > maxRecords - records.Count || addedUnits > maxRetainedUnits - retainedUnits)

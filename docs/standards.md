@@ -206,6 +206,12 @@ transactionally preflighted with tree/data/cursor writes, bounded by
 registrations, record counts and retained units, and expose no subtree
 observation, callbacks, microtask delivery or script API. The rough DOM estimate
 is unchanged.
+The unified native queue also offers an explicit per-observer notification
+checkpoint, separately from `TakeRecords`; it drains a snapshot even when
+empty, preserves regular registrations and invokes no callback or microtask.
+There are no transient registrations in the current direct-target subset.
+Future subtree support must clean them up at the checkpoint (including an
+empty queue), not at `TakeRecords`; this is not DOM notification delivery.
 Native mutation work and observer projection use the same per-operation/task
 budgets for all script callers, including hosts with no live cursors. Count
 limits are independent ceilings, not a guarantee that every mutation below

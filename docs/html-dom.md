@@ -700,6 +700,19 @@ record. Script-side quota failures latch the task when caught. `Disconnect` and
 `TakeRecords` release queued retention. This native facility is not DOM
 `MutationObserver` conformance.
 
+`NotificationCheckpoint` (or its cancellable variant) is an explicit,
+per-observer native notification boundary. It returns a stable ordered queue
+snapshot and releases queued retention even when the queue is empty, without
+callbacks or microtasks. `TakeRecords` only drains the queue and is not a
+notification boundary. Direct-target registrations create no transient
+registrations, so there is currently nothing transient to clean up. Subtree
+support must add transient cleanup at this boundary even after an empty drain;
+it must not add it to `TakeRecords`. A cancelled checkpoint changes nothing.
+Checkpointing preserves registrations; re-observing replaces options without
+discarding pending records. `Disconnect` discards records and registrations;
+checkpointing a disconnected observer returns an empty snapshot, and subsequent
+registration starts normally. No pending-list scheduling is implied.
+
 Child and attribute collections have read-only public views; node/data/attribute
 mutations remain explicit. These objects are **not thread-safe** and must not be
 shared between tabs, passed over IPC or treated as security principals.

@@ -558,6 +558,21 @@ geprueft: Beide bleiben als ungemessene ~20%-Heuristiken bestehen, nicht als
 nachgewiesene Gleichheit oder Konformitaet. Die Teilumfaenge sind seit der
 letzten Inventarpruefung gewachsen, aber fuer eine belastbare Neuberechnung
 fehlt ein explizit gewichtetes, evidenzbasiertes Feature-Inventar (KP-715).
+Die Schaetzungspruefung wurde als `02f7e0b5` gepusht; danach war der
+Arbeitsbaum sauber. Die Untersuchung nativer Subtree-Beobachtung ist vor
+Implementierung angehalten: Transient-Registrierungen entfernter Teilbaeume
+werden beim Observer-Notification-Schritt entfernt, nicht durch `takeRecords`;
+die bestehende native Queue hat keinen solchen Zustellzeitpunkt. Offen ist,
+ob ein expliziter nativer Notification-Checkpoint eingefuehrt oder Subtree
+bis zur Zustellungsintegration zurueckgestellt wird. Beide Wege benoetigen
+chronologische Baumereignisse im Mutationsjournal (KP-716).
+Der Nutzer hat den expliziten nativen Notification-Checkpoint gewaehlt
+(KP-717). Er liefert nun einen begrenzten Queue-Snapshot ohne Callback oder
+Microtask; `TakeRecords` bleibt getrennt. Transiente Registrierungen und
+Subtree sind noch nicht implementiert. Laut Implementierungsbericht bestanden
+Build, Format und der serialisierte Volltest mit 18.364 Erfolgen; zwei
+Browser-Tests meldeten Skip. Ein unabhaengiges Review war ohne Befund; nach
+einem zusaetzlichen Quotenregressionstest bestanden 301 DOM-Tests (KP-718).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und

@@ -243,6 +243,14 @@ record of its completed, bounded scope.
      values. Filters are copied and bounded; invalid or cancelled replacement
      preserves options and queued records. Legacy registration remains unchanged.
      Script APIs, subtree, namespaces and delivery remain deferred.
+     The unified native observer now has an explicit per-observer notification
+     checkpoint, separate from `TakeRecords`, with a cancellable, atomic queue
+     snapshot/drain even when empty. Direct-target observation has no transient
+     registrations; subtree support still needs bounded transient tracking and
+     cleanup at this boundary, including empty queues. The journal must also
+     expose chronological projected ancestry and suppressed removal events
+     before subtree observation can be implemented correctly. No script
+     observer, scheduling or callback delivery is introduced.
 
 4. **Phase 4: Reveal and form interaction** — HDF-014 and HDF-013; high.
    - **Objective:** Add hidden-until-found ancestor reveal and `beforematch`,

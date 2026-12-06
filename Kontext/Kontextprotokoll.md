@@ -20479,3 +20479,57 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [Standards](../docs/standards.md#approximate-coverage-estimates),
   [HTML/DOM](../docs/html-dom.md), [Scripting](../docs/scripting.md),
   [Deferred-Register](../plans/html-dom-deferred.md), KP-512 und KP-714.
+
+### KP-716 - Subtree-Beobachtung und Notification-Grenze
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; bei verbleibenden
+  uncommitteten Dateien stoppen, andernfalls fortsetzen.
+- Belegt: Die Schaetzungspruefung wurde als `02f7e0b5` nach `origin/main`
+  gepusht; der Hook pruefte drei Dateien ohne Befund und der Arbeitsbaum war
+  danach sauber. Die Untersuchung nativer Subtree-Beobachtung wurde vor
+  Codeaenderungen angehalten.
+- Belegt: Der lokale DOM-Standard entfernt transiente Registrierungen beim
+  Notification-Schritt auch bei leerer Record-Queue; `takeRecords()` leert
+  dagegen nur die Queue. Laut Untersuchungsbericht fehlen im bisherigen
+  Journal ausserdem chronologische Baumereignisse fuer Moves und unterdrueckte
+  Entfernungen. Es wurden keine Tests oder Builds fuer ein neues Inkrement
+  ausgefuehrt.
+- Offen: Ein expliziter nativer Notification-Checkpoint ohne Callback und
+  Microtask koennte dessen Zeitpunkt dem Aufrufer ueberlassen; alternativ
+  bleibt Subtree bis zur Integration der Zustellung zurueckgestellt. Keine
+  dieser Alternativen ist beschlossen.
+- Quellen: [DOM Notification](../specs/cache/dom.html#notify-mutation-observers),
+  [DOM takeRecords](../specs/cache/dom.html#dom-mutationobserver-takerecords),
+  [Journal](../src/Engine/Engine.Dom/DomMutationJournal.cs) und KP-715.
+
+### KP-717 - Nativer Notification-Checkpoint beauftragt
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerentscheidung: Den expliziten nativen Notification-Checkpoint
+  einfuehren statt Subtree bis zur Zustellungsintegration zurueckzustellen
+  (KP-716).
+- Status: Umsetzung und Validierung stehen aus. Der native Checkpoint darf
+  nicht als Script-Callback- oder Microtask-Zustellung ausgegeben werden;
+  `takeRecords()` bleibt ein separater Queue-Abruf.
+- Quelle: Aktuelle Unterhaltung, KP-716.
+
+### KP-718 - Nativer Notification-Checkpoint implementiert
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Umsetzung: `DomMutationObserver.NotificationCheckpoint` liefert und leert
+  einen geordneten nativen Queue-Snapshot auch bei leerer Queue; die
+  cancellable Variante prueft vor der Veroeffentlichung. Regulaere
+  Registrierungen bleiben bestehen. `TakeRecords` bleibt ein unabhaengiger
+  Abruf; Callbacks, Microtasks, transiente Registrierungen und Subtree sind
+  nicht implementiert. Das Journal braucht weiterhin chronologische
+  Baumereignisse und unterdrueckte Entfernungen als Subtree-Voraussetzung.
+- Belegt: Laut Implementierungsbericht bestanden Solution-Build, 300 DOM-
+  Tests, Format und serialisierter Solution-Volltest mit 18.364 gemeldeten
+  Erfolgen; zwei Browser-Tests meldeten Skip. Ein unabhaengiges Review meldete
+  keine Befunde. Nach einem zusaetzlichen Test fuer die Freigabe der
+  Retention-Quote bestanden selbst ausgefuehrte 301 DOM-Tests.
+- Quellen: [Observer](../src/Engine/Engine.Dom/DomMutationObserver.cs),
+  [Tests](../tests/Engine.Dom.Tests/MutationObserverCheckpointTests.cs),
+  [DOM Notification](../specs/cache/dom.html#notify-mutation-observers)
+  und KP-717.
