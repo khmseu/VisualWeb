@@ -20533,3 +20533,33 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [Tests](../tests/Engine.Dom.Tests/MutationObserverCheckpointTests.cs),
   [DOM Notification](../specs/cache/dom.html#notify-mutation-observers)
   und KP-717.
+
+### KP-719 - Chronologische Subtree-Projektion untersucht
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; bei verbleibenden
+  uncommitteten Dateien stoppen, andernfalls fortsetzen.
+- Belegt: Der Checkpoint wurde als `a0d8be7b` nach `origin/main` gepusht;
+  der Hook pruefte acht Dateien ohne Befund, danach war der Arbeitsbaum sauber.
+- Untersuchung: Die bestehende Fragment-Replacement-Projektion leert das
+  Fragment vor der unterdrueckten Entfernung des alten Kindes; der lokale
+  Standard ordnet die Entfernung vor der Einfuegung an. Die partielle
+  Range-Extraktion fuegt vollstaendige Knoten direkt in den Klon ein; der
+  Standard extrahiert rekursiv in ein Zwischenfragment und fuegt dieses
+  anschliessend in den Klon ein. Fuer Subtree- und transiente Beobachtung
+  reichen daher die derzeitigen Record-Marker nicht fuer vollstaendige
+  chronologische Vorfahrenzustandsprojektion.
+- Ein schmaler Versuch korrigierte die Replacement-Reihenfolge mit einem
+  ausschliesslich von Tests konsumierten internen Marker; laut Bericht
+  bestanden Build, Format, 305 DOM-Tests und der serialisierte Solution-Test
+  mit 18.369 gemeldeten Erfolgen und zwei Skip-Meldungen bei null gezaehlten
+  Skips. Der Versuch wurde vollstaendig entfernt, weil der Marker ohne
+  produktiven Konsumenten ungenutzte Infrastruktur waere. Diese Ergebnisse
+  belegen nicht eine implementierte Subtree-Projektion.
+- Offen: Zusammenhaengende Projektion und tatsaechliche Subtree-Verwendung
+  muessen unter gemeinsamen Budgets, Cancellation und atomarer
+  Veroeffentlichung entworfen und getestet werden.
+- Quellen: [Journal](../src/Engine/Engine.Dom/DomMutationJournal.cs),
+  [Range](../src/Engine/Engine.Dom/DomRange.cs),
+  [DOM Replace](../specs/cache/dom.html#concept-node-replace),
+  [DOM Extract](../specs/cache/dom.html#concept-range-extract) und KP-718.

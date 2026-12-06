@@ -573,6 +573,15 @@ Subtree sind noch nicht implementiert. Laut Implementierungsbericht bestanden
 Build, Format und der serialisierte Volltest mit 18.364 Erfolgen; zwei
 Browser-Tests meldeten Skip. Ein unabhaengiges Review war ohne Befund; nach
 einem zusaetzlichen Quotenregressionstest bestanden 301 DOM-Tests (KP-718).
+Der Checkpoint wurde als `a0d8be7b` gepusht. Die folgende Untersuchung fuer
+Subtree-Ancestry-Projektion fand zwei Hindernisse: Fragment-Replacement
+projiziert die unterdrueckte Entfernung erst nach Fragmententleerung, und
+partielle Range-Extraktion verschiebt Inhalte direkt in einen Klon statt
+logisch ueber das standardmaessige Zwischenfragment. Ein schmaler
+Replacement-Ansatz mit ausschliesslich testgenutztem Marker wurde nicht
+uebernommen. Naechster Schritt ist ein zusammenhaengendes Design fuer die
+transaktionale Projektion mit einem tatsaechlichen Subtree-Konsumenten, ohne
+bestehende Record- und Budgetgarantien zu verlieren (KP-719).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
