@@ -355,6 +355,15 @@ public sealed class ChildListJournalTests
         Assert.Same(first, Assert.IsType<DomCharacterDataJournalEntry>(plan.Journal.Entries[1]).Target);
         AssertChildRecord(plan, 2, root, [], [second], first, emptyAfter);
         AssertChildRecord(plan, 3, root, [], [emptyAfter], first, null);
+        Assert.IsType<DomMutationJournalRemovalEvent>(plan.Journal.Events[0]);
+        Assert.IsType<DomMutationJournalRecordEvent>(plan.Journal.Events[1]);
+        var characterDataPoint = Assert.IsType<DomMutationJournalRecordEvent>(plan.Journal.Events[2]);
+        Assert.Same(plan.Journal.Entries[1], characterDataPoint.Entry);
+        Assert.Equal(new DomNode[] { first, root }, characterDataPoint.Ancestors);
+        Assert.IsType<DomMutationJournalRemovalEvent>(plan.Journal.Events[3]);
+        Assert.IsType<DomMutationJournalRecordEvent>(plan.Journal.Events[4]);
+        Assert.IsType<DomMutationJournalRemovalEvent>(plan.Journal.Events[5]);
+        Assert.IsType<DomMutationJournalRecordEvent>(plan.Journal.Events[6]);
 
         plan.Commit();
         Assert.Equal("ab", first.Data);

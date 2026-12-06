@@ -20637,3 +20637,27 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
   [Tests](../tests/Engine.Dom.Tests/ChildListJournalTests.cs),
   [DOM Extract](../specs/cache/dom.html#concept-range-extract) und KP-722.
+
+### KP-724 - Chronologische Mutationsereignisse
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen/pushen und bei sauberem Arbeitsbaum
+  fortsetzen. Es waren keine Dateien staged; Push war aktuell.
+- Umsetzung: Das Journal projiziert Entfernungen, Einfuegungen und Record-Punkte
+  mit unveraenderlichen Vorfahrenpfaden zum logischen Ereigniszeitpunkt.
+  Fragment-Replacement entfernt das alte Kind vor der Fragmententleerung.
+  Unterdrueckte Entfernungen, Replace-All und Normalisierung sind enthalten;
+  Observer-Vorpruefung verwendet die geordneten Record-Punkte. Subtree-Matching,
+  transiente Registrierungen und Script-/Microtask-Zustellung fehlen weiterhin.
+- Review: Der gemeldete Self-Replacement-No-op-Befund wurde anhand des
+  lokalen DOM-Replace-Algorithmus verworfen: Adoption entfernt das identische
+  Kind, anschliessend folgen Einfuegung und Record. Bei eigener Pruefung
+  wurden fehlende Arbeitskosten fuer Vorfahrenpfade, Cache-Invalidierung und
+  Ereignisse gefunden und korrigiert; Invalidierung iteriert einmal statt
+  wiederholt einen HashSet-Anfang zu suchen.
+- Validierung laut Implementierungsbericht nach Korrektur: Solution-Build,
+  Format, 314 DOM-Tests, serialisierter Volltest mit 18.378 Erfolgen und beide
+  V8-Smokes bestanden. Zwei Browser-Skip-Meldungen wurden weiterhin ausgegeben.
+- Quellen: [Journal](../src/Engine/Engine.Dom/DomMutationJournal.cs),
+  [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [DOM Replace](../specs/cache/dom.html#concept-node-replace) und KP-723.

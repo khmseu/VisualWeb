@@ -144,8 +144,9 @@ public sealed class CharacterDataTests
         using var host = new V8ScriptHost(document: document);
         host.ExecuteClassic("let text=document.body.firstChild,failed=false;", Cancellation);
         host.ExecuteClassicBatch([
-            "for(let i=0;i<2048;++i)text.length;",
-            "for(let i=0;i<2048;++i)text.deleteData(0,0);",
+            // Keep 4096 callbacks while leaving room for charged journal ancestry work.
+            "for(let i=0;i<3584;++i)text.length;",
+            "for(let i=0;i<512;++i)text.deleteData(0,0);",
             "try{text.appendData('bad')}catch(e){failed=e instanceof TypeError}"
         ], Cancellation);
         Assert.True(host.Evaluate("failed&&text.data==='kept'", Cancellation).Boolean);

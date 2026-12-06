@@ -451,17 +451,18 @@ public abstract partial class DomNode
 
         internal void SetText(DomNode parent, string? value)
         {
-            RemoveChildren(parent);
             if (!string.IsNullOrEmpty(value))
             {
                 var text = Document(parent).CreateTextNode(value);
                 ValidateInsertion(parent, text, null, null);
                 Journal.ReplaceAll(parent, text);
+                RemoveChildren(parent);
                 InsertValidated(parent, text, null);
             }
             else
             {
                 Journal.ReplaceAll(parent, null);
+                RemoveChildren(parent);
             }
         }
 
@@ -639,9 +640,10 @@ public abstract partial class DomNode
 
         private void PrepareChildListObserverRecords()
         {
-            foreach (var entry in Journal.Entries)
+            foreach (var recordPoint in Journal.RecordPoints)
             {
                 Budget.Consume();
+                var entry = recordPoint.Entry;
                 if (entry is DomChildListJournalEntry childEntry)
                 {
                     Budget.Consume();

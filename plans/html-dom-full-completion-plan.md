@@ -247,14 +247,19 @@ record of its completed, bounded scope.
      checkpoint, separate from `TakeRecords`, with a cancellable, atomic queue
      snapshot/drain even when empty. Direct-target observation has no transient
      registrations; subtree support still needs bounded transient tracking and
-     cleanup at this boundary, including empty queues. The journal must also
-     expose chronological projected ancestry and suppressed removal events
-     before subtree observation can be implemented correctly. No script
-     observer, scheduling or callback delivery is introduced.
+     cleanup at this boundary, including empty queues. The mutation journal now
+     exposes chronological projected parent-to-root ancestry at removal,
+     insertion and record points, including suppressed removals; observer
+     preflight consumes record points in that event stream. Replacement,
+     fragment drain, replace-all and normalization use this representation, as
+     does the prior Range extraction increment. This is ordering groundwork,
+     not subtree support: matching, transient observer registration/cleanup and
+     delivery remain separate. No script observer, scheduling or callback
+     delivery is introduced.
      Range extraction now journals recursive temporary subfragments and their
      insertion into partial ancestor clones in logical order, independently of
-     physical staging. Other algorithms still need chronological ancestry and
-     suppressed-removal projection before subtree support.
+     physical staging. The bounded set above does not claim complete chronology
+     for all DOM algorithms or enable subtree observers.
 
 4. **Phase 4: Reveal and form interaction** — HDF-014 and HDF-013; high.
    - **Objective:** Add hidden-until-found ancestor reveal and `beforematch`,

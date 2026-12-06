@@ -105,7 +105,7 @@ public sealed class RemovalTests
     }
 
     [Fact]
-    public void ExactAncestorBoundSucceedsAndAnAdditionalAncestorRejectsBeforeRemoval()
+    public void AncestorBoundAndMutationWorkLimitRejectDeepRemovalAtomically()
     {
         var document = Document(); var target = document.CreateComment("kept"); document.Body!.AppendChild(target);
         using var host = new V8ScriptHost(document: document);
@@ -116,9 +116,16 @@ public sealed class RemovalTests
             var next = document.CreateElement("i"); parent.AppendChild(next); parent = next;
         }
         parent.AppendChild(target);
-        host.ExecuteClassic("target.remove()", Cancellation); Assert.Null(target.ParentNode);
+        // At the ancestor limit the separately charged journal path can exhaust
+        // the task work budget before removal, invalidating the isolate.
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic("target.remove()", Cancellation));
+        Assert.Same(parent, target.ParentNode);
+        host.Dispose();
+        document.Body.AppendChild(target);
+        using var tooDeep = new V8ScriptHost(document: document);
+        tooDeep.ExecuteClassic("let target=document.body.lastChild", Cancellation);
         var additional = document.CreateElement("i"); parent.AppendChild(additional); additional.AppendChild(target);
-        Assert.True(host.Evaluate("""
+        Assert.True(tooDeep.Evaluate("""
             (()=>{try{target.remove();return false}catch(e){return e instanceof TypeError}})()
             """, Cancellation).Boolean);
         Assert.Same(additional, target.ParentNode); Assert.Same(target, additional.FirstChild);

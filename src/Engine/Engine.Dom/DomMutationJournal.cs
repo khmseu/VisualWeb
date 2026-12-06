@@ -13,10 +13,69 @@ internal sealed record DomChildListMutationRecord(
     DomNode? PreviousSibling,
     DomNode? NextSibling);
 
+internal abstract record DomMutationJournalEvent;
+
+internal sealed record DomMutationJournalRemovalEvent(
+    DomNode Node,
+    DomNode Parent,
+    IReadOnlyList<DomNode> Ancestors) : DomMutationJournalEvent;
+
+internal sealed record DomMutationJournalInsertionEvent(
+    DomNode Parent,
+    IReadOnlyList<DomNode> Nodes,
+    IReadOnlyList<DomNode> Ancestors) : DomMutationJournalEvent;
+
+internal sealed record DomMutationJournalRecordEvent(
+    DomMutationJournalEntry Entry,
+    IReadOnlyList<DomNode> Ancestors) : DomMutationJournalEvent;
+
+internal sealed class DomMutationJournalAncestrySnapshot : IReadOnlyList<DomNode>
+{
+    internal DomMutationJournalAncestrySnapshot(
+        DomNode node,
+        DomMutationJournalAncestrySnapshot? parent)
+    {
+        Node = node;
+        Parent = parent;
+        Count = 1 + (Parent?.Count ?? 0);
+    }
+
+    internal DomNode Node { get; }
+    internal DomMutationJournalAncestrySnapshot? Parent { get; }
+    public int Count { get; }
+
+    public DomNode this[int index]
+    {
+        get
+        {
+            if (index < 0 || index >= Count) { throw new ArgumentOutOfRangeException(nameof(index)); }
+            var current = this;
+            while (index != 0)
+            {
+                current = current.Parent!;
+                index--;
+            }
+            return current.Node;
+        }
+    }
+
+    public IEnumerator<DomNode> GetEnumerator()
+    {
+        for (DomMutationJournalAncestrySnapshot? current = this; current is not null; current = current.Parent)
+        {
+            yield return current.Node;
+        }
+    }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
 /// <summary>
 /// Bounded, transaction-local projection of logical mutation records. Its child
 /// lists are independent from MutationPlan's physical projection so compound
 /// operations can preserve their algorithmic record grouping and ordering.
+/// Event-time ancestry uses shared immutable paths; changing a projected parent
+/// invalidates cached descendants but leaves paths retained by earlier events intact.
 /// </summary>
 internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
 {
@@ -24,9 +83,15 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
     private readonly Dictionary<DomNode, List<DomNode>> children = [];
     private readonly Dictionary<DomNode, List<DomNode>> appended = [];
     private readonly Dictionary<DomNode, DomNode?> parents = [];
+    private readonly Dictionary<DomNode, DomMutationJournalAncestrySnapshot> ancestorSnapshots = [];
+    private readonly Dictionary<DomNode, HashSet<DomNode>> ancestorChildrenByNode = [];
     private readonly List<DomMutationJournalEntry> entries = [];
+    private readonly List<DomMutationJournalEvent> events = [];
+    private readonly List<DomMutationJournalRecordEvent> recordPoints = [];
 
     internal IReadOnlyList<DomMutationJournalEntry> Entries => entries;
+    internal IReadOnlyList<DomMutationJournalEvent> Events => events;
+    internal IReadOnlyList<DomMutationJournalRecordEvent> RecordPoints => recordPoints;
 
     private void Charge(int count)
     {
@@ -36,7 +101,9 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
     internal void CharacterDataChanged(DomCharacterData target, string? oldValue)
     {
         budget.Consume();
-        entries.Add(new DomCharacterDataJournalEntry(target, oldValue));
+        var entry = new DomCharacterDataJournalEntry(target, oldValue);
+        entries.Add(entry);
+        AddRecordPoint(entry, Ancestors(target));
     }
 
     internal void Insert(DomNode target, DomNode node, DomNode? reference)
@@ -56,7 +123,7 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
             RemoveWithRecord(node);
         }
 
-        AddRecord(target, inserted, [], previous, reference);
+        var insertionSnapshot = Snapshot(inserted);
         if (reference is null && !children.ContainsKey(target))
         {
             if (!appended.TryGetValue(target, out var additions))
@@ -69,8 +136,11 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
             {
                 budget.Consume();
                 additions.Add(child);
-                parents[child] = target;
+                SetParent(child, target);
             }
+            var ancestors = AddInsertionEvent(target, insertionSnapshot);
+            AddRecord(target, inserted, [], previous, reference,
+                addedSnapshot: insertionSnapshot, targetAncestors: ancestors);
         }
         else
         {
@@ -78,6 +148,9 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
             var index = reference is null ? targetChildren.Count : Index(targetChildren, reference);
             if (index < 0) { throw InvalidProjection(); }
             InsertAt(target, targetChildren, index, inserted);
+            var ancestors = AddInsertionEvent(target, insertionSnapshot);
+            AddRecord(target, inserted, [], previous, reference,
+                addedSnapshot: insertionSnapshot, targetAncestors: ancestors);
         }
     }
 
@@ -113,11 +186,7 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         }
 
         var inserted = GetInsertedNodes(node);
-        if (node is DomDocumentFragment fragment)
-        {
-            RemoveFragmentChildren(fragment, inserted);
-        }
-        else
+        if (node is not DomDocumentFragment)
         {
             RemoveWithRecord(node);
         }
@@ -126,15 +195,27 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         // Adoption can already have removed the replaced child when both
         // arguments are the same node.
         var removed = Array.Empty<DomNode>();
+        IReadOnlyList<DomNode>? targetAncestors = null;
         if (Parent(replaced) is not null)
         {
-            RemoveSuppressed(replaced, targetChildren);
+            targetAncestors = RemoveSuppressed(replaced, targetChildren);
             removed = [replaced];
+        }
+        if (node is DomDocumentFragment fragment)
+        {
+            RemoveFragmentChildren(fragment, inserted);
         }
         var insertionIndex = reference is null ? targetChildren.Count : Index(targetChildren, reference);
         if (insertionIndex < 0) { throw InvalidProjection(); }
-        InsertAt(target, targetChildren, insertionIndex, inserted);
-        AddRecord(target, inserted, removed, previous, reference);
+        IReadOnlyList<DomNode>? insertionSnapshot = null;
+        if (inserted.Length != 0)
+        {
+            insertionSnapshot = Snapshot(inserted);
+            InsertAt(target, targetChildren, insertionIndex, inserted);
+            targetAncestors = AddInsertionEvent(target, insertionSnapshot, targetAncestors);
+        }
+        AddRecord(target, inserted, removed, previous, reference,
+            addedSnapshot: insertionSnapshot, targetAncestors: targetAncestors);
     }
 
     internal void ReplaceAll(DomNode target, DomNode? node)
@@ -142,14 +223,18 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         var targetChildren = Children(target);
         Charge(targetChildren.Count);
         var removed = targetChildren.ToArray();
-        foreach (var child in removed)
+        var inserted = node is null ? [] : GetInsertedNodes(node);
+        IReadOnlyList<DomNode>? targetAncestors = null;
+        for (var index = 0; index < removed.Length; index++)
         {
+            var child = removed[index];
+            targetAncestors ??= Ancestors(target);
+            AddRemovalEvent(child, target, targetAncestors);
             budget.Consume();
-            parents[child] = null;
+            SetParent(child, null);
         }
         targetChildren.Clear();
 
-        var inserted = node is null ? [] : GetInsertedNodes(node);
         if (node is DomDocumentFragment fragment)
         {
             RemoveFragmentChildren(fragment, inserted);
@@ -159,10 +244,17 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
             RemoveWithRecord(node);
         }
 
-        if (inserted.Length != 0) { InsertAt(target, targetChildren, 0, inserted); }
-        if (removed.Length != 0 || inserted.Length != 0)
+        if (inserted.Length != 0)
         {
-            AddRecord(target, inserted, removed, null, null);
+            var insertionSnapshot = Snapshot(inserted);
+            InsertAt(target, targetChildren, 0, inserted);
+            targetAncestors = AddInsertionEvent(target, insertionSnapshot, targetAncestors);
+            AddRecord(target, inserted, removed, null, null,
+                addedSnapshot: insertionSnapshot, targetAncestors: targetAncestors);
+        }
+        else if (removed.Length != 0)
+        {
+            AddRecord(target, inserted, removed, null, null, targetAncestors: targetAncestors);
         }
     }
 
@@ -184,13 +276,16 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         // removals. Charge clearing references and parent updates, without
         // repeatedly shifting the remaining siblings.
         Charge(source.Count);
-        foreach (var node in inserted)
+        var ancestors = Ancestors(fragment);
+        for (var index = 0; index < inserted.Length; index++)
         {
+            var node = inserted[index];
+            AddRemovalEvent(node, fragment, ancestors);
             budget.Consume();
-            parents[node] = null;
+            SetParent(node, null);
         }
         source.Clear();
-        AddRecord(fragment, [], inserted, null, null);
+        AddRecord(fragment, [], inserted, null, null, targetAncestors: ancestors);
     }
 
     private void RemoveWithRecord(DomNode node)
@@ -201,15 +296,18 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         if (index < 0) { throw InvalidProjection(); }
         var previous = index == 0 ? null : siblings[index - 1];
         var next = index + 1 < siblings.Count ? siblings[index + 1] : null;
-        AddRecord(parent, [], [node], previous, next);
+        var ancestors = AddRemovalEvent(node, parent);
         RemoveAt(node, siblings, index);
+        AddRecord(parent, [], [node], previous, next, targetAncestors: ancestors);
     }
 
-    private void RemoveSuppressed(DomNode node, List<DomNode> siblings)
+    private IReadOnlyList<DomNode> RemoveSuppressed(DomNode node, List<DomNode> siblings)
     {
         var index = Index(siblings, node);
         if (index < 0) { throw InvalidProjection(); }
+        var ancestors = AddRemovalEvent(node, Parent(node) ?? throw InvalidProjection());
         RemoveAt(node, siblings, index);
+        return ancestors;
     }
 
     private void RemoveAt(DomNode node, List<DomNode> siblings, int index)
@@ -217,7 +315,7 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         budget.Consume();
         Charge(siblings.Count - index - 1);
         siblings.RemoveAt(index);
-        parents[node] = null;
+        SetParent(node, null);
     }
 
     private void InsertAt(DomNode parent, List<DomNode> siblings, int index, DomNode[] inserted)
@@ -228,7 +326,7 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         foreach (var node in inserted)
         {
             budget.Consume();
-            parents[node] = parent;
+            SetParent(node, parent);
         }
     }
 
@@ -237,12 +335,131 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         IReadOnlyList<DomNode> added,
         IReadOnlyList<DomNode> removed,
         DomNode? previousSibling,
-        DomNode? nextSibling)
+        DomNode? nextSibling,
+        IReadOnlyList<DomNode>? addedSnapshot = null,
+        IReadOnlyList<DomNode>? removedSnapshot = null,
+        IReadOnlyList<DomNode>? targetAncestors = null)
     {
         budget.Consume();
-        entries.Add(new DomChildListJournalEntry(new DomChildListMutationRecord(
-            target, Snapshot(added), Snapshot(removed), previousSibling, nextSibling)));
+        var entry = new DomChildListJournalEntry(new DomChildListMutationRecord(
+            target, addedSnapshot ?? Snapshot(added), removedSnapshot ?? Snapshot(removed),
+            previousSibling, nextSibling));
+        entries.Add(entry);
+        AddRecordPoint(entry, targetAncestors ?? Ancestors(target));
     }
+
+    private IReadOnlyList<DomNode> AddInsertionEvent(
+        DomNode parent,
+        IReadOnlyList<DomNode> nodes,
+        IReadOnlyList<DomNode>? targetAncestors = null)
+    {
+        var ancestors = targetAncestors ?? Ancestors(parent);
+        Charge(2); // Allocate the event and publish it.
+        events.Add(new DomMutationJournalInsertionEvent(parent, nodes, ancestors));
+        return ancestors;
+    }
+
+    private IReadOnlyList<DomNode> AddRemovalEvent(
+        DomNode node,
+        DomNode parent,
+        IReadOnlyList<DomNode>? targetAncestors = null)
+    {
+        var ancestors = targetAncestors ?? Ancestors(parent);
+        Charge(2); // Allocate the event and publish it.
+        events.Add(new DomMutationJournalRemovalEvent(node, parent, ancestors));
+        return ancestors;
+    }
+
+    private void AddRecordPoint(DomMutationJournalEntry entry, IReadOnlyList<DomNode> ancestors)
+    {
+        Charge(3); // Allocate the event and publish it to both lists.
+        var point = new DomMutationJournalRecordEvent(entry, ancestors);
+        events.Add(point);
+        recordPoints.Add(point);
+    }
+
+    private IReadOnlyList<DomNode> Ancestors(DomNode target)
+    {
+        budget.Consume();
+        if (ancestorSnapshots.TryGetValue(target, out var cached)) { return cached; }
+
+        var pending = new Stack<DomNode>();
+        DomNode? current = target;
+        DomMutationJournalAncestrySnapshot? parentPath = null;
+        while (current is not null)
+        {
+            budget.Consume();
+            if (ancestorSnapshots.TryGetValue(current, out parentPath)) { break; }
+            pending.Push(current);
+            current = ProjectedParent(current);
+        }
+
+        while (pending.TryPop(out var node))
+        {
+            Charge(2); // Construct and register the immutable path.
+            var snapshot = new DomMutationJournalAncestrySnapshot(node, parentPath);
+            ancestorSnapshots.Add(node, snapshot);
+            if (parentPath is not null)
+            {
+                budget.Consume();
+                if (!ancestorChildrenByNode.TryGetValue(parentPath.Node, out var descendants))
+                {
+                    budget.Consume();
+                    descendants = [];
+                    ancestorChildrenByNode.Add(parentPath.Node, descendants);
+                }
+                budget.Consume();
+                descendants.Add(node);
+            }
+            parentPath = snapshot;
+        }
+        budget.Consume();
+        return ancestorSnapshots[target];
+    }
+
+    private void SetParent(DomNode node, DomNode? parent)
+    {
+        budget.Consume();
+        var previous = parents.TryGetValue(node, out var projected) ? projected : node.ParentNode;
+        if (ReferenceEquals(previous, parent)) { return; }
+        var pending = new Stack<DomNode>();
+        pending.Push(node);
+        while (pending.TryPop(out var current))
+        {
+            budget.Consume();
+            if (!ancestorSnapshots.Remove(current, out var snapshot)) { continue; }
+            if (snapshot.Parent is not null)
+            {
+                budget.Consume();
+                if (ancestorChildrenByNode.TryGetValue(snapshot.Parent.Node, out var siblings))
+                {
+                    budget.Consume();
+                    siblings.Remove(current);
+                    if (siblings.Count == 0)
+                    {
+                        budget.Consume();
+                        ancestorChildrenByNode.Remove(snapshot.Parent.Node);
+                    }
+                }
+            }
+            budget.Consume();
+            if (ancestorChildrenByNode.TryGetValue(current, out var descendants))
+            {
+                foreach (var descendant in descendants)
+                {
+                    budget.Consume();
+                    pending.Push(descendant);
+                }
+                budget.Consume();
+                ancestorChildrenByNode.Remove(current);
+            }
+        }
+        budget.Consume();
+        parents[node] = parent;
+    }
+
+    private DomNode? ProjectedParent(DomNode node)
+        => parents.TryGetValue(node, out var parent) ? parent : node.ParentNode;
 
     private IReadOnlyList<DomNode> Snapshot(IReadOnlyList<DomNode> nodes)
     {

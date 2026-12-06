@@ -170,9 +170,11 @@ public sealed class BatchedMutationTests
     [InlineData(true, true)]
     public void ModerateMutationsPreserveSequentialCursorRepairsWithinWorkLimit(bool replaceAll, bool affected)
     {
+        // The largest case uses 8,844 units with journal ancestry and event accounting.
+        const int limit = 9000;
         var fixture = Create(128, replaceAll, affected);
-        var work = new DomNodeIterator.TraversalWork(8192);
-        using (DomNodeIterator.BeginMutationPreflight(8192, work, TestContext.Current.CancellationToken))
+        var work = new DomNodeIterator.TraversalWork(limit);
+        using (DomNodeIterator.BeginMutationPreflight(limit, work, TestContext.Current.CancellationToken))
         {
             fixture.Mutate();
         }
@@ -185,13 +187,13 @@ public sealed class BatchedMutationTests
             Assert.Throws<InvalidOperationException>(retry.Mutate);
         }
         retry.AssertUnchanged();
-        using (DomNodeIterator.BeginMutationPreflight(8192, new(cost - 1), TestContext.Current.CancellationToken))
+        using (DomNodeIterator.BeginMutationPreflight(limit, new(cost - 1), TestContext.Current.CancellationToken))
         {
             Assert.Throws<InvalidOperationException>(retry.Mutate);
         }
         retry.AssertUnchanged();
         using (var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken))
-        using (DomNodeIterator.BeginMutationPreflight(8192, new(8192), cancellation.Token))
+        using (DomNodeIterator.BeginMutationPreflight(limit, new(limit), cancellation.Token))
         {
             var plan = new DomNode.MutationPlan();
             retry.Stage(plan);

@@ -219,6 +219,12 @@ Native mutation work and observer projection use the same per-operation/task
 budgets for all script callers, including hosts with no live cursors. Count
 limits are independent ceilings, not a guarantee that every mutation below
 those counts fits the work budget.
+The internal mutation journal now records ordered removal, insertion and record
+points with immutable projected target ancestry, including suppressed removals,
+fragment replacement/drain, replace-all and normalization; native observer
+preflight consumes its record points. This provides chronology groundwork only.
+Subtree matching, transient registrations and script/callback delivery remain
+unsupported.
 Native surrounding preflights the entire transaction; unlike the standard's
 sequential steps, even later hierarchy failures do not publish partial changes.
 Only remaining Range operations are deferred; the documented subset above is

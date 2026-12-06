@@ -602,6 +602,14 @@ Laut Implementierungsbericht bestanden Build, DOM-/Scripting-Tests, Format,
 serialisierter Volltest und beide V8-Smokes; zwei Browser-Skip-Meldungen
 standen null gezaehlten Skips gegenueber. Das Review meldete keine Befunde;
 eigene DOM-Validierung bestand mit 305 Tests (KP-723).
+Nach sauberem Push wurde die naechste Ordnungsgrundlage implementiert:
+chronologische Entfernungs-, Einfuegungs- und Record-Punkte mit
+unveraenderlichen projizierten Vorfahrenpfaden. Observer-Vorpruefung verwendet
+die geordneten Record-Punkte. Fragment-Replacement, Replace-All und
+Normalisierung sind enthalten; Subtree und Microtask-Zustellung bleiben offen.
+Nach Korrektur der Arbeitsabrechnung bestanden laut Implementierungsbericht
+Build, Format, 314 DOM-Tests, Volltest mit 18.378 Erfolgen und beide V8-Smokes;
+zwei Browser-Skip-Meldungen blieben bestehen (KP-724).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und

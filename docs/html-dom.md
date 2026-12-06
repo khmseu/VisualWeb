@@ -643,7 +643,15 @@ contents and grouped drain into that clone. The physical plan still stages
 children directly in their final clones, preserving existing tree and cursor
 repair behavior. Temporary fragments and their logical ancestry are internal,
 bounded by the same work budget, and not script-exposed. This corrects this
-Range slice only; it is not a claim of complete DOM mutation chronology.
+Range slice only; complete DOM mutation chronology is not claimed.
+The journal now also records chronological removal, insertion and record points
+with immutable projected parent-to-root ancestry. Suppressed removals remain
+visible in this internal stream, including replacement's adoption/removal,
+fragment-drain, insertion and grouped-record sequence; replace-all and
+normalization share the same representation. Native observer preflight consumes
+record points from that stream, without changing direct-target queue behavior.
+This is bounded ordering groundwork, not subtree/transient registration,
+callbacks, microtask delivery or script observation.
 
 Each child-list observer is limited to 64 targets, 256 queued records and 65,536
 retained node references (record targets, added/removed nodes and sibling
@@ -662,10 +670,13 @@ Native `DomMutationObserver` registers once per direct target and queues
 attribute, CharacterData and child-list records together in one ordered
 `TakeRecords` snapshot. Attribute and CharacterData old values are opt-in;
 child-list payloads reuse the same immutable snapshots as the typed queues.
-Mutation-plan publication walks logical journal entries, preserving actual
+Mutation-plan publication walks logical journal record points, preserving
 algorithm order across CharacterData edits and removals in normalization and
-Range operations, as well as fragment removals, moves and insertions. Attribute
-changes append synchronously at their mutation point. A `DomMutationObserver`
+Range operations, as well as fragment removals, moves, replacement and insertion.
+Each point carries the projected target ancestry at that logical time; the
+existing direct-target implementation does not expand registrations through it.
+Attribute changes append synchronously at their mutation point. A
+`DomMutationObserver`
 does not mirror the three typed observers: its one registration and one queue
 are necessary to retain cross-type order. It is direct-target only and adds no
 script API, callback, microtask delivery or subtree behavior.
