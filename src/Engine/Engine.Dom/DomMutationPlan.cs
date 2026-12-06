@@ -19,6 +19,8 @@ public abstract partial class DomNode
         private readonly Dictionary<DomCharacterDataObserver, (int Count, long Characters)> observerTotals = [];
         private readonly List<(DomChildListObserver Observer, DomChildListRecord Record)> childListObserverRecords = [];
         private readonly Dictionary<DomChildListObserver, (int Count, long Nodes)> childListObserverTotals = [];
+        private readonly List<(DomMutationObserver Observer, DomMutationRecord Record)> mutationObserverRecords = [];
+        private readonly Dictionary<DomMutationObserver, (int Count, long Units)> mutationObserverTotals = [];
 
         internal DomMutationJournal Journal { get; }
 
@@ -464,7 +466,7 @@ public abstract partial class DomNode
         {
             Budget.Consume();
             var oldData = Data(node);
-            if (journalRecord) { Journal.CharacterDataChanged(node); }
+            if (journalRecord) { JournalCharacterDataChanged(node, oldData); }
             foreach (var registration in node.CharacterDataObservers)
             {
                 Budget.Consume();
@@ -478,6 +480,21 @@ public abstract partial class DomNode
             }
             textUpdates.Add((node, data));
             projectedData[node] = data;
+        }
+
+        internal void JournalCharacterDataChanged(DomCharacterData node, string oldData)
+        {
+            string? retainedOldValue = null;
+            foreach (var registration in node.MutationObservers)
+            {
+                Budget.Consume();
+                if (registration.IncludeOldValue && registration.Observer.TryGetTarget(out _))
+                {
+                    retainedOldValue = oldData;
+                    break;
+                }
+            }
+            Journal.CharacterDataChanged(node, retainedOldValue);
         }
 
         internal void ReplaceData(DomCharacterData node, int offset, int count, string data)
@@ -592,8 +609,14 @@ public abstract partial class DomNode
                 Budget.Consume();
                 observer.Prepare(total.Count, total.Nodes);
             }
+            foreach (var (observer, total) in mutationObserverTotals)
+            {
+                Budget.Consume();
+                observer.Prepare(total.Count, total.Units);
+            }
             Charge(observerRecords.Count);
             Charge(childListObserverRecords.Count);
+            Charge(mutationObserverRecords.Count);
             Budget.CheckCancellation();
             foreach (var (node, list) in children) { node.children.Clear(); node.children.AddRange(list); }
             foreach (var (node, additions) in appended) { node.children.AddRange(additions); }
@@ -604,6 +627,7 @@ public abstract partial class DomNode
             foreach (var registry in rangeRegistries.Values) { registry.Commit(); }
             foreach (var (observer, record) in observerRecords) { observer.Publish(record); }
             foreach (var (observer, record) in childListObserverRecords) { observer.Publish(record); }
+            foreach (var (observer, record) in mutationObserverRecords) { observer.Publish(record); }
         }
 
         private void PrepareChildListObserverRecords()
@@ -611,23 +635,62 @@ public abstract partial class DomNode
             foreach (var entry in Journal.Entries)
             {
                 Budget.Consume();
-                if (entry is not DomChildListJournalEntry childEntry) { continue; }
-                var journalRecord = childEntry.Record;
-                Budget.Consume();
-                foreach (var registration in journalRecord.Target.ChildListObservers)
+                if (entry is DomChildListJournalEntry childEntry)
                 {
                     Budget.Consume();
-                    if (!registration.Observer.TryGetTarget(out var observer)) { continue; }
+                    foreach (var registration in childEntry.Record.Target.ChildListObservers)
+                    {
+                        Budget.Consume();
+                        if (!registration.Observer.TryGetTarget(out var observer)) { continue; }
 
-                    var record = new DomChildListRecord(journalRecord.Target, journalRecord.AddedNodes,
-                        journalRecord.RemovedNodes, journalRecord.PreviousSibling, journalRecord.NextSibling);
-                    Charge(checked((int)record.RetainedNodeCount));
-                    childListObserverTotals.TryGetValue(observer, out var total);
-                    total = (checked(total.Count + 1), checked(total.Nodes + record.RetainedNodeCount));
-                    observer.Check(total.Count, total.Nodes);
-                    childListObserverTotals[observer] = total;
-                    childListObserverRecords.Add((observer, record));
+                        var journalRecord = childEntry.Record;
+                        var record = new DomChildListRecord(journalRecord.Target, journalRecord.AddedNodes,
+                            journalRecord.RemovedNodes, journalRecord.PreviousSibling, journalRecord.NextSibling);
+                        Charge(checked((int)record.RetainedNodeCount));
+                        childListObserverTotals.TryGetValue(observer, out var total);
+                        total = (checked(total.Count + 1), checked(total.Nodes + record.RetainedNodeCount));
+                        observer.Check(total.Count, total.Nodes);
+                        childListObserverTotals[observer] = total;
+                        childListObserverRecords.Add((observer, record));
+                    }
                 }
+
+                switch (entry)
+                {
+                    case DomCharacterDataJournalEntry characterData:
+                        foreach (var registration in characterData.Target.MutationObservers)
+                        {
+                            Budget.Consume();
+                            if (!registration.Observer.TryGetTarget(out var observer)) { continue; }
+                            var oldValue = registration.IncludeOldValue ? characterData.OldValue : null;
+                            var record = DomMutationRecord.From(new DomCharacterDataRecord(characterData.Target, oldValue));
+                            PrepareMutationRecord(observer, record);
+                        }
+                        break;
+                    case DomChildListJournalEntry childList:
+                        foreach (var registration in childList.Record.Target.MutationObservers)
+                        {
+                            Budget.Consume();
+                            if (!registration.Observer.TryGetTarget(out var observer)) { continue; }
+                            var journalRecord = childList.Record;
+                            var record = DomMutationRecord.From(new DomChildListRecord(journalRecord.Target,
+                                journalRecord.AddedNodes, journalRecord.RemovedNodes, journalRecord.PreviousSibling,
+                                journalRecord.NextSibling));
+                            PrepareMutationRecord(observer, record);
+                        }
+                        break;
+                }
+            }
+
+            void PrepareMutationRecord(DomMutationObserver observer, DomMutationRecord record)
+            {
+                var units = record.RetainedUnits;
+                Charge(checked((int)units));
+                mutationObserverTotals.TryGetValue(observer, out var total);
+                total = (checked(total.Count + 1), checked(total.Units + units));
+                observer.Check(total.Count, total.Units);
+                mutationObserverTotals[observer] = total;
+                mutationObserverRecords.Add((observer, record));
             }
         }
     }

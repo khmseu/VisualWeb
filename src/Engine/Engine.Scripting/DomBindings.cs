@@ -246,7 +246,8 @@ internal sealed class DomBindings : IDisposable
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         { return "error:DOM operation canceled."; }
         catch (Exception exception) when (exception is DomAttributeObserverLimitException
-            or DomCharacterDataObserverLimitException or DomChildListObserverLimitException)
+            or DomCharacterDataObserverLimitException or DomChildListObserverLimitException
+            or DomMutationObserverLimitException)
         {
             traversalFailure ??= exception.Message;
             return "error:" + exception.Message;

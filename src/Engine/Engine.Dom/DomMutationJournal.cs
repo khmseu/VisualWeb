@@ -4,7 +4,7 @@ internal abstract record DomMutationJournalEntry;
 
 internal sealed record DomChildListJournalEntry(DomChildListMutationRecord Record) : DomMutationJournalEntry;
 
-internal sealed record DomCharacterDataJournalEntry(DomCharacterData Target) : DomMutationJournalEntry;
+internal sealed record DomCharacterDataJournalEntry(DomCharacterData Target, string? OldValue) : DomMutationJournalEntry;
 
 internal sealed record DomChildListMutationRecord(
     DomNode Target,
@@ -33,10 +33,10 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         for (var index = 0; index < count; index++) { budget.Consume(); }
     }
 
-    internal void CharacterDataChanged(DomCharacterData target)
+    internal void CharacterDataChanged(DomCharacterData target, string? oldValue)
     {
         budget.Consume();
-        entries.Add(new DomCharacterDataJournalEntry(target));
+        entries.Add(new DomCharacterDataJournalEntry(target, oldValue));
     }
 
     internal void Insert(DomNode target, DomNode node, DomNode? reference)
@@ -167,9 +167,6 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
     }
 
     internal void RemoveForNormalization(DomNode node) => RemoveWithRecord(node);
-
-    internal void CharacterDataChangedForNormalization(DomCharacterData target)
-        => CharacterDataChanged(target);
 
     private DomNode[] GetInsertedNodes(DomNode node)
     {

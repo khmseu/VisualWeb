@@ -532,6 +532,16 @@ einer Referenz. Batch-Verarbeitung ist implementiert; laut
 Implementierungsbericht bestanden Build, Format, V8-Smokes und der Volltest
 mit 18.341 gemeldeten Erfolgen und derselben Browser-Skip-Diskrepanz.
 Das fokussierte Nachreview fand keine weiteren Befunde (KP-712).
+Das Child-List-Inkrement wurde als `c6915d11` nach `origin/main` gepusht.
+Anschliessend wurde eine native Direct-Target-Observer-Queue implementiert,
+die Attribut-, CharacterData- und Child-List-Records gemeinsam in logischer
+Reihenfolge puffert. Alte Werte sind optional; Queue-Limits und Cancellation
+werden vor Veroeffentlichung geprueft. Script-API, Subtree, Callbacks und
+Microtask-Zustellung bleiben offen. Laut Implementierungsbericht bestanden
+Solution-Build, DOM- und Scripting-Tests, lokaler V8-Smoke und der
+serialisierte Solution-Volltest mit 18.348 Erfolgen und zwei Skips.
+Unabhaengiges Review ohne Befund, HTML-Tests (7.918), vollstaendige
+Formatverifikation und required-confined V8-Smoke bestanden (KP-713).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -571,7 +581,8 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-709](./Kontextprotokoll.md#kp-709---record-projektion-beauftragt) und
 [KP-710](./Kontextprotokoll.md#kp-710---journal-im-review) und
 [KP-711](./Kontextprotokoll.md#kp-711---journal-gepusht) und
-[KP-712](./Kontextprotokoll.md#kp-712---native-child-list-beobachtung).
+[KP-712](./Kontextprotokoll.md#kp-712---native-child-list-beobachtung) und
+[KP-713](./Kontextprotokoll.md#kp-713---gemeinsame-native-observer-queue).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

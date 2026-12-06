@@ -12,6 +12,7 @@ public abstract partial class DomNode
 {
     private readonly List<DomNode> children = [];
     internal List<DomChildListObserver.Registration> ChildListObservers { get; } = [];
+    internal List<DomMutationObserver.Registration> MutationObservers { get; } = [];
     public IReadOnlyList<DomNode> ChildNodes { get; }
     public DomNode? ParentNode { get; private set; }
     /// <summary>The owning document, or null for a Document node.</summary>
@@ -49,6 +50,9 @@ public abstract partial class DomNode
 
     internal void PruneChildListObservers()
         => ChildListObservers.RemoveAll(registration => !registration.Observer.TryGetTarget(out _));
+
+    internal void PruneMutationObservers()
+        => MutationObservers.RemoveAll(registration => !registration.Observer.TryGetTarget(out _));
 
     /// <summary>Descendant text, excluding comments; null for Document and DocumentType.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-node-textcontent">textContent</see>.</remarks>

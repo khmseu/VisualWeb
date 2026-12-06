@@ -593,8 +593,8 @@ observer retains registered targets and queued records. Cancellation and
 quota failures leave the individual attribute and all queues unchanged;
 script observer-limit failures latch the task. This native facility has no
 script exposure, callback, microtask, filters, namespaces or subtree observation.
-Child-list changes are covered only by the separate native direct-target facility
-below. Neither facility is DOM conformance.
+Use `DomMutationObserver` below when a single cross-type record order is required;
+separate observer queues cannot be merged to recover ordering across types.
 Focused coverage is in `AttributeObserverTests` (Engine.Dom) and
 `NativeAttributeObserverTests` (Engine.Html and Engine.Scripting).
 
@@ -650,6 +650,29 @@ not the script `MutationObserver` API: filters, subtree observation, callbacks,
 microtask delivery and script exposure remain deferred.
 Focused coverage is in `ChildListObserverTests` (Engine.Dom) and
 `NativeChildListObserverTests` (Engine.Scripting).
+
+Native `DomMutationObserver` registers once per direct target and queues
+attribute, CharacterData and child-list records together in one ordered
+`TakeRecords` snapshot. Attribute and CharacterData old values are opt-in;
+child-list payloads reuse the same immutable snapshots as the typed queues.
+Mutation-plan publication walks logical journal entries, preserving actual
+algorithm order across CharacterData edits and removals in normalization and
+Range operations, as well as fragment removals, moves and insertions. Attribute
+changes append synchronously at their mutation point. A `DomMutationObserver`
+does not mirror the three typed observers: its one registration and one queue
+are necessary to retain cross-type order. It is direct-target only and adds no
+script API, callback, microtask delivery, filters or subtree behavior.
+
+The unified observer is bounded to 64 targets, 256 queued records and 65,536
+retained units per observer, with downward-adjustable limits and the existing
+64 live registrations per target. Retained units account for record names and
+requested old values, or child-list target/node/sibling references. Every
+mutation-plan queue is preflighted before tree, data, cursor or queue writes;
+attribute changes reserve unified and typed records before changing storage.
+Cancellation and quota failures therefore publish neither mutation nor any
+record. Script-side quota failures latch the task when caught. `Disconnect` and
+`TakeRecords` release queued retention. This native facility is not DOM
+`MutationObserver` conformance.
 
 Child and attribute collections have read-only public views; node/data/attribute
 mutations remain explicit. These objects are **not thread-safe** and must not be

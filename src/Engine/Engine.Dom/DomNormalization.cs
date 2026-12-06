@@ -119,7 +119,7 @@ public abstract partial class DomNode
             journalTraversal.Push((frame.Parent, frame.Index + 1));
             if (child is DomText text)
             {
-                if (updates.ContainsKey(text)) { plan.Journal.CharacterDataChangedForNormalization(text); }
+                if (updates.ContainsKey(text)) { plan.JournalCharacterDataChanged(text, text.Data); }
                 if (removals.Contains(child)) { plan.Journal.RemoveForNormalization(child); }
             }
             else if (child.children.Count != 0)

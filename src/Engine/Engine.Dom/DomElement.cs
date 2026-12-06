@@ -80,6 +80,7 @@ public class DomElement : DomNode
         var present = attributes.TryGetValue(name, out var oldValue);
         if (!present && value is null) { return; }
         List<(DomAttributeObserver Observer, DomAttributeRecord Record)>? pending = null;
+        List<(DomMutationObserver Observer, DomMutationRecord Record)>? pendingUnified = null;
         foreach (var registration in AttributeObservers)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -89,6 +90,18 @@ public class DomElement : DomNode
                 (pending ??= []).Add((observer, record));
             }
         }
+        foreach (var registration in MutationObservers)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (registration.Observer.TryGetTarget(out var observer))
+            {
+                var attributeRecord = new DomAttributeRecord(this, name,
+                    registration.IncludeOldValue ? oldValue : null);
+                var record = DomMutationRecord.From(attributeRecord);
+                observer.Prepare(record);
+                (pendingUnified ??= []).Add((observer, record));
+            }
+        }
         if (!present && value is not null) { attributes.EnsureCapacity(attributes.Count + 1); }
         cancellationToken.ThrowIfCancellationRequested();
         if (value is null) { attributes.Remove(name); }
@@ -96,6 +109,10 @@ public class DomElement : DomNode
         if (pending is not null)
         {
             foreach (var (observer, record) in pending) { observer.Publish(record); }
+        }
+        if (pendingUnified is not null)
+        {
+            foreach (var (observer, record) in pendingUnified) { observer.Publish(record); }
         }
     }
 }

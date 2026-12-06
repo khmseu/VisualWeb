@@ -97,6 +97,21 @@ targets and queued records. `TakeRecords` and `Disconnect` release queued
 records; cancellation and quota failures leave every queue and the tree/live
 cursors unchanged. This native facility has no filters, subtree observation,
 callbacks, microtask delivery or script API and is not DOM conformance.
+
+`DomMutationObserver` is the unified native option when attribute,
+CharacterData and child-list order must be retained together. One direct-target
+registration appends all three record types to one `TakeRecords` queue; it has
+no callback, delivery, filter, subtree, microtask or script API. Its transaction
+projection follows `DomMutationJournal.Entries`, including interleaved
+CharacterData/removal records in normalization and Range operations and
+remove-before-insert ordering for moves and fragment transfers. Attribute
+setters reserve unified and typed records before storage changes. Attribute
+and CharacterData old values are opt-in. The unified queue is bounded to 64
+targets, 256 records and 65,536 retained units, with the same per-target
+registration limit; all queue quota checks precede mutation publication.
+Typed observer instances retain their own per-type queue order and cannot
+reconstruct cross-type order after separate drains.
+
 `DomDocument.CreateRange` creates a live native boundary range for the supported
 node types: Document, DocumentFragment, Element, Text, Comment and
 ProcessingInstruction; DocumentType is rejected as a boundary container.

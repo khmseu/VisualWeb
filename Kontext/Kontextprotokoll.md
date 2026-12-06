@@ -20412,3 +20412,27 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [Observer](../src/Engine/Engine.Dom/DomChildListObserver.cs),
   [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs) und
   [Tests](../tests/Engine.Dom.Tests/ChildListObserverTests.cs).
+
+### KP-713 - Gemeinsame native Observer-Queue
+
+- Dokumentiert am: 2026-12-04, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; bei verbleibenden
+  uncommitteten Dateien stoppen, andernfalls fortsetzen.
+- Belegt: Das Child-List-Inkrement wurde als `c6915d11` nach `origin/main`
+  gepusht; danach war der Arbeitsbaum sauber. Der Hook formatierte zwei
+  Dokumente und pruefte 29 Dateien erfolgreich.
+- Umsetzung: `DomMutationObserver` puffert native direkte Attribut-,
+  CharacterData- und Child-List-Records in einer gemeinsamen Queue.
+  Journal-Reihenfolge, optionale alte Werte, begrenzte Kapazitaet und
+  transaktionale Vorpruefung gelten auch bei zusammengesetzten Mutationen.
+  Script-API, Subtree-Beobachtung, Callbacks und Microtask-Zustellung fehlen.
+- Belegt: Laut Implementierungsbericht bestanden Solution-Build, DOM 287,
+  Scripting 559, lokaler V8-Smoke und der serialisierte Solution-Volltest
+  mit 18.348 Erfolgen und zwei Skips. Ein unabhaengiges Review meldete keine
+  Befunde und empfahl zusaetzliche Tests fuer Same-Parent-Moves und gemeinsame
+  Quotenfehler mit typisierten Observern. Eigene Validierung: HTML 7.918,
+  vollstaendige Formatverifikation und required-confined V8-Smoke bestanden.
+- Quellen: [Observer](../src/Engine/Engine.Dom/DomMutationObserver.cs),
+  [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [Tests](../tests/Engine.Scripting.Tests/NativeMutationObserverTests.cs),
+  [DOM-Standard](../specs/cache/dom.html#mutation-observers) und KP-712.

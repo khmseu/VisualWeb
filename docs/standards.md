@@ -190,16 +190,18 @@ storage and boundary identity. Contextual fragments use
 the bounded HTML fragment parser with start-node context selection; inserted
 scripts stay inert, and Trusted Types and custom-element reactions are deferred.
 Other Range content operations and unlisted Range members, plus
-script `MutationObserver`, remain unsupported. Native-only direct-target
-`DomAttributeObserver` and `DomCharacterDataObserver` provide bounded ordered
-records and transactional queueing; the supported HTML attribute namespace is
-always null. `DomChildListObserver` now uses the
-transaction-local mutation journal for ordered added/removed arrays and sibling
-snapshots; move, fragment, replacement, normalization and Range mutations
-preflight all registered observers with tree/data/cursor writes. These queues
-are native-only and bounded by registrations, records and retained references;
-they expose no filters, subtree observation, callbacks, microtask delivery or
-script API. The rough DOM estimate is unchanged.
+script `MutationObserver` and its delivery semantics remain unsupported.
+Native-only direct-target `DomAttributeObserver`,
+`DomCharacterDataObserver` and `DomChildListObserver` provide bounded per-type
+queues. `DomMutationObserver` provides an optional single queue for all three
+record types so callers can retain cross-type order; its mutation-plan
+projection follows logical journal order through moves, fragments, normalization
+and Range operations. Attribute and CharacterData old values are opt-in, and
+the supported HTML attribute namespace is always null. These queues are
+transactionally preflighted with tree/data/cursor writes, bounded by
+registrations, record counts and retained units, and expose no filters, subtree
+observation, callbacks, microtask delivery or script API. The rough DOM estimate
+is unchanged.
 Native mutation work and observer projection use the same per-operation/task
 budgets for all script callers, including hosts with no live cursors. Count
 limits are independent ceilings, not a guarantee that every mutation below

@@ -228,7 +228,13 @@ record of its completed, bounded scope.
      affected cursor states once while preserving per-removal repair order.
      Fragment destination insertion is block-based. Range insertion journals
      its explicit removal before pre-insert snapshots.
-     None is script
+     The new native `DomMutationObserver` prerequisite registers once per
+     direct target and projects attribute, CharacterData and child-list records
+     into one ordered queue. Transaction publication follows interleaved
+     logical journal entries through normalization, Range, fragment and move
+     operations; per-type observer queues remain independent. Old values are
+     opt-in, publication remains all-or-nothing, and existing work, cancellation,
+     ownership and caught-quota failure behavior is preserved. None is script
      `MutationObserver` or callback delivery. Other Range content operations,
      remaining Range members and script MutationObserver require separate
      increments; no full Range or DOM conformance is claimed.
