@@ -552,6 +552,12 @@ bleiben offen. Laut Implementierungsbericht bestanden Build, DOM 295,
 Scripting 560, Format, beide V8-Smokes und der serialisierte Volltest;
 zwei CPU-Drucktests meldeten Skip, obwohl die Zusammenfassung null Skips
 zaehlte. Das unabhaengige Review meldete keine Befunde (KP-714).
+Die native Observer-Optionen wurden als `42c4a178` gepusht. Auf Nutzerbitte
+wurden die HTML-/DOM-Prozentwerte erneut gegen Guides und Deferred-Register
+geprueft: Beide bleiben als ungemessene ~20%-Heuristiken bestehen, nicht als
+nachgewiesene Gleichheit oder Konformitaet. Die Teilumfaenge sind seit der
+letzten Inventarpruefung gewachsen, aber fuer eine belastbare Neuberechnung
+fehlt ein explizit gewichtetes, evidenzbasiertes Feature-Inventar (KP-715).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und

@@ -20458,3 +20458,24 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [Observer](../src/Engine/Engine.Dom/DomMutationObserver.cs),
   [Tests](../tests/Engine.Dom.Tests/MutationObserverOptionsTests.cs),
   [DOM-Standard](../specs/cache/dom.html#mutation-observers) und KP-713.
+
+### KP-715 - HTML-/DOM-Prozentschaetzungen erneut geprueft
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Die HTML- und DOM-Prozentwerte in `docs/standards.md` erneut
+  pruefen. Der vorher angeforderte Commit `42c4a178` wurde nach `origin/main`
+  gepusht; danach war der Arbeitsbaum sauber.
+- Belegt: Das Standardsinventar bezeichnet beide ~20%-Werte als grobe
+  Heuristiken ohne normative Klauselzaehlung oder formales Coverage-Modell.
+  Seit KP-512 sind begrenzte Parser-Recovery, Markup-Operationen, Traversal,
+  Range/StaticRange und native Observer hinzugekommen. Das Deferred-Register
+  nennt weiterhin grosse Luecken; native Observer sind keine Script-API.
+- Ableitung: Die vorhandene Evidenz rechtfertigt keinen bestimmten neuen
+  Prozentwert in 5-Punkt-Schritten. Beide Werte bleiben unveraendert; das
+  bedeutet weder gemessene Gleichheit noch fehlenden Fortschritt. Eine
+  belastbare Neuberechnung benoetigt ein vereinbartes gewichtetes
+  Feature-Inventar mit Evidenz je Eintrag. Diese Einschaetzung wurde im
+  Standardsinventar dokumentiert.
+- Quellen: [Standards](../docs/standards.md#approximate-coverage-estimates),
+  [HTML/DOM](../docs/html-dom.md), [Scripting](../docs/scripting.md),
+  [Deferred-Register](../plans/html-dom-deferred.md), KP-512 und KP-714.

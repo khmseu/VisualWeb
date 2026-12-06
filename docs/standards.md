@@ -469,6 +469,24 @@ For the WHATWG DOM inventory row, both native and bounded script-facing
 NodeIterator are implemented for the documented node subset, not a full DOM
 or generated Web IDL conformance claim; the overall DOM estimate is unchanged.
 
+**HTML/DOM estimate recheck (2026-12-06):** The ~20% figures remain
+subjective, not measured coverage. Since the previous inventory review, the
+implemented surface has grown: HTML gained bounded parser recovery and
+context-sensitive markup operations; DOM gained bounded TreeWalker,
+NodeIterator, Range and StaticRange bindings, plus native direct-target
+mutation-observer queues. The native queues are not the script
+`MutationObserver` API or its delivery semantics. Large areas remain absent:
+for HTML, full tree construction, foreign content, frames, broad element
+behavior, media and general script scheduling; for DOM, shadow trees,
+namespace-aware APIs, script mutation observers, full DOMException and Web IDL
+behavior. See the [deferred register](../plans/html-dom-deferred.md) and
+[HTML/DOM completion plan](../plans/html-dom-full-completion-plan.md).
+These observations support a substantial but incomplete subset, not a
+defensible recalculation in 5-point increments. The two unchanged numbers
+should not be interpreted as measured equality or as evidence that no progress
+occurred. A comparable numerical reassessment requires an agreed, explicitly
+weighted feature inventory and evidence for each item.
+
 ### CSS standards
 
 VisualWeb has a first-party static CSS implementation with a finite property,
