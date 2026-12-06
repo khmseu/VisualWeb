@@ -102,6 +102,10 @@ public class DomElement : DomNode
             observer.Prepare(record);
             (pendingUnified ??= []).Add((observer, record));
         }
+        if (pendingUnified is not null)
+        {
+            DomMutationObserverGroup.CheckShared(pendingUnified.Select(entry => (entry.Observer, entry.Record.RetainedUnits)));
+        }
         if (!present && value is not null) { attributes.EnsureCapacity(attributes.Count + 1); }
         budget.CheckCancellation();
         if (value is null) { attributes.Remove(name); }

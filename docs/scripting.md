@@ -85,15 +85,47 @@ the next host execution. Native Promise jobs themselves are bounded by
 deadline/heap/process limits, not counted against these queueMicrotask quotas.
 
 The private controller also provides a trusted-bootstrap-only reservation for a
-future mutation notification: reserve before a native write, commit its callback
+mutation notification: reserve before a native write, commit its callback
 immediately after a successful write, or cancel on failure. Reservation consumes
 the same pending and total budgets as `queueMicrotask`; cancel refunds only an
 uncommitted reservation, never a queued or executed job. A committed callback
 uses the captured native Promise FIFO and the same failure latch. Outstanding
 reservations prevent a clean checkpoint/end; stale reservations cannot affect a
-later task. This facility is not passed to DOM bindings yet, adds no page API,
-and does not implement MutationObserver or schedule mutation notifications.
-Future integration must not reenter JavaScript from a managed tree transaction.
+later task. The DOM bootstrap privately captures this scheduler when a document
+and microtasks are enabled. Managed mutation preflight never reenters JavaScript.
+
+## Bounded MutationObserver
+
+Document hosts with microtasks enabled expose `MutationObserver` and
+`MutationRecord`; other hosts do not. Observers reuse the native unified
+attribute, CharacterData and child-list queues, including subtree, copied
+attribute filters, old-value options and transient registrations. Options
+use Web IDL dictionary defaulting and conversion. Records have branded
+readonly fields, cached node identities and static NodeLists; every drain
+returns a fresh array. The private bridge transfers only copied primitives.
+Phase 2 schedules notifications only for script-originated bridge mutations.
+Unscoped native mutations retain native records but do not automatically enqueue
+a JavaScript notification. Phase 3 trusted browser/native-input integration
+remains deferred.
+
+There are at most 64 observers per host, 256 records per observer and 65,536
+aggregate native retention units. Registration, filter, DOM identity, text,
+mutation-work, cancellation and deadline limits also apply. A non-latching
+scheduler probe and native publication guard preflight notification capacity
+before a matching write; reads, no-ops and unobserved writes do not require a
+free notification slot. The unique pending set is snapshotted in creation
+order at notification start; each observer is drained and its transients cleared
+immediately before its callback. `takeRecords` leaves pending membership and
+transients intact; `disconnect` clears native state but not pending membership.
+Callbacks receive the record array and observer, with the observer as `this`;
+return values are ignored. Callback mutations can queue later cycles. Notifications share Promise FIFO
+and the 1,024 pending/4,096 total microtask budgets. Callback errors invalidate
+the task instead of the standard's report-and-continue behavior. This is a
+bounded finite-task subset, not a persistent event loop or full conformance.
+Sources: [DOM mutation observers](https://dom.spec.whatwg.org/#mutation-observers),
+[MutationRecord](https://dom.spec.whatwg.org/#interface-mutationrecord), `dom`.
+
+## queueMicrotask callback semantics
 
 The callback must be callable; otherwise enqueueing throws TypeError without
 invalidating an otherwise successful task. Callbacks receive no arguments,
@@ -418,8 +450,8 @@ identity and captured pristine intrinsics. Document/element receivers are
 checked; borrowing a getter/method onto an arbitrary object fails. Prototypes
 are intentionally minimal/frozen and have null roots; document has no prototype.
 This is **not full Web IDL prototype/constructor conformance**. Window,
-Document/Element/Node constructors, observers and generated IDL bindings
-remain unavailable. Optional phase-11g synthetic events are described above.
+Document/Element/Node constructors and generated IDL bindings remain unavailable.
+Bounded MutationObserver and optional phase-11g synthetic events are described above.
 Phase-11e factories/accessors/mutations are listed below.
 Expandos are ordinary JavaScript properties, not native DOM mutations.
 
@@ -591,7 +623,7 @@ Sibling links repair immediately; removed subtree/data/owner/wrapper identity,
 query snapshots and synthetic listeners survive. Dispatch keeps its snapshotted
 path if a listener removes its target, while a later detached dispatch has no
 former parent. `Symbol.unscopables.remove` keeps `with(node)` from capturing
-unqualified remove names. Full WebIDL prototypes, MutationObserver, remaining
+unqualified remove names. Full WebIDL prototypes, remaining
 Range operations, custom-element reactions and persistent scheduling remain
 deferred.
 
@@ -778,7 +810,7 @@ deadline and cancellation checks still apply. Limit or preflight cancellation
 failure leaves every run and parent unchanged. Commit has no callbacks or
 cancellation points and compacts affected child lists without quadratic removals.
 
-MutationObserver delivery, CDATA and custom-element reactions remain deferred;
+CDATA and custom-element reactions remain deferred;
 checked live-Range repair is described in the bounded Range section below. No
 dynamic script scheduling or persistent hosts are added.
 Lifecycle normalization feeds final style/title/paint and retained resize
@@ -814,7 +846,7 @@ aggregate code-unit result**. All operations share DOM callback/text limits,
 host deadline/cancellation and ownership checks. No new CLR callback or
 cross-tab object is exposed.
 
-MutationObserver delivery, CDATA and full WebIDL Text constructors remain
+CDATA and full WebIDL Text constructors remain
 deferred. Lifecycle style/title splits preserve content
 and feed final paint; retained resize never reruns splitting.
 Sources: cached `dom`, [splitText](https://dom.spec.whatwg.org/#dom-text-splittext)
@@ -852,8 +884,8 @@ and execution deadline/cancellation still apply. Native offset failures use
 TypeError diagnostic, **not yet an IndexSizeError DOMException**.
 No CLR node/string-operation objects cross the bridge.
 
-This remains the existing static DOM subset: no MutationObserver delivery,
-custom-element reactions or new dynamic script execution. Checked live-Range
+This remains the existing static DOM subset: no custom-element reactions or
+new dynamic script execution. Checked live-Range
 repair and the bounded script Range API are described above. ProcessingInstruction edits update raw data only;
 the engine does not implement processing-instruction pseudoattribute parsing
 or reactions. Shared non-element prototypes reject non-CharacterData receivers
@@ -1001,7 +1033,7 @@ Standard [TreeWalker](../specs/cache/dom.html#interface-treewalker) and
 [traversal](../specs/cache/dom.html#traversal) sections.
 
 This is not a general DOM binding: only the bounded Range subset documented
-below is exposed; other Range operations and `MutationObserver` remain deferred.
+below is exposed; other Range operations remain deferred.
 
 ## Bounded live NodeIterator
 
@@ -1051,7 +1083,7 @@ exceptions remain catchable as the original JavaScript value; already completed
 callback mutations are not rolled back. Disposal clears retained iterators and
 the private filter invoker. No CLR node, callback, type or exception is exposed.
 Full generated Web IDL constructors/prototypes, DOMException objects, unsupported
-node representations, other Range operations and MutationObserver remain
+node representations and other Range operations remain
 deferred. See cached
 [NodeIterator](../specs/cache/dom.html#interface-nodeiterator),
 [traversal](../specs/cache/dom.html#traversal), and

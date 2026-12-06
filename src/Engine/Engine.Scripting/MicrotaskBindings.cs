@@ -45,6 +45,10 @@ internal static class MicrotaskBindings
                     }
                 };
             };
+            const tryReserve = () => {
+                if (!active || failure || pending >= 1024 || queued >= 4096) return null;
+                return reserve();
+            };
             Object.defineProperty(globalThis, 'queueMicrotask', {
                 enumerable: true, configurable: true, writable: true,
                 value: function(callback) {
@@ -63,6 +67,7 @@ internal static class MicrotaskBindings
                 return failure || (pending !== 0 ? 3 : 0);
             };
             Object.defineProperty(controller, 'reserve', {value: reserve});
+            Object.defineProperty(controller, 'tryReserve', {value: tryReserve});
             return controller;
         })()
         """;

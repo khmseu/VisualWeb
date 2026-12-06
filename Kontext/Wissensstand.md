@@ -656,6 +656,39 @@ gemeldeten Erfolgen; volle Solution-Formatpruefung bestand ebenfalls.
 Zwei Browser-Skip-Meldungen stehen weiterhin null gezaehlten Skips
 gegenueber. Nach dem Commit-Gate folgt Phase 2 des
 [Script-Observer-Plans](../plans/script-mutation-observer-plan.md).
+Phase 1 wurde als `eecbde56` gepusht; der Arbeitsbaum war danach sauber.
+Phase 2 ist in Arbeit (KP-731). Die native gemeinsame Retention-Gruppe
+und nicht drainende Record-Snapshots sind implementiert; laut Bericht
+bestanden 337 DOM-Tests. Das allein ist keine Script-Observer-API:
+die drei anfaenglichen Script-Fassadentests waren noch rot. Die fehlende
+primitive Bridge und echte Promise-Zustellung werden weiter umgesetzt;
+keine Completion- oder Konformitaetsbehauptung fuer diesen Zwischenstand.
+Die Script-Fassade und Promise-FIFO-Zustellung sind inzwischen
+implementiert (KP-732). Der Zwischenstand bestand mit 337 DOM- und
+583 Scripting-Tests. Das Review verlangt Korrekturen an Record-
+Materialisierung unter Object.prototype-Pollution und an
+attributeFilter-Sequenzkonversion; diese werden vor dem abschliessenden
+Volltest umgesetzt. Phase 2 ist daher noch nicht abgeschlossen.
+Die Reviewkorrekturen sind umgesetzt und erneut APPROVED (KP-733):
+Null-Prototyp-Deskriptoren sichern Record-/NodeList-Snapshots, primitive
+Filter werden vor Iteratorzugriff abgelehnt. 17 Observer-Tests bestanden.
+Der erste finale Volltest bestand in 13 Projekten, hatte aber einen
+V8-Deadline-Fehler im Browser-Microtask-Test; dessen beide Varianten
+bestanden im fokussierten Rerun. Abschliessende Format-/Smoke-Pruefung
+und erneuter Volltest sind noch offen; keine Testdeadline wurde geaendert.
+Phase 2 ist nun abgeschlossen und reviewed (KP-734). Die finale
+serialisierte Solution-Wiederholung bestand in allen 14 Projekten mit
+18.427 gemeldeten Erfolgen (337 DOM, 586 Scripting). Volle Formatpruefung
+und beide lokalen/required-confined V8-Smokes bestanden. Der vorherige
+Deadline-Fehler und die weiter bestehenden zwei Browser-Skip-Meldungen
+bei null gezaehlten Skips bleiben dokumentiert.
+Der bounded Script-Observer beobachtet Bridge-Mutationen mit echter
+Promise-FIFO-Zustellung; native/unscoped Writes sammeln Records ohne
+automatische JS-Notification. Diese Integration und weitere Lifecycle-
+Nachweise bleiben Phase 3. Kein voller Observer-/Web-IDL-
+Konformitaetsnachweis; HTML/DOM-Schaetzungen bleiben unveraendert.
+Der [Phase-2-Bericht](../plans/script-mutation-observer-phase-2-complete.md)
+dokumentiert Scope und Validation; naechste Aktion ist das Commit-Gate.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und

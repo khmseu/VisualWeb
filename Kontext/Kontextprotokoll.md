@@ -20815,3 +20815,124 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [Tests](../tests/Engine.Scripting.Tests/PrivateMicrotaskSchedulerTests.cs),
   [Plan](../plans/script-mutation-observer-plan.md), aktuelle Toolnachweise
   und KP-729.
+
+### KP-731 - Scheduler gepusht und Observer-Bindings begonnen
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen/pushen; bei verbliebenen
+  uncommitteten Dateien stoppen, sonst fortsetzen.
+- Belegt: `eecbde56` wurde nach `origin/main` gepusht. Der Hook formatierte
+  den Phase-1-Bericht und pruefte acht Dateien ohne Befund. Arbeitsbaum
+  danach sauber; HEAD und Upstream identisch.
+- Fortsetzung: Phase 2 des freigegebenen Plans. Die erste Umsetzung
+  lieferte die native gemeinsame Observer-Retention-Gruppe, atomare
+  aggregierte Queue-Vorpruefung und nicht drainende Record-Snapshots.
+  Laut Bericht bestanden 337 DOM-Tests; drei neue Script-API-Tests waren
+  noch rot, weil die Fassaden fehlten. Build/Format wurden vor der letzten
+  Snapshot-Ergaenzung ausgefuehrt, kein Volltest oder Smoke dieses
+  Zwischenstands.
+- Status: Dies ist eine implementierte Voraussetzung, kein abgeschlossenes
+  Phase-2-Inkrement. Die fehlende Script-Fassade/primitive Bridge und echte
+  Promise-FIFO-Zustellung werden als engerer Implementierungsauftrag
+  weiterbearbeitet. Noch keine Staging-/Commitfreigabe oder neuen API-
+  Konformitaetsnachweise.
+- Quellen: Aktuelle Unterhaltung;
+  [Gruppe](../src/Engine/Engine.Dom/DomMutationObserverGroup.cs),
+  [Gruppentests](../tests/Engine.Dom.Tests/MutationObserverGroupTests.cs),
+  [Script-Tests](../tests/Engine.Scripting.Tests/ScriptMutationObserverTests.cs)
+  und [Plan](../plans/script-mutation-observer-plan.md).
+
+### KP-732 - Script-Fassade umgesetzt und Reviewkorrekturen
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Umsetzung laut Bericht: Gebrandete Observer/Record-Fassaden,
+  private primitive Record-Uebertragung, Promise-FIFO-Koordinator und
+  scoped native Publikationsvorpruefung sind implementiert. Keine
+  separate Queue oder CLR-Fassaden. Der erste Script-Testlauf scheiterte
+  mit drei API-Abwesenheitsfehlern; danach bestanden 14 Observer-Tests
+  und weitere fokussierte Regressionen.
+- Direkt verifiziert: Zwischenstand mit 337 DOM- und 583
+  Scripting-Tests bestanden. Noch kein abschliessender Volltest oder
+  Smoke-Nachweis dieses Inkrements.
+- Review: NEEDS_REVISION. Object.prototype.get/set kann neue Array-
+  Property-Deskriptoren beeinflussen, sodass Record-Materialisierung nach
+  nativer Queue-Leerung fehlschlaegt. Ausserdem wurde ein primitiver
+  String als attributeFilter-Sequenz akzeptiert; der lokale Web-IDL-
+  Algorithmus verlangt zuerst Object.
+- Folgeauftrag: Null-Prototyp-Deskriptoren fuer neue Snapshotpfade und
+  Regressionstests, korrekte Sequence-Konversion sowie Dokumentations-
+  korrekturen vor erneuter Validierung. Native/unscoped Scheduling-
+  Grenzen sind ausdruecklich abzugrenzen; breitere Integration bleibt
+  Phase 3. Keine Staging-/Commitfreigabe fuer den Zwischenstand.
+- Quellen: Aktuelle Implementierungs-/Reviewberichte;
+  [DomBindings](../src/Engine/Engine.Scripting/DomBindings.cs),
+  [Web IDL](../specs/cache/webidl.html#js-to-sequence),
+  [Script-Tests](../tests/Engine.Scripting.Tests/ScriptMutationObserverTests.cs)
+  und KP-731.
+
+### KP-733 - Reviewkorrekturen bestaetigt und Deadline-Rerun
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Umsetzung laut Bericht: Null-Prototyp-Deskriptoren fuer neue
+  Record-/NodeList-Snapshots, Schutz gegen numerische Array-Setter und
+  Object.prototype.get/set/value; Filter-Sequenzkonversion prueft Object
+  vor Iteratorzugriff und akzeptiert weiterhin boxed String. Die neuen
+  Regressionen scheiterten zuerst und bestanden nach Korrektur.
+- Belegt laut Bericht: 17 Observer-, 57 Query- und sieben Scheduler-Tests,
+  Solution-Build mit null Warnungen/Fehlern und Formatpruefung bestanden.
+  Das erneute read-only Review meldete APPROVED ohne neue Befunde.
+- Direkt verifiziert: Der finale serialisierte Volltest bestand in 13
+  Projekten, darunter 337 DOM- und 586 Scripting-Tests. Browser meldete
+  1.448 Erfolge und einen Fehler:
+  InlineScriptTests.NativeMicrotasksRunBetweenScriptsAndFeedRetainedPagePixels
+  mit process=true, V8 execution deadline exceeded; isolate invalidated.
+  Insgesamt 18.426 gemeldete Erfolge und ein Fehler, Exitcode 1.
+- Direkt verifiziert: Fokussierter Rerun derselben Methode bestand in
+  beiden Varianten (2/2). Die Ursache des zeitabhaengigen Fehlers ist damit
+  nicht bewiesen; weder Deadline noch Test wurden abgeschwaecht.
+- Status: Abschliessende volle Formatpruefung, beide V8-Smokes und erneuter
+  Volltest vor Commit-Gate ausstehend. Deferred-Register und genehmigter
+  Gesamtplan beschreiben jetzt die bounded Script-Fassade und die
+  ausdruecklich noch offene native-input Scheduling-Integration.
+- Quellen: Aktuelle Review-/Toolnachweise;
+  [Script-Tests](../tests/Engine.Scripting.Tests/ScriptMutationObserverTests.cs),
+  [Browser-Test](../tests/VisualWeb.Browser.Tests/InlineScriptTests.cs)
+  und KP-732.
+
+### KP-734 - Script-Observer-Phase 2 validiert
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Abgeschlossen: Native gemeinsame Observer-Retention und Snapshot-
+  Vorpruefung, gebrandete Script-Observer/Records, Optionskonversion,
+  private Promise-FIFO-Notifications und pre-write Scheduling-Guards.
+  64 Observer pro Host, 65.536 aggregierte native Retention-Einheiten und
+  bestehende gemeinsame Taskbudgets gelten. Native Callback-/Record-
+  Objekte werden nicht auf Script-Fassaden veroeffentlicht.
+- Scope: Notifications fuer Script-Bridge-Mutationen; native/unscoped
+  Writes sammeln native Records ohne automatische JS-Notification.
+  Callbackfehler invalidieren den Task statt Report-and-Continue.
+  Native-input Scheduling und breitere Lifecycle-Integration bleiben
+  Phase 3; kein voller Observer- oder Web-IDL-Konformitaetsanspruch.
+- Direkt verifiziert: Abschliessender serialisierter
+  `dotnet test VisualWeb.slnx --no-build --no-restore -m:1`
+  bestand in allen 14 Projekten mit 18.427 gemeldeten Erfolgen, darunter
+  337 DOM- und 586 Scripting-Tests. Der Fehler des ersten Laufs ist
+  in KP-733 dokumentiert, nicht verschwiegen oder durch Deadline-
+  Anpassung verdeckt. Zwei Browser-Skip-Meldungen stehen weiterhin null
+  gezaehlten Skips gegenueber.
+- Direkt verifiziert: Volle Solution-Formatpruefung, lokaler V8Smoke und
+  required-confined V8Smoke mit dem gepinnten Font bestanden.
+  Solution-Build mit null Warnungen/Fehlern und fokussierte Red/Green-
+  Nachweise stammen aus dem Implementierungsbericht. Read-only Re-Review:
+  APPROVED, beide urspruenglichen Befunde adressiert.
+- Dokumentation: Deferred-Register, Gesamtplan, Standards-Inventar,
+  owning Guides und READMEs beschreiben den exakten bounded Scope;
+  rough HTML/DOM-Prozentwerte bleiben unveraendert. Phase-2-Bericht
+  gespeichert. Keine native Windows-/arm64-Validierung hinzugekommen.
+- Status: Bereit fuer Staging und Commit-Gate, kein automatischer
+  weiterer Commit/Push oder Beginn von Phase 3 in diesem Turn.
+- Quellen: Aktuelle Tool-/Reviewnachweise;
+  [Phase-2-Bericht](../plans/script-mutation-observer-phase-2-complete.md),
+  [Script-Tests](../tests/Engine.Scripting.Tests/ScriptMutationObserverTests.cs),
+  [native Gruppentests](../tests/Engine.Dom.Tests/MutationObserverGroupTests.cs)
+  und KP-733.

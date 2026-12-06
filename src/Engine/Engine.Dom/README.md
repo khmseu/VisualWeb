@@ -147,6 +147,15 @@ precede publication; scans and filter work consume the mutation work budget.
 Typed observer instances retain their own per-type queue order and cannot
 reconstruct cross-type order after separate drains.
 
+`DomMutationObserverGroup` optionally retains up to 64 unified observers for
+its lifetime and shares one 65,536-unit retention ceiling across their queues.
+Each transaction checks the aggregate of all matching records before writing;
+drain, checkpoint and disconnect release their respective units. Disposing the
+group disconnects its observers, which cannot subsequently be re-registered.
+This helper does not schedule notifications or add a script API.
+`SnapshotRecords` copies the current native queue without draining it or
+removing transients, allowing a caller to preflight a subsequent transfer.
+
 The unified observer exposes `NotificationCheckpoint` and
 `NotificationCheckpointCancellable` as explicit per-observer notification
 boundaries, returning and draining a stable snapshot even when empty. These do

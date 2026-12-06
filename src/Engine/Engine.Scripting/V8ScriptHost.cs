@@ -121,15 +121,16 @@ public sealed class V8ScriptHost : IDisposable
                 })()
                 """);
             if (enableEvents) { events = (ScriptObject)engine.Evaluate(EventBindings.Bootstrap); }
+            if (enableMicrotasks) { microtasks = (ScriptObject)engine.Evaluate(MicrotaskBindings.Bootstrap); }
             if (document is not null)
             {
                 dom = new(document, documentUrl, documentBaseUrlProvider,
-                    documentFallbackBaseUrl ?? documentUrl);
-                engine.AddHostObject("__visualwebDom", new Func<string, int, int, int, string, string, string>(dom.Invoke));
+                    documentFallbackBaseUrl ?? documentUrl, enableMicrotasks);
+                engine.AddHostObject("__visualwebDom", new Func<string, int, int, int, string, string, int, string>(dom.InvokeScript));
                 using var installDom = (ScriptObject)engine.Evaluate(DomBindings.Bootstrap);
                 using var installClasses = (ScriptObject)engine.Evaluate(ClassTokenBindings.Bootstrap);
                 wrapNode = installDom.InvokeAsFunction(events, documentLifecycle, installClasses, documentUrl?.Href,
-                    documentBaseUrlProvider is not null) as ScriptObject
+                    documentBaseUrlProvider is not null, microtasks) as ScriptObject
                     ?? throw new InvalidOperationException("DOM bootstrap did not return its private wrapper lookup.");
                 traversalFilterInvoker = wrapNode.GetProperty("invokeTraversalFilter") as ScriptObject
                     ?? throw new InvalidOperationException("DOM bootstrap did not return its private traversal filter callback.");
@@ -141,7 +142,6 @@ public sealed class V8ScriptHost : IDisposable
                         : throw new InvalidOperationException("Private traversal filter returned a non-primitive result.");
                 });
             }
-            if (enableMicrotasks) { microtasks = (ScriptObject)engine.Evaluate(MicrotaskBindings.Bootstrap); }
             if (enableDocumentLifecycle) { moduleCompletion = (ScriptObject)engine.Evaluate(ModuleEvaluationBindings.Bootstrap); }
         }
         catch { moduleCompletion?.Dispose(); traversalFilterInvoker?.Dispose(); wrapNode?.Dispose(); urls.Dispose(); dom?.Dispose(); engine.Dispose(); throw; }

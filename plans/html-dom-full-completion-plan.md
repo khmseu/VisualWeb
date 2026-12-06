@@ -170,7 +170,8 @@ record of its completed, bounded scope.
      Stringification uses the
      shared traversal/text budgets and a 65,536 UTF-16-unit output limit. It shares operation-wide cancellable
      mutation preflight and wrapper identity/ownership guards. Other Range
-     operations, script MutationObserver and DOMException objects remain deferred.
+     operations and DOMException objects remain deferred; the bounded observer
+     increment is described below.
      See the cached DOM Standard
      [Traversal](../specs/cache/dom.html#traversal),
      [NodeFilter](../specs/cache/dom.html#interface-nodefilter),
@@ -234,15 +235,15 @@ record of its completed, bounded scope.
      logical journal entries through normalization, Range, fragment and move
      operations; per-type observer queues remain independent. Old values are
      opt-in, publication remains all-or-nothing, and existing work, cancellation,
-     ownership and caught-quota failure behavior is preserved. None is script
-     `MutationObserver` or callback delivery. Other Range content operations,
-     remaining Range members and script MutationObserver require separate
+     ownership and caught-quota failure behavior is preserved. This native
+     prerequisite alone does not schedule script delivery. Other Range content operations,
+     remaining Range members and full observer integration require separate
      increments; no full Range or DOM conformance is claimed.
      Native direct-target registrations now optionally select record kinds,
      exact stored attribute names and independent attribute/CharacterData old
      values. Filters are copied and bounded; invalid or cancelled replacement
      preserves options and queued records. Legacy registration remains unchanged.
-     Script APIs, namespaces and delivery remain deferred.
+     Namespaces and full observer conformance remain deferred.
      The unified native observer now has an explicit per-observer notification
      checkpoint, separate from `TakeRecords`, with a cancellable, atomic queue
      snapshot/drain even when empty. The mutation journal now
@@ -256,8 +257,18 @@ record of its completed, bounded scope.
      per-observer record deduplication and independent old-value/filter
      selection. `TakeRecords` preserves transients; checkpoint, disconnect
      and reobserve perform the appropriate cleanup. Attributes use the same
-     matching outside mutation plans. No script observer, scheduling or
-     callback delivery is introduced.
+     matching outside mutation plans.
+     The [approved script-observer increment](script-mutation-observer-plan.md)
+     adds branded MutationObserver/MutationRecord facades only for document
+     hosts with microtasks. Script-originated bridge mutations queue private
+     Promise-FIFO notifications, with creation-order pending snapshots and
+     per-observer record/transient drains. Native groups enforce 64 lifetime
+     observers and 65,536 aggregate retained units; pre-write scheduling
+     guards and existing task budgets apply. Callback failures invalidate the
+     task instead of implementing report-and-continue. Phase 3 still covers
+     trusted browser/native-input scheduling and broader lifecycle/resource
+     integration. Unscoped native mutations retain records but do not
+     automatically enqueue script delivery; no full conformance is claimed.
      Range extraction now journals recursive temporary subfragments and their
      insertion into partial ancestor clones in logical order, independently of
      physical staging. The bounded set above does not claim complete chronology

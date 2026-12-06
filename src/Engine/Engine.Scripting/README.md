@@ -21,11 +21,22 @@ executes no page scripts by default. PageRendering's phase-11d opt-in composes
 these APIs for post-parse inline classics, not HTML scheduling. Full Web IDL
 and event loops remain deferred. Phase 11f optionally installs bounded native
 queueMicrotask with Promise FIFO ordering and verified per-script checkpoints.
-Its private controller supports task-scoped reserve/commit/cancel for future
+Its private controller supports task-scoped reserve/commit/cancel for
 mutation notifications, sharing the same pending/total quotas and failure
-latch; it is not wired to DOM or exposed to pages. This does not implement
-MutationObserver. Committed jobs cannot be refunded and outstanding reservations
+latch; it is captured privately by the DOM bootstrap, not exposed to pages.
+Committed jobs cannot be refunded and outstanding reservations
 prevent a clean task checkpoint.
+Document hosts with microtasks expose bounded MutationObserver/MutationRecord
+facades backed by native unified queues. Options, old values, subtree/transients,
+static NodeLists and per-observer notification checkpoints are supported;
+notifications use creation-order snapshots and the native Promise FIFO. The
+host retains at most 64 observers and 65,536 aggregate record units. Scheduling
+and retention are preflighted before matching writes; callbacks and record
+transfers share task budgets. Callback exceptions invalidate the task rather
+than report and continue. No persistent event loop or full conformance is implied.
+Phase 2 schedules notifications for script-originated bridge mutations only;
+unscoped native mutations retain records without automatically scheduling
+JavaScript delivery. Phase 3 trusted browser/native-input integration is deferred.
 One execution shares its deadline/DOM budget across all callbacks; task failures
 invalidate the host. Inline pages enable it under the existing script opt-in,
 then retain the idle host for bounded trusted page-event dispatch, including type=button clicks
@@ -122,8 +133,7 @@ inserted scripts remain inert, and Trusted Types are unsupported.
 Range registration and
 iterator-aware mutations share the private primitive-only bridge's bounded
 work, identity, ownership, cancellation/deadline and failure-latching rules.
-Other Range content operations and members, DOMException objects, and
-MutationObserver remain deferred.
+Other Range content operations and members and DOMException objects remain deferred.
 The current increment exposes a bounded script-facing TreeWalker over native
 DomTreeWalker: all seven navigation methods, readonly root/whatToShow/filter
 and settable currentNode, with live owner-checked node wrappers. Filters may be
@@ -166,7 +176,7 @@ are reserved together before publication, and caught resource failures inside
 filters prevent publication and latch task failure. Already completed callback
 mutations are not rolled back. Disposal clears retention and the private invoker.
 No new CLR bridge is exposed. Full generated Web IDL/DOMException objects,
-other Range operations and MutationObserver remain deferred; the bounded
+other Range operations remain deferred; the bounded
 script Range subset is described above. See the cached DOM Standard
 [Traversal](../../../specs/cache/dom.html#traversal),
 [NodeFilter](../../../specs/cache/dom.html#interface-nodefilter) and

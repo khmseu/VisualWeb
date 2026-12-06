@@ -555,7 +555,7 @@ and resulting boundary identity before its atomic commit. The host retains
 ranges strongly only for their bounded lifetime; native registry links are
 weak. Contextual fragments use bounded context-sensitive HTML parsing;
 inserted scripts remain inert and Trusted Types are unsupported. Other content
-operations and unlisted Range operations, plus MutationObserver, remain deferred.
+operations and unlisted Range operations remain deferred.
 DOMException objects, generated Web IDL and unsupported node representations
 are not implied. No conformance claim beyond the documented subset is made.
 Attribute, CDATA, entity and notation nodes are not represented
@@ -649,8 +649,8 @@ with immutable projected parent-to-root ancestry. Suppressed removals remain
 visible in this internal stream, including replacement's adoption/removal,
 fragment-drain, insertion and grouped-record sequence; replace-all and
 normalization share the same representation. Unified observer preflight consumes
-the event stream for subtree matching and transient registration projection;
-callbacks, microtask delivery and script observation remain unsupported.
+the event stream for subtree matching and transient registration projection.
+The optional script facade uses these native queues for finite-task delivery.
 
 Each child-list observer is limited to 64 targets, 256 queued records and 65,536
 retained node references (record targets, added/removed nodes and sibling
@@ -723,6 +723,11 @@ record. Script-side quota failures latch the task when caught. `Disconnect` and
 `TakeRecords` release queued retention. This native facility is not DOM
 `MutationObserver` conformance.
 
+An optional native `DomMutationObserverGroup` retains at most 64 observers for
+its lifetime and preflights a shared, downward-adjustable 65,536-unit limit
+across their queues. Drains, checkpoints, disconnect and group disposal release
+retention. It does not expose a script API or schedule delivery.
+
 `NotificationCheckpoint` (or its cancellable variant) is an explicit,
 per-observer native notification boundary. It returns a stable ordered queue
 snapshot and releases queued retention even when the queue is empty, without
@@ -738,7 +743,13 @@ registration starts normally. No pending-list scheduling is implied.
 Child and attribute collections have read-only public views; node/data/attribute
 mutations remain explicit. These objects are **not thread-safe** and must not be
 shared between tabs, passed over IPC or treated as security principals.
-Script `MutationObserver`, native event machinery, remaining Range content operations and other
+The optional script MutationObserver facade and its finite Promise-FIFO
+notification semantics are documented in [scripting](scripting.md#bounded-mutationobserver);
+the native group alone does not schedule callbacks.
+Phase 2 notifications are scheduled by script-originated bridge mutations only;
+unscoped native writes retain records without automatically scheduling script
+delivery. Phase 3 trusted browser/native-input integration remains deferred.
+Full MutationObserver conformance, native event machinery, remaining Range content operations and other
 unlisted Range script bindings, shadow DOM, namespace-aware APIs, most special
 element behavior and full generated Web IDL are deferred. Additional
 table/select template algorithms remain unsupported.
@@ -891,7 +902,7 @@ nodes and merge adjacent runs into the first nonempty identity, preserving
 detached node data/ownership. The iterative native plan preflights the entire
 subtree before mutation; the script bridge supplies finite traversal/storage
 and shared text-work limits. Native Range endpoints are repaired during
-normalization; script `MutationObserver` remains deferred.
+normalization; the bounded script MutationObserver facade also observes these edits.
 Phase 11p adds native/script structural equality: exact interface payloads,
 unordered attributes and ordered child trees. Native comparisons can span
 documents; script comparisons preserve single-document ownership and preflight

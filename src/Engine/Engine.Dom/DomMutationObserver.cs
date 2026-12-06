@@ -94,6 +94,7 @@ public sealed class DomMutationObserver
     private readonly int maxRecords;
     private readonly int maxRetainedUnits;
     private long retainedUnits;
+    internal DomMutationObserverGroup? Group { get; }
 
     public DomMutationObserver(int maxRegistrations = RegistrationLimit, int maxRecords = RecordLimit,
         int maxRetainedUnits = RetainedUnitLimit)
@@ -105,6 +106,9 @@ public sealed class DomMutationObserver
         this.maxRecords = maxRecords;
         this.maxRetainedUnits = maxRetainedUnits;
     }
+
+    internal DomMutationObserver(DomMutationObserverGroup group) : this()
+        => Group = group;
 
     /// <summary>Observe direct mutations to a target; old values are opt-in for attributes and CharacterData.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-mutationobserver-observe"/>.</remarks>
@@ -132,6 +136,7 @@ public sealed class DomMutationObserver
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(options);
+        Group?.CheckActive();
         cancellationToken.ThrowIfCancellationRequested();
         if ((!options.Attributes && !options.CharacterData && !options.ChildList)
             || (!options.Attributes && (options.AttributeOldValue || options.AttributeFilter is not null))
@@ -183,7 +188,22 @@ public sealed class DomMutationObserver
         foreach (var (target, registration) in registrations) { target.MutationObservers.Remove(registration); }
         registrations.Clear();
         records.Clear();
+        Group?.Release(retainedUnits);
         retainedUnits = 0;
+    }
+
+    /// <summary>Copy the current queue without draining it or removing transient registrations.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#mutation-observers"/>.
+    /// The caller can preflight a transfer before performing a separate drain.</remarks>
+    public IReadOnlyList<DomMutationRecord> SnapshotRecords() => SnapshotRecordsCancellable(default);
+
+    /// <summary>Copy the queue with cancellation checked before returning.</summary>
+    public IReadOnlyList<DomMutationRecord> SnapshotRecordsCancellable(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = Array.AsReadOnly(records.ToArray());
+        cancellationToken.ThrowIfCancellationRequested();
+        return result;
     }
 
     /// <summary>Return and clear a stable snapshot of all record types in their shared queue order.</summary>
@@ -196,6 +216,7 @@ public sealed class DomMutationObserver
         var result = Array.AsReadOnly(records.ToArray());
         cancellationToken.ThrowIfCancellationRequested();
         records.Clear();
+        Group?.Release(retainedUnits);
         retainedUnits = 0;
         return result;
     }
@@ -220,6 +241,7 @@ public sealed class DomMutationObserver
         cancellationToken.ThrowIfCancellationRequested();
         RemoveTransients(null);
         records.Clear();
+        Group?.Release(retainedUnits);
         retainedUnits = 0;
         return result;
     }
@@ -278,6 +300,7 @@ public sealed class DomMutationObserver
     {
         records.Add(record);
         retainedUnits += record.RetainedUnits;
+        Group?.Add(this, record.RetainedUnits);
     }
 
     private static DomMutationObserverLimitException Limit()

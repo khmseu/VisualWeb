@@ -614,6 +614,10 @@ public abstract partial class DomNode
                 Budget.Consume();
                 observer.Prepare(total.Count, total.Units);
             }
+            if (mutationObserverTotals.Count != 0)
+            {
+                DomMutationObserverGroup.CheckShared(mutationObserverTotals.Select(entry => (entry.Key, entry.Value.Units)));
+            }
             foreach (var (observer, count) in transientTotals)
             {
                 Budget.Consume();

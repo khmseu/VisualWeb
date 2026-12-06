@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using VisualWeb.Core.Url;
 using VisualWeb.Engine.Css;
 using VisualWeb.Engine.Dom;
@@ -74,6 +75,8 @@ internal sealed class DomBindings : IDisposable
     private readonly List<DomNodeIterator> iterators = [];
     private readonly List<DomRange> ranges = [];
     private readonly List<DomStaticRange> staticRanges = [];
+    private readonly DomMutationObserverGroup? mutationObservers;
+    private readonly List<DomMutationObserver> observerList = [];
     // One private filter invoker: walker keys are nonnegative, iterator keys
     // are -(native iterator identity + 1). No callback object leaves V8.
     private Func<int, string, int>? invokeTraversalFilter;
@@ -96,12 +99,13 @@ internal sealed class DomBindings : IDisposable
 
     internal DomBindings(DomDocument document, BrowserUrl? documentUrl,
         Func<CancellationToken, Action<string>, BrowserUrl?>? documentBaseUrlProvider,
-        BrowserUrl? documentFallbackBaseUrl)
+        BrowserUrl? documentFallbackBaseUrl, bool enableMutationObservers)
     {
         this.document = document;
         this.documentUrl = documentUrl;
         this.documentFallbackBaseUrl = documentFallbackBaseUrl;
         this.documentBaseUrlProvider = documentBaseUrlProvider;
+        if (enableMutationObservers) { mutationObservers = new DomMutationObserverGroup(); }
         lock (Owners)
         {
             if (Owners.TryGetValue(document, out _)) { throw new InvalidOperationException("Document already belongs to a V8 host."); }
@@ -123,6 +127,16 @@ internal sealed class DomBindings : IDisposable
         => invokeTraversalFilter = invoker ?? throw new ArgumentNullException(nameof(invoker));
 
     internal string Invoke(string operation, int handle, int other, int reference, string name, string value)
+        => InvokeCore(operation, handle, other, reference, name, value);
+
+    internal string InvokeScript(string operation, int handle, int other, int reference, string name, string value, int schedulingAvailable)
+    {
+        using var scope = mutationObservers?.BeginPublicationScope(schedulingAvailable != 0);
+        var result = InvokeCore(operation, handle, other, reference, name, value);
+        return (scope?.PublishedIndices() ?? "") + "|" + result;
+    }
+
+    private string InvokeCore(string operation, int handle, int other, int reference, string name, string value)
     {
         var cursorTask = iterators.Count != 0 || ranges.Count != 0
             || operation is "iterator-create" or "range-create";
@@ -139,6 +153,11 @@ internal sealed class DomBindings : IDisposable
             var result = operation switch
             {
                 "lookup" => Lookup(value),
+                "observer-create" => CreateMutationObserver(),
+                "observer-filter-limit" => throw new DomMutationObserverLimitException("DOM mutation observer filter limit exceeded."),
+                "observer-observe" => ObserveMutation(handle, other, reference, value),
+                "observer-disconnect" => DisconnectMutation(handle),
+                "observer-take" or "observer-notify" => SnapshotMutation(handle, operation == "observer-notify"),
                 "query-first" or "query-all" or "matches" or "closest" => Query(operation, Node(handle), value),
                 "title-get" => Observe(Title()),
                 "title-set" => SetTitle(value),
@@ -259,6 +278,7 @@ internal sealed class DomBindings : IDisposable
             // dedicated handlers independently of cursor existence.
             if (cursorTask || operation.StartsWith("walker-", StringComparison.Ordinal)
                 || operation.StartsWith("static-range-", StringComparison.Ordinal)
+                || operation.StartsWith("observer-", StringComparison.Ordinal)
                 || exception.Message == "DOM traversal execution deadline exceeded.")
             { traversalFailure ??= exception.Message; }
             return "error:" + exception.Message;
@@ -1146,8 +1166,125 @@ internal sealed class DomBindings : IDisposable
     }
     public void Dispose()
     {
+        mutationObservers?.Dispose();
+        observerList.Clear();
         lock (Owners) { Owners.Remove(document); }
         identities.Clear(); nodes.Clear(); walkers.Clear(); iterators.Clear(); ranges.Clear(); staticRanges.Clear(); invokeTraversalFilter = null;
+    }
+
+    private DomMutationObserver MutationObserver(int id)
+        => id >= 0 && id < observerList.Count ? observerList[id]
+            : throw new InvalidOperationException("Invalid private observer identity.");
+
+    private string CreateMutationObserver()
+    {
+        var group = mutationObservers ?? throw new InvalidOperationException("Mutation observers are unavailable.");
+        var id = observerList.Count;
+        var result = Observe(id.ToString(CultureInfo.InvariantCulture))!;
+        var observer = group.CreateObserver();
+        observerList.Add(observer);
+        return result;
+    }
+
+    private string ObserveMutation(int id, int target, int flags, string filter)
+    {
+        string[]? names = null;
+        if ((flags & 64) != 0)
+        {
+            var parsed = new List<string>();
+            var offset = 0;
+            while (offset < filter.Length)
+            {
+                iteratorWork.Consume();
+                var separator = filter.IndexOf(':', offset);
+                if (separator < 0 || !int.TryParse(filter.AsSpan(offset, separator - offset),
+                    NumberStyles.None, CultureInfo.InvariantCulture, out var length)
+                    || length < 0 || length > filter.Length - separator - 1)
+                { throw new InvalidOperationException("Invalid private observer filter."); }
+                parsed.Add(filter.Substring(separator + 1, length));
+                offset = separator + 1 + length;
+            }
+            names = parsed.ToArray();
+        }
+        MutationObserver(id).ObserveWithOptionsCancellable(Node(target), new DomMutationObserverOptions
+        {
+            Attributes = (flags & 1) != 0,
+            CharacterData = (flags & 2) != 0,
+            ChildList = (flags & 4) != 0,
+            Subtree = (flags & 8) != 0,
+            AttributeOldValue = (flags & 16) != 0,
+            CharacterDataOldValue = (flags & 32) != 0,
+            AttributeFilter = names
+        }, cancellation);
+        return "";
+    }
+
+    private string DisconnectMutation(int id)
+    {
+        MutationObserver(id).Disconnect();
+        return "";
+    }
+
+    private string SnapshotMutation(int id, bool notification)
+    {
+        var observer = MutationObserver(id);
+        var records = observer.SnapshotRecordsCancellable(cancellation);
+        var candidates = new List<DomNode>();
+        foreach (var record in records)
+        {
+            iteratorWork.Consume();
+            candidates.Add(record.Target);
+            if (record.ChildListRecord is { } child)
+            {
+                foreach (var node in child.AddedNodes) { iteratorWork.Consume(); candidates.Add(node); }
+                foreach (var node in child.RemovedNodes) { iteratorWork.Consume(); candidates.Add(node); }
+                if (child.PreviousSibling is { } previous) { candidates.Add(previous); }
+                if (child.NextSibling is { } next) { candidates.Add(next); }
+            }
+        }
+        var reserved = ReserveRangeIdentities(candidates);
+        string Id(DomNode? node)
+        {
+            if (node is null) { return ""; }
+            if (node == document) { return "0:9"; }
+            return WrapperIdentity(identities.TryGetValue(node, out var identity)
+                ? identity : nodes.Count + reserved.IndexOf(node) + 1, node);
+        }
+        var data = records.Select(record =>
+        {
+            var type = record.Type == DomMutationRecordType.Attributes ? "attributes"
+                : record.Type == DomMutationRecordType.CharacterData ? "characterData" : "childList";
+            var added = record.ChildListRecord is { } child ? string.Join(',', child.AddedNodes.Select(Id)) : "";
+            var removed = record.ChildListRecord is { } list ? string.Join(',', list.RemovedNodes.Select(Id)) : "";
+            return "{\"type\":" + JsonText(type) + ",\"target\":" + JsonText(Id(record.Target))
+                + ",\"added\":" + JsonText(added) + ",\"removed\":" + JsonText(removed)
+                + ",\"previous\":" + JsonText(Id(record.ChildListRecord?.PreviousSibling))
+                + ",\"next\":" + JsonText(Id(record.ChildListRecord?.NextSibling))
+                + ",\"name\":" + JsonText(record.AttributeRecord?.AttributeName)
+                + ",\"old\":" + JsonText(record.AttributeRecord?.OldValue ?? record.CharacterDataRecord?.OldValue)
+                + "}";
+        });
+        var result = "[" + string.Join(',', data) + "]";
+        Budget(result);
+        CheckWalkerDeadline();
+        CommitRangeIdentities(candidates, reserved);
+        if (notification) { observer.NotificationCheckpointCancellable(cancellation); }
+        else { observer.TakeRecordsCancellable(cancellation); }
+        return result;
+    }
+
+    private static string JsonText(string? value)
+    {
+        if (value is null) { return "null"; }
+        var result = new StringBuilder(value.Length + 2).Append('"');
+        foreach (var character in value)
+        {
+            if (character is '"' or '\\') { result.Append('\\').Append(character); }
+            else if (character < 0x20 || char.IsSurrogate(character))
+            { result.Append("\\u").Append(((int)character).ToString("X4", CultureInfo.InvariantCulture)); }
+            else { result.Append(character); }
+        }
+        return result.Append('"').ToString();
     }
 
     private string CreateStaticRange(int start, int end, string startOffset, string endOffset)
@@ -1479,7 +1616,7 @@ internal sealed class DomBindings : IDisposable
     }
 
     internal const string Bootstrap = """
-        ((events, lifecycle, installClasses, documentUrl, hasBaseUrlProvider) => {
+        ((events, lifecycle, installClasses, documentUrl, hasBaseUrlProvider, microtasks) => {
             const bridge = globalThis.__visualwebDom;
             delete globalThis.__visualwebDom;
             const apply = Function.prototype.call.bind(Function.prototype.call);
@@ -1487,6 +1624,17 @@ internal sealed class DomBindings : IDisposable
             const string = String, charCodeAt = String.prototype.charCodeAt;
             const TypeErrorCtor = TypeError, SyntaxErrorCtor = SyntaxError;
             const create = Object.create, define = Object.defineProperty, freeze = Object.freeze;
+            // Snapshot publication must not consult inherited descriptor fields.
+            const defineSnapshotValue = (target, key, value, mutable = false) => {
+                const descriptor = create(null);
+                descriptor.value = value; descriptor.enumerable = true;
+                descriptor.writable = descriptor.configurable = mutable;
+                define(target, key, descriptor);
+            };
+            const jsonParse = JSON.parse;
+            const tryReserve = microtasks && microtasks.tryReserve;
+            let notificationQueued = false, reservation = null, callDepth = 0, notifyMutations;
+            const pendingObservers = create(null), observerState = create(null);
             const map = new Map(), brands = new WeakMap(), elementBrands = new WeakMap(), parentBrands = new WeakMap(),
                 characterBrands = new WeakMap(), textBrands = new WeakMap(), instructionBrands = new WeakMap(),
                 childBrands = new WeakMap(), doctypeBrands = new WeakMap(), hyperlinkBrands = new WeakMap(),
@@ -1533,7 +1681,35 @@ internal sealed class DomBindings : IDisposable
             ]) define(nodeFilter, name, {value, enumerable: true});
             define(globalThis, 'NodeFilter', {value: freeze(nodeFilter), enumerable: true});
             const call = (operation, handle, value = '', other = -1, reference = -1, name = '') => {
-                const result = bridge(operation, handle, other, reference, name, value);
+                if (tryReserve && callDepth === 0 && !notificationQueued) reservation = tryReserve();
+                ++callDepth;
+                let result;
+                try {
+                    result = bridge(operation, handle, other, reference, name, value,
+                        notificationQueued || reservation !== null ? 1 : 0);
+                    const separator = apply(indexOf, result, '|');
+                    const dirty = apply(slice, result, 0, separator);
+                    result = apply(slice, result, separator + 1);
+                    if (dirty) {
+                        let start = 0;
+                        while (start < dirty.length) {
+                            let end = apply(indexOf, dirty, ',', start);
+                            if (end < 0) end = dirty.length;
+                            pendingObservers[+apply(slice, dirty, start, end)] = true;
+                            start = end + 1;
+                        }
+                        if (!notificationQueued) {
+                            notificationQueued = true;
+                            reservation.commit(notifyMutations);
+                            reservation = null;
+                        }
+                    }
+                } finally {
+                    if (--callDepth === 0 && reservation !== null) {
+                        reservation.cancel();
+                        reservation = null;
+                    }
+                }
                 if (result[0] === 'n') return null;
                 if (result[0] === 's') throw new SyntaxErrorCtor(apply(slice, result, 7));
                 if (result[0] === 'u') throw new TypeErrorCtor('Unsupported HTML: ' + apply(slice, result, 12));
@@ -1876,13 +2052,113 @@ internal sealed class DomBindings : IDisposable
                         const node = wrap(apply(slice, text, offset, end));
                         const i = items.length;
                         items[items.length++] = node;
-                        define(result, i, {value: node, enumerable: true});
+                        defineSnapshotValue(result, i, node);
                         offset = end + 1;
                     }
                 }
                 apply(brandSet, lists, result, items);
                 return freeze(result);
             };
+            if (microtasks) {
+                const observerBrands = new WeakMap(), recordBrands = new WeakMap();
+                const recordPrototype = create(null);
+                const observerBrand = receiver => {
+                    const state = apply(brandGet, observerBrands, receiver);
+                    if (state === undefined) throw new TypeErrorCtor('Illegal MutationObserver receiver');
+                    return state;
+                };
+                const recordBrand = receiver => {
+                    const state = apply(brandGet, recordBrands, receiver);
+                    if (state === undefined) throw new TypeErrorCtor('Illegal MutationRecord receiver');
+                    return state;
+                };
+                for (const field of ['type', 'target', 'addedNodes', 'removedNodes',
+                    'previousSibling', 'nextSibling', 'attributeName', 'attributeNamespace', 'oldValue']) {
+                    define(recordPrototype, field, {enumerable: true, get() { return recordBrand(this)[field]; }});
+                }
+                freeze(recordPrototype);
+                const makeRecords = data => {
+                    const input = jsonParse(data), output = [];
+                    for (let i = 0; i < input.length; ++i) {
+                        const item = input[i], record = create(recordPrototype), values = create(null);
+                        values.type = item.type; values.target = wrap(item.target);
+                        values.addedNodes = nodeList(item.added); values.removedNodes = nodeList(item.removed);
+                        values.previousSibling = wrap(item.previous); values.nextSibling = wrap(item.next);
+                        values.attributeName = item.name; values.attributeNamespace = null; values.oldValue = item.old;
+                        apply(brandSet, recordBrands, record, values);
+                        defineSnapshotValue(output, i, record, true);
+                    }
+                    return output;
+                };
+                notifyMutations = () => {
+                    notificationQueued = false;
+                    const snapshot = create(null);
+                    for (let i = 0; i < 64; ++i) {
+                        if (pendingObservers[i]) { snapshot[i] = true; delete pendingObservers[i]; }
+                    }
+                    for (let i = 0; i < 64; ++i) if (snapshot[i]) {
+                        const state = observerState[i];
+                        const records = makeRecords(call('observer-notify', i));
+                        if (records.length) apply(state.callback, state.observer, records, state.observer);
+                    }
+                };
+                const MutationObserver = function(callback) {
+                    if (!new.target) throw new TypeErrorCtor('MutationObserver constructor requires new');
+                    required(arguments.length, 1);
+                    if (typeof callback !== 'function') throw new TypeErrorCtor('MutationObserver callback must be callable');
+                    const id = +call('observer-create', 0);
+                    const state = {id, callback, observer: this};
+                    apply(brandSet, observerBrands, this, state);
+                    observerState[id] = state;
+                };
+                const observerPrototype = MutationObserver.prototype;
+                define(observerPrototype, 'observe', {enumerable: true, value: function(target, options) {
+                    const state = observerBrand(this); required(arguments.length, 2);
+                    const targetId = brand(target);
+                    if (options == null) options = {};
+                    if (typeof options !== 'object' && typeof options !== 'function')
+                        throw new TypeErrorCtor('MutationObserver options must be a dictionary');
+                    const rawFilter = options.attributeFilter;
+                    let filter = '', filterPresent = rawFilter !== undefined, count = 0, characters = 0;
+                    if (filterPresent) {
+                        if (rawFilter === null || (typeof rawFilter !== 'object' && typeof rawFilter !== 'function'))
+                            throw new TypeErrorCtor('MutationObserver attributeFilter must be an object');
+                        for (const entry of rawFilter) {
+                            const text = `${entry}`;
+                            if (++count > 64 || (characters += text.length) > 4096)
+                                call('observer-filter-limit', state.id);
+                            filter += text.length + ':' + text;
+                        }
+                    }
+                    const rawAttributeOld = options.attributeOldValue;
+                    const rawAttributes = options.attributes;
+                    const rawCharacter = options.characterData;
+                    const rawCharacterOld = options.characterDataOldValue;
+                    const rawChild = options.childList;
+                    const rawSubtree = options.subtree;
+                    const attributeOld = !!rawAttributeOld, characterOld = !!rawCharacterOld;
+                    const attributes = rawAttributes === undefined ? rawAttributeOld !== undefined || filterPresent : !!rawAttributes;
+                    const character = rawCharacter === undefined ? rawCharacterOld !== undefined : !!rawCharacter;
+                    const child = !!rawChild;
+                    if ((!attributes && !character && !child) || (!attributes && (attributeOld || filterPresent)) ||
+                        (!character && characterOld)) throw new TypeErrorCtor('Invalid MutationObserver options');
+                    const flags = (attributes ? 1 : 0) | (character ? 2 : 0) | (child ? 4 : 0) |
+                        (rawSubtree ? 8 : 0) | (attributeOld ? 16 : 0) | (characterOld ? 32 : 0) |
+                        (filterPresent ? 64 : 0);
+                    call('observer-observe', state.id, filter, targetId, flags);
+                }});
+                define(observerPrototype, 'disconnect', {enumerable: true, value: function() {
+                    call('observer-disconnect', observerBrand(this).id);
+                }});
+                define(observerPrototype, 'takeRecords', {enumerable: true, value: function() {
+                    return makeRecords(call('observer-take', observerBrand(this).id));
+                }});
+                freeze(observerPrototype);
+                define(globalThis, 'MutationObserver', {value: MutationObserver, writable: true, configurable: true});
+                const MutationRecord = function() { throw new TypeErrorCtor('Illegal constructor'); };
+                MutationRecord.prototype = recordPrototype;
+                define(globalThis, 'MutationRecord', {value: MutationRecord, writable: true, configurable: true});
+            }
             const installQueries = target => {
                 define(target, 'querySelector', {enumerable: true, value: function(selectors) {
                     const id = parentBrand(this); required(arguments.length, 1);
