@@ -610,6 +610,16 @@ Normalisierung sind enthalten; Subtree und Microtask-Zustellung bleiben offen.
 Nach Korrektur der Arbeitsabrechnung bestanden laut Implementierungsbericht
 Build, Format, 314 DOM-Tests, Volltest mit 18.378 Erfolgen und beide V8-Smokes;
 zwei Browser-Skip-Meldungen blieben bestehen (KP-724).
+Die Chronologie wurde als `bd60ecc5` gepusht. Die anschliessende
+Subtree-Untersuchung endete ohne Codeaenderung: Transient-Registrierungen
+muessen transaktional ueber Journalereignisse und logische Range-Fragmente
+projiziert werden. Attributmutationen laufen separat; CharacterData behaelt
+alte Werte derzeit nur nach direkten Registrierungen. Diese Pfade muessen
+vor Subtree-Publikation konsistent integriert werden (KP-725).
+Klarstellung nach Nutzerhinweis: Die temporaere Registrierungsprojektion ist
+der beauftragte naechste Implementierungsanteil, kein neu nachgewiesener
+externer Blocker. KP-725 dokumentiert eine ohne Umsetzung beendete
+Untersuchung, nicht die Unmoeglichkeit der Integration (KP-726).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und

@@ -20661,3 +20661,44 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: [Journal](../src/Engine/Engine.Dom/DomMutationJournal.cs),
   [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
   [DOM Replace](../specs/cache/dom.html#concept-node-replace) und KP-723.
+
+### KP-725 - Subtree-Integration nach Chronologie
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen/pushen und bei sauberem Arbeitsbaum
+  fortsetzen.
+- Belegt: Die Chronologie wurde als `bd60ecc5` nach `origin/main` gepusht.
+  Der Hook pruefte 14 Dateien ohne Befund; der Arbeitsbaum war danach sauber.
+- Untersuchung: Die folgende Subtree-Implementierung wurde ohne
+  Codeaenderungen angehalten. Es fehlt die transaktionale Projektion
+  temporaerer Registrierungen ueber Journalereignisse und logische
+  Range-Fragmente sowie ihre gemeinsame Nutzung durch separate
+  Attributmutationen. CharacterData-Old-Value-Auswahl beruecksichtigt
+  momentan nur direkte Registrierungen; ein blosses Ancestor-Matching
+  wuerde alte Werte verlieren.
+- Offen: Gemeinsame Registrierungs-/Record-Vorpruefung mit projizierten
+  Transients, passender Old-Value-Erfassung und atomarer Publikation
+  spezifizieren und integrieren. Die vorhandene Chronologie ist Grundlage,
+  nicht allein ausreichende Subtree-Unterstuetzung.
+- Validierung: Laut Untersuchungsbericht DOM-Cache frisch; keine Builds,
+  Tests, Format- oder Smoke-Laeufe fuer diesen nicht implementierten Schritt.
+- Quellen: [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [Attribute](../src/Engine/Engine.Dom/DomElement.cs) und KP-724.
+
+### KP-726 - Blocker-Bezeichnung korrigiert
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerhinweis: Transaktionale temporaere Registrierungen waren doch gerade
+  der Gegenstand der laufenden Arbeit.
+- Klarstellung: Ja. Chronologie und Notification-Checkpoint sind bereits
+  implementierte Voraussetzungen; Registrierungsprojektion, Old-Value-Auswahl
+  und Attributintegration sind die noch zu implementierenden Arbeitsschritte.
+  Die Untersuchung in KP-725 hat keinen externen Blocker und keine
+  technische Unmoeglichkeit bewiesen. Die vorherige Formulierung als
+  Blocker war irrefuehrend; eine Untersuchung wurde statt der beauftragten
+  Umsetzung beendet.
+- Naechster Schritt: Einen konkreten integrierten Entwurf fuer transaktionale
+  Registrierungsprojektion und gemeinsame Record-Vorpruefung ausarbeiten und
+  umsetzen, statt die noch fehlende Implementierung selbst als Blocker
+  auszugeben. Dieser Turn klaert den Status; keine Codeaenderung.
+- Quelle: Aktuelle Unterhaltung, KP-724 und KP-725.
