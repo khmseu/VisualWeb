@@ -238,6 +238,11 @@ record of its completed, bounded scope.
      `MutationObserver` or callback delivery. Other Range content operations,
      remaining Range members and script MutationObserver require separate
      increments; no full Range or DOM conformance is claimed.
+     Native direct-target registrations now optionally select record kinds,
+     exact stored attribute names and independent attribute/CharacterData old
+     values. Filters are copied and bounded; invalid or cancelled replacement
+     preserves options and queued records. Legacy registration remains unchanged.
+     Script APIs, subtree, namespaces and delivery remain deferred.
 
 4. **Phase 4: Reveal and form interaction** — HDF-014 and HDF-013; high.
    - **Objective:** Add hidden-until-found ancestor reveal and `beforematch`,

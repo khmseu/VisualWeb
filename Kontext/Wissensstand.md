@@ -542,6 +542,16 @@ Solution-Build, DOM- und Scripting-Tests, lokaler V8-Smoke und der
 serialisierte Solution-Volltest mit 18.348 Erfolgen und zwei Skips.
 Unabhaengiges Review ohne Befund, HTML-Tests (7.918), vollstaendige
 Formatverifikation und required-confined V8-Smoke bestanden (KP-713).
+Die gemeinsame Queue wurde als `d66582a6` nach `origin/main` gepusht; danach
+war der Arbeitsbaum sauber. Das folgende native Direct-Target-Inkrement
+erlaubt pro Registrierung die Auswahl der Record-Arten, kopierte begrenzte
+Attributnamenfilter und unabhaengige Old-Value-Optionen. Die bisherige
+Registrierung bleibt kompatibel; Re-Registrierung ersetzt Optionen atomar
+und behaelt bereits gepufferte Records. Script-API, Subtree und Zustellung
+bleiben offen. Laut Implementierungsbericht bestanden Build, DOM 295,
+Scripting 560, Format, beide V8-Smokes und der serialisierte Volltest;
+zwei CPU-Drucktests meldeten Skip, obwohl die Zusammenfassung null Skips
+zaehlte. Das unabhaengige Review meldete keine Befunde (KP-714).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
@@ -582,7 +592,8 @@ Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-710](./Kontextprotokoll.md#kp-710---journal-im-review) und
 [KP-711](./Kontextprotokoll.md#kp-711---journal-gepusht) und
 [KP-712](./Kontextprotokoll.md#kp-712---native-child-list-beobachtung) und
-[KP-713](./Kontextprotokoll.md#kp-713---gemeinsame-native-observer-queue).
+[KP-713](./Kontextprotokoll.md#kp-713---gemeinsame-native-observer-queue) und
+[KP-714](./Kontextprotokoll.md#kp-714---native-observer-optionen).
 Siehe [KP-670](./Kontextprotokoll.md#kp-670---fortsetzung-mit-dom-traversal).
 Auf Nutzerwunsch ignoriert Markdownlint MD036 ausschliesslich unter
 [`plans/`](../plans/): Die dortige Konfiguration gilt fuer passende

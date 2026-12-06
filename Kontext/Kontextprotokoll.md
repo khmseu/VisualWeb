@@ -20436,3 +20436,25 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
   [Tests](../tests/Engine.Scripting.Tests/NativeMutationObserverTests.cs),
   [DOM-Standard](../specs/cache/dom.html#mutation-observers) und KP-712.
+
+### KP-714 - Native Observer-Optionen
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; bei verbleibenden
+  uncommitteten Dateien stoppen, andernfalls fortsetzen.
+- Belegt: Die gemeinsame native Observer-Queue wurde als `d66582a6` nach
+  `origin/main` gepusht. Der Hook pruefte 14 Dateien ohne Befund; danach
+  war der Arbeitsbaum sauber.
+- Umsetzung: Native Direct-Target-Registrierungen koennen Record-Arten,
+  unabhaengige alte Attribut- und CharacterData-Werte sowie einen kopierten,
+  begrenzten Attributnamenfilter auswaehlen. Erneute Registrierung ersetzt
+  Optionen atomar, behaelt alte Records und bewahrt die bisherige API.
+  Script-API, Subtree, Namespaces, Callbacks und Zustellung bleiben offen.
+- Belegt: Laut Implementierungsbericht bestanden Cachepruefung, Solution-Build,
+  fokussierte Tests, DOM 295 und Scripting 560, Format, beide V8-Smokes und
+  serialisierter Solution-Volltest. Zwei CPU-Drucktests meldeten Skip,
+  waehrend die Zusammenfassung null Skips zaehlte. Ein unabhaengiges Review
+  meldete keine Befunde.
+- Quellen: [Observer](../src/Engine/Engine.Dom/DomMutationObserver.cs),
+  [Tests](../tests/Engine.Dom.Tests/MutationObserverOptionsTests.cs),
+  [DOM-Standard](../specs/cache/dom.html#mutation-observers) und KP-713.

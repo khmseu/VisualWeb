@@ -661,7 +661,33 @@ Range operations, as well as fragment removals, moves and insertions. Attribute
 changes append synchronously at their mutation point. A `DomMutationObserver`
 does not mirror the three typed observers: its one registration and one queue
 are necessary to retain cross-type order. It is direct-target only and adds no
-script API, callback, microtask delivery, filters or subtree behavior.
+script API, callback, microtask delivery or subtree behavior.
+
+`ObserveWithOptions` selects any nonempty combination of record kinds per target;
+`ObserveWithOptionsCancellable` adds cancellation. Attribute and CharacterData
+old values are independently selectable. A null attribute filter matches every
+name, an empty array matches none, and otherwise exact ordinal matching uses the
+mutation's stored local name. HTML attribute setters ASCII-lowercase their names;
+filter strings are not lowercased (so `ID` does not match `id`), as in DOM's
+filter list membership. Namespace-aware attributes are not supported. The
+legacy `Observe(target, includeOldValue)` still selects all kinds and sets both
+old-value options. Unlike DOM's Web IDL dictionary defaulting, the native options
+default all kinds to false and reject no selected kind, old-value options for a
+disabled kind, or any filter with attributes disabled. These fail with native
+exceptions, not DOM exceptions.
+
+Filters are copied before registration and bounded per target to 64 entries and
+4,096 total UTF-16 code units, including duplicates; null entries are invalid.
+Only arrays are accepted, avoiding caller-defined enumeration during preflight.
+At most 64 targets per observer and 64 observers per target mean at most 262,144
+filter code units per observer and 4,096 name comparisons per attribute change,
+with at most 262,144 filter code units examined across target registrations.
+Selections are tested before queue allocation or quota charges. Re-observation
+atomically replaces options without changing already queued records; invalid,
+over-limit or cancelled updates preserve the previous registration and queue.
+Cancellation is checked while copying and immediately before registration
+publication. Targets still hold observers weakly; copied filters do not retain
+the caller's mutable array. Objects remain renderer-local and not thread-safe.
 
 The unified observer is bounded to 64 targets, 256 queued records and 65,536
 retained units per observer, with downward-adjustable limits and the existing

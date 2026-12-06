@@ -6,6 +6,26 @@ namespace VisualWeb.Engine.Scripting.Tests;
 public sealed class NativeMutationObserverTests
 {
     [Fact]
+    public void FilteredScriptMutationSkipsQuotaButSelectedFailureStillLatches()
+    {
+        var document = new DomDocument();
+        var root = document.CreateElement("html");
+        var body = document.CreateElement("body");
+        document.AppendChild(root);
+        root.AppendChild(body);
+        var observer = new DomMutationObserver(maxRecords: 0);
+        observer.ObserveWithOptions(body, new DomMutationObserverOptions { Attributes = true, AttributeFilter = ["id"] });
+        using var host = new V8ScriptHost(document: document);
+        host.ExecuteClassic("document.body.setAttribute('title', 'ok');", TestContext.Current.CancellationToken);
+        Assert.Equal("ok", body.GetAttribute("title"));
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic(
+            "try { document.body.setAttribute('id', 'no'); } catch (e) {}", TestContext.Current.CancellationToken));
+        Assert.Null(body.GetAttribute("id"));
+        Assert.Empty(observer.TakeRecords());
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public void OneQueuePreservesAttributeCharacterDataAndChildListOrder()
     {
         var document = new DomDocument();

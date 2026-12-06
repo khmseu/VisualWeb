@@ -93,10 +93,10 @@ public class DomElement : DomNode
         foreach (var registration in MutationObservers)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (registration.Observer.TryGetTarget(out var observer))
+            if (registration.Options.MatchesAttribute(name) && registration.Observer.TryGetTarget(out var observer))
             {
                 var attributeRecord = new DomAttributeRecord(this, name,
-                    registration.IncludeOldValue ? oldValue : null);
+                    registration.Options.AttributeOldValue ? oldValue : null);
                 var record = DomMutationRecord.From(attributeRecord);
                 observer.Prepare(record);
                 (pendingUnified ??= []).Add((observer, record));

@@ -196,10 +196,14 @@ Native-only direct-target `DomAttributeObserver`,
 queues. `DomMutationObserver` provides an optional single queue for all three
 record types so callers can retain cross-type order; its mutation-plan
 projection follows logical journal order through moves, fragments, normalization
-and Range operations. Attribute and CharacterData old values are opt-in, and
-the supported HTML attribute namespace is always null. These queues are
+and Range operations. Native per-registration options select types and independently
+retain attribute and CharacterData old values; an optional copied bounded
+attribute filter uses exact ordinal stored-name matching, including empty-filter
+and HTML ASCII-lowercasing behavior. The native options require explicit kind
+selection rather than DOM dictionary defaulting; the supported HTML attribute
+namespace is always null. These queues are
 transactionally preflighted with tree/data/cursor writes, bounded by
-registrations, record counts and retained units, and expose no filters, subtree
+registrations, record counts and retained units, and expose no subtree
 observation, callbacks, microtask delivery or script API. The rough DOM estimate
 is unchanged.
 Native mutation work and observer projection use the same per-operation/task

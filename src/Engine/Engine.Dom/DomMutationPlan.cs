@@ -488,7 +488,8 @@ public abstract partial class DomNode
             foreach (var registration in node.MutationObservers)
             {
                 Budget.Consume();
-                if (registration.IncludeOldValue && registration.Observer.TryGetTarget(out _))
+                if (registration.Options.CharacterData && registration.Options.CharacterDataOldValue
+                    && registration.Observer.TryGetTarget(out _))
                 {
                     retainedOldValue = oldData;
                     break;
@@ -661,8 +662,8 @@ public abstract partial class DomNode
                         foreach (var registration in characterData.Target.MutationObservers)
                         {
                             Budget.Consume();
-                            if (!registration.Observer.TryGetTarget(out var observer)) { continue; }
-                            var oldValue = registration.IncludeOldValue ? characterData.OldValue : null;
+                            if (!registration.Options.CharacterData || !registration.Observer.TryGetTarget(out var observer)) { continue; }
+                            var oldValue = registration.Options.CharacterDataOldValue ? characterData.OldValue : null;
                             var record = DomMutationRecord.From(new DomCharacterDataRecord(characterData.Target, oldValue));
                             PrepareMutationRecord(observer, record);
                         }
@@ -671,7 +672,7 @@ public abstract partial class DomNode
                         foreach (var registration in childList.Record.Target.MutationObservers)
                         {
                             Budget.Consume();
-                            if (!registration.Observer.TryGetTarget(out var observer)) { continue; }
+                            if (!registration.Options.ChildList || !registration.Observer.TryGetTarget(out var observer)) { continue; }
                             var journalRecord = childList.Record;
                             var record = DomMutationRecord.From(new DomChildListRecord(journalRecord.Target,
                                 journalRecord.AddedNodes, journalRecord.RemovedNodes, journalRecord.PreviousSibling,
