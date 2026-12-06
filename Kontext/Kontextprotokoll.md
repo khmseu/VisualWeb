@@ -20563,3 +20563,24 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [Range](../src/Engine/Engine.Dom/DomRange.cs),
   [DOM Replace](../specs/cache/dom.html#concept-node-replace),
   [DOM Extract](../specs/cache/dom.html#concept-range-extract) und KP-718.
+
+### KP-720 - Alternativer Parser-Recovery-Check
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen und pushen; bei verbleibenden
+  uncommitteten Dateien stoppen, andernfalls fortsetzen.
+- Belegt: Die Blockerdokumentation wurde als `34366354` nach `origin/main`
+  gepusht; der Hook pruefte zwei Dateien ohne Befund und der Arbeitsbaum
+  war danach sauber.
+- Untersuchung: Wegen des Subtree-Blockers wurde alternativ Phase 1
+  HDF-011 auf einen kleinen, durch Offline-Fixture und Standard belegbaren
+  Nicht-Foreign-Recovery-Fall untersucht. Laut Bericht war kein solcher
+  erreichbarer Fall nachweisbar: verbleibende Tabellen-Sonderstarts sind
+  bereits behandelt oder Foreign-Content; bestehende Tests decken unter
+  anderem abgetrennte Tabellen und Template-Foster-Insertion ab. Der
+  reproduzierte Tabellen-`svg`-Fehler liegt ausserhalb dieses Scopes.
+- Validierung laut Untersuchungsbericht: Cache frisch, 16 fokussierte und
+  7.918 HTML-Tests bestanden. Es wurde kein Code geaendert; Build, Format und
+  Volltest wurden fuer diese Untersuchung nicht ausgefuehrt.
+- Quellen: [Parser](../src/Engine/Engine.Html/HtmlParser.cs),
+  [HTML/DOM-Plan](../plans/html-dom-full-completion-plan.md) und KP-719.

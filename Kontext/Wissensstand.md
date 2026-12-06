@@ -582,6 +582,10 @@ Replacement-Ansatz mit ausschliesslich testgenutztem Marker wurde nicht
 uebernommen. Naechster Schritt ist ein zusammenhaengendes Design fuer die
 transaktionale Projektion mit einem tatsaechlichen Subtree-Konsumenten, ohne
 bestehende Record- und Budgetgarantien zu verlieren (KP-719).
+Die Blockerdokumentation wurde als `34366354` gepusht. Ein anschliessender
+alternativer Phase-1-Parsercheck fand keinen belegten kleinen Nicht-Foreign-
+Exception-Fall; es wurde nichts implementiert. Laut Untersuchungsbericht
+bestanden 16 fokussierte und 7.918 HTML-Tests (KP-720).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und
