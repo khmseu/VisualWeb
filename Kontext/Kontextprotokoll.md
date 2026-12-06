@@ -20730,3 +20730,88 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
   [Tests](../tests/Engine.Dom.Tests/MutationObserverSubtreeTests.cs)
   und KP-726.
+
+### KP-728 - Subtree gepusht und Script-Zustellung geplant
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen/pushen; bei verbliebenen
+  uncommitteten Dateien stoppen, sonst fortsetzen.
+- Belegt: `14f1b586` wurde nach `origin/main` gepusht. Der Hook formatierte
+  das Deferred-Register und pruefte 13 Dateien ohne Befund. Arbeitsbaum
+  danach sauber; HEAD und Upstream identisch.
+- Fortsetzung: Read-only Recherche fuer den naechsten konkreten
+  Script-Observer-Schritt. Native Subtree-Queues sind eine implementierte
+  Voraussetzung; es wurde kein externer Blocker festgestellt.
+- Belegt: Der lokale DOM-Notify-Algorithmus sortiert den Pending-Snapshot
+  nach Erstellungsindex. Records und Transients werden pro Observer erst
+  unmittelbar vor dessen Callback geleert. TakeRecords entfernt weder
+  Pending-Mitgliedschaft noch Transients. Die vorhandene private
+  Promise-Queue bietet FIFO und begrenzte Task-Ausfuehrung.
+- Vorschlag, noch nicht beschlossen: (1) private Scheduling-Anbindung mit
+  mutationzeitlichem Queueing und atomarer Budget-Vorpruefung,
+  (2) gebrandete Observer/Record-Fassaden und Optionskonvertierung,
+  (3) Reentranz-, Transient-, Quota- und Lifecycle-Integration. Jeder
+  Schritt mit fokussiertem Red/Green und betroffenen Validierungen.
+  Keine separate FIFO-Queue, CLR-Fassaden oder persistente Eventloop.
+- Offene Freigabe: Bounded API nur mit Document und Microtasks; bestehende
+  Task-Invalidierung statt standardmaessigem Report-and-Continue bei
+  Callbackfehlern, 64 Observer pro Host und 65.536 aggregierte native
+  Record-Retention-Einheiten als vorgeschlagene Obergrenzen. Callback-
+  und Scheduling-Arbeit soll bestehende gemeinsame Taskbudgets verwenden.
+  Diese Sicherheits-/Fehlerentscheidungen sind nicht vom breiten Roadmap-
+  Beschluss vorab festgelegt; daher Planfreigabe vor Implementierung.
+- Validierung: Keine neuen Codeaenderungen oder Testlaeufe in diesem
+  Planungsschritt; KP-727 bleibt der Testnachweis des gepushten Inkrements.
+- Quellen: Aktuelle Unterhaltung;
+  [DOM-Cache](../specs/cache/dom.html), Abschnitt Mutation observers;
+  [MicrotaskBindings](../src/Engine/Engine.Scripting/MicrotaskBindings.cs);
+  [DomBindings](../src/Engine/Engine.Scripting/DomBindings.cs);
+  [genehmigter Plan](../plans/html-dom-full-completion-plan.md).
+
+### KP-729 - Script-Observer-Entwurf freigegeben
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerentscheidung: "approved" zum in KP-728 vorgeschlagenen
+  dreiteiligen Script-Observer-Entwurf und seinen Grenzen.
+- Beschlossen: Task-Invalidierung bei Callbackfehlern, 64 Observer pro
+  Host und 65.536 aggregierte Record-Retention-Einheiten; API nur fuer
+  Document-Hosts mit Microtasks. Bestehende gemeinsame Taskbudgets und
+  primitive Bridge bleiben erhalten.
+- Umsetzung begonnen: Phase 1 stellt den privaten Promise-Scheduler
+  mit Vorpruefung/Reservation fuer mutationzeitliche Notifications bereit.
+  Phase 2 fuegt die gebrandeten Script-Fassaden hinzu, Phase 3 integriert
+  Reentranz, Transients und weitere Lifecycle-/Quota-Nachweise.
+- Status: Freigabe ist kein Implementierungs- oder Testnachweis. Nach
+  Phase 1 folgen Review und Commit-Gate; keine automatische Publikation.
+- Quelle: Aktuelle Unterhaltung, Nutzerfreigabe vom 2026-12-06 und KP-728.
+
+### KP-730 - Privater Notification-Scheduler implementiert
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Umsetzung: MicrotaskBindings stellt einen privaten taskgebundenen
+  reserve/commit/cancel-Vertrag bereit. Reservation und queueMicrotask
+  verwenden gemeinsame Pending-/Total-Quotas, pristine Promise-FIFO und
+  Failure-Latch. Nur uncommittete Reservationen geben Kapazitaet frei;
+  offene Reservationen verhindern einen erfolgreichen Checkpoint.
+  Kein Page-API, keine DOM-Anbindung und kein CLR-Callback wurden hinzugefuegt.
+- Belegt laut Implementierungsbericht: Fuenf anfaengliche Contract-Tests
+  scheiterten am fehlenden reserve; die finalen sieben Tests und 569
+  Scripting-Tests bestanden. Solution-Build, geaenderte-Dateien-Formatcheck,
+  lokaler und required-confined V8Smoke bestanden.
+- Fehlernachweis: Der erste serialisierte Volltest meldete 18.400 Erfolge
+  und drei V8-Deadline-Fehler in Browser-Tests. Der fokussierte Rerun der
+  drei betroffenen Methoden bestand mit sieben Testfaellen. Kein
+  Produktionsdeadline wurde verlaengert und keine Tests wurden entfernt.
+- Direkt verifiziert: Ein anschliessender vollstaendiger Lauf
+  `dotnet test VisualWeb.slnx --no-build --no-restore -m:1` bestand in allen
+  14 Testprojekten mit 18.403 gemeldeten Erfolgen. Zwei Browser-Skip-
+  Meldungen standen null gezaehlten Skips gegenueber.
+  `dotnet format VisualWeb.slnx --verify-no-changes --no-restore --exclude third_party`
+  bestand. Read-only Review: APPROVED, keine konkreten Befunde.
+- Status: Phase 1 abgeschlossen; kein automatischer Commit/Push.
+  Phase 2 folgt erst nach Commit-Gate. Der genehmigte Detailplan und
+  Phase-1-Bericht sind gespeichert.
+- Quellen: [Scheduler](../src/Engine/Engine.Scripting/MicrotaskBindings.cs),
+  [Tests](../tests/Engine.Scripting.Tests/PrivateMicrotaskSchedulerTests.cs),
+  [Plan](../plans/script-mutation-observer-plan.md), aktuelle Toolnachweise
+  und KP-729.

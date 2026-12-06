@@ -630,6 +630,32 @@ Laut Implementierungsbericht bestanden Build, Format, 330 DOM- und 562
 Scripting-Tests, Volltest mit 18.396 Erfolgen und beide V8-Smokes. Zwei
 Browser-Skip-Meldungen standen null gezaehlten Skips gegenueber. Das
 unabhaengige Review meldete keine Befunde (KP-727).
+Das Subtree-Inkrement wurde als `14f1b586` gepusht; danach war der
+Arbeitsbaum sauber. Die Fortsetzung hat den naechsten Script-Observer-
+Entwurf konkretisiert (KP-728): native Observer wiederverwenden, private
+primitive Record-Bindings und Notification-Jobs auf der vorhandenen
+Promise-Queue. Der lokale DOM-Algorithmus sortiert den Notify-Snapshot nach
+Erstellungsindex und leert Records/Transients erst pro Observer unmittelbar
+vor seinem Callback. Fehlerpolitik und aggregierte Retention sind noch
+Designentscheidungen, keine externen Implementierungsblocker. Vorgeschlagen
+sind bestehende transaktionale Task-Invalidierung bei Callbackfehlern,
+64 Observer pro Host und 65.536 gemeinsam gehaltene Record-Einheiten;
+Der Nutzer hat diesen Entwurf und die vorgeschlagenen Grenzen am
+2026-12-06 freigegeben (KP-729). Phase 1 implementiert und testet zuerst
+den privaten Promise-Scheduler; Script-Fassaden und integrierte
+Observer-Zustellung folgen in den weiteren freigegebenen Schritten.
+Phase 1 ist umgesetzt und unabhaengig reviewed (KP-730): der private
+Controller bietet reserve/commit/cancel auf derselben Promise-FIFO mit
+denselben Taskquotas wie queueMicrotask. Nur uncommittete Reservationen
+geben Kapazitaet frei. Noch keine DOM-Anbindung und keine Script-Observer-
+API. Sieben neue Scheduler-Tests bestanden; Solution-Build und beide
+V8-Smokes bestanden laut Implementierungsbericht. Der erste Volltest
+hatte drei V8-Deadline-Fehler; deren fokussierter Rerun bestand. Ein
+anschliessender kompletter serialisierter Volltest bestand mit 18.403
+gemeldeten Erfolgen; volle Solution-Formatpruefung bestand ebenfalls.
+Zwei Browser-Skip-Meldungen stehen weiterhin null gezaehlten Skips
+gegenueber. Nach dem Commit-Gate folgt Phase 2 des
+[Script-Observer-Plans](../plans/script-mutation-observer-plan.md).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und

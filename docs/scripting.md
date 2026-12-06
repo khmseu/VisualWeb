@@ -84,6 +84,17 @@ including recursive enqueueing and all sources in a batch. Counters reset on
 the next host execution. Native Promise jobs themselves are bounded by
 deadline/heap/process limits, not counted against these queueMicrotask quotas.
 
+The private controller also provides a trusted-bootstrap-only reservation for a
+future mutation notification: reserve before a native write, commit its callback
+immediately after a successful write, or cancel on failure. Reservation consumes
+the same pending and total budgets as `queueMicrotask`; cancel refunds only an
+uncommitted reservation, never a queued or executed job. A committed callback
+uses the captured native Promise FIFO and the same failure latch. Outstanding
+reservations prevent a clean checkpoint/end; stale reservations cannot affect a
+later task. This facility is not passed to DOM bindings yet, adds no page API,
+and does not implement MutationObserver or schedule mutation notifications.
+Future integration must not reenter JavaScript from a managed tree transaction.
+
 The callback must be callable; otherwise enqueueing throws TypeError without
 invalidating an otherwise successful task. Callbacks receive no arguments,
 with undefined `this` (ordinary non-strict functions apply their normal

@@ -21,6 +21,11 @@ executes no page scripts by default. PageRendering's phase-11d opt-in composes
 these APIs for post-parse inline classics, not HTML scheduling. Full Web IDL
 and event loops remain deferred. Phase 11f optionally installs bounded native
 queueMicrotask with Promise FIFO ordering and verified per-script checkpoints.
+Its private controller supports task-scoped reserve/commit/cancel for future
+mutation notifications, sharing the same pending/total quotas and failure
+latch; it is not wired to DOM or exposed to pages. This does not implement
+MutationObserver. Committed jobs cannot be refunded and outstanding reservations
+prevent a clean task checkpoint.
 One execution shares its deadline/DOM budget across all callbacks; task failures
 invalidate the host. Inline pages enable it under the existing script opt-in,
 then retain the idle host for bounded trusted page-event dispatch, including type=button clicks
