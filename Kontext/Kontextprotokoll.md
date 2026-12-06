@@ -20584,3 +20584,56 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   Volltest wurden fuer diese Untersuchung nicht ausgefuehrt.
 - Quellen: [Parser](../src/Engine/Engine.Html/HtmlParser.cs),
   [HTML/DOM-Plan](../plans/html-dom-full-completion-plan.md) und KP-719.
+
+### KP-721 - Kandidaten fuer die Fortsetzung
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerfrage: Welche Kandidaten gibt es fuer den naechsten Schritt und welche
+  Probleme hat jeder?
+- Vorschlaege, nicht beschlossen: Subtree-Beobachtung mit chronologischer
+  Projektion und produktivem Konsumenten; alternativ eine ausdruecklich
+  begrenzte scriptseitige Direct-Target-Observer-Zustellung, sofern ihre
+  Microtask-/Record-Semantik sicher integrierbar ist. Weitere Kandidaten sind
+  gemeinsame DOMException-Grundlagen, Reveal/Formularzustand und
+  Namespace-/Foreign-Content-Arbeit. Ein weiterer Parser-Recovery-Fall benoetigt
+  zuerst einen konkreten belegten Fall (KP-720).
+- Probleme: Subtree braucht korrekte logische Reihenfolge und transiente
+  Registrierung; scriptseitige Zustellung braucht native Microtask-Reihenfolge,
+  sichere Bindings und Budget-/Fehlersemantik. DOMException beeinflusst viele
+  Bindings. Reveal/Formulare kreuzen Rendering, IPC und Zustand; Namespaces
+  kreuzen DOM, Parser und weitere Engines. Aufwaendigere Phasen bleiben im
+  genehmigten Plan, ihre konkreten Entwuerfe sind nicht vorab beschlossen.
+- Quellen: [Plan](../plans/html-dom-full-completion-plan.md),
+  [Deferred-Register](../plans/html-dom-deferred.md), KP-719 und KP-720.
+
+### KP-722 - Gemeinsame Observer-Ordnungsgrundlage
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Die ersten beiden Observer-Kandidaten scheinen beide
+  Reihenfolgeunterstuetzung zu benoetigen; diese Grundlage soll zuerst
+  implementiert werden.
+- Einordnung: Logische Baum- und Record-Chronologie ist von der spaeteren
+  Microtask-Zustellreihenfolge zu unterscheiden. Zuerst wird die
+  transaktionale Mutationschronologie untersucht; Script-Zustellung wird
+  dadurch nicht behauptet. Umsetzung und Validierung stehen aus.
+- Quelle: Aktuelle Unterhaltung, KP-719 und KP-721.
+
+### KP-723 - Range-Extraktionschronologie
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Umsetzung: Partielle Range-Extraktion projiziert rekursive temporaere
+  Zwischenfragmente und ihre Einfuegung in partielle Vorfahrenklone in
+  logischer Reihenfolge. Die physische Transaktion plant Kinder weiterhin
+  direkt in die finalen Klone. Gemeinsame Arbeitsbudgets, Cancellation,
+  bestehende Observer und Live-Cursor bleiben Bestandteil der Vorpruefung.
+  Diese begrenzte Grundlage implementiert weder vollstaendige Chronologie
+  anderer Algorithmen noch Subtree-Observer oder Script-/Microtask-Zustellung.
+- Belegt: Laut Implementierungsbericht bestanden Cachepruefung, Solution-Build,
+  DOM- und Scripting-Tests, Format, serialisierter Solution-Volltest und
+  lokaler sowie confined V8-Smoke. Zwei Browser-Skip-Meldungen standen null
+  gezaehlten Skips gegenueber. Ein unabhaengiges Review meldete keine Befunde;
+  eigener DOM-Testlauf bestand mit 305 Tests.
+- Quellen: [Range](../src/Engine/Engine.Dom/DomRange.cs),
+  [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [Tests](../tests/Engine.Dom.Tests/ChildListJournalTests.cs),
+  [DOM Extract](../specs/cache/dom.html#concept-range-extract) und KP-722.

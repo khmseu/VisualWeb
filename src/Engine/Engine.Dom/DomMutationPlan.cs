@@ -388,12 +388,18 @@ public abstract partial class DomNode
         }
 
         internal void Insert(DomNode parent, DomNode node, DomNode? reference)
+            => InsertProjected(parent, parent, node, reference);
+
+        // A compound algorithm may insert into a transient logical fragment
+        // while staging the same node directly into its final physical parent.
+        // Both projections are preflighted and neither is published until commit.
+        internal void InsertProjected(DomNode parent, DomNode logicalParent, DomNode node, DomNode? reference)
         {
             if (reference is not null && Parent(reference) != parent)
             { throw new DomException(DomError.NotFound, "Reference child is not a child of this node."); }
             if (reference == node) { reference = Sibling(node, true); }
             ValidateInsertion(parent, node, reference, null);
-            Journal.Insert(parent, node, reference);
+            Journal.Insert(logicalParent, node, reference);
             InsertValidated(parent, node, reference);
         }
 

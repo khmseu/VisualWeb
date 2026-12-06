@@ -586,6 +586,22 @@ Die Blockerdokumentation wurde als `34366354` gepusht. Ein anschliessender
 alternativer Phase-1-Parsercheck fand keinen belegten kleinen Nicht-Foreign-
 Exception-Fall; es wurde nichts implementiert. Laut Untersuchungsbericht
 bestanden 16 fokussierte und 7.918 HTML-Tests (KP-720).
+Der Nutzer fragte nach naechsten Kandidaten und ihren Problemen. Als
+unbestaetigte Optionen wurden Subtree-Projektion mit produktivem Konsumenten,
+scriptseitige Direct-Target-Observer-Zustellung, DOMException-Grundlagen,
+Reveal/Formularinteraktion, Namespace-/Foreign-Content-Grundlagen und weitere
+belegte Parser-Recovery betrachtet. Eine neue Reihenfolge oder ein Umfang
+wurde dadurch nicht beschlossen (KP-721).
+Der Nutzer moechte zuerst den gemeinsamen Ordnungsanteil fuer die beiden
+Observer-Optionen angehen (KP-722). Logische Baum-/Record-Chronologie und
+Microtask-Zustellreihenfolge sind unterschiedliche Probleme; der erste Schritt
+implementiert die logische Reihenfolge temporaerer Zwischenfragmente bei
+partieller Range-Extraktion getrennt vom physischen Plan. Weitere
+Mutationsalgorithmen, Subtree-Beobachtung und Script-Zustellung bleiben offen.
+Laut Implementierungsbericht bestanden Build, DOM-/Scripting-Tests, Format,
+serialisierter Volltest und beide V8-Smokes; zwei Browser-Skip-Meldungen
+standen null gezaehlten Skips gegenueber. Das Review meldete keine Befunde;
+eigene DOM-Validierung bestand mit 305 Tests (KP-723).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und

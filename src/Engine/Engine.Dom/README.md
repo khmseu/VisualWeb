@@ -88,6 +88,11 @@ unrelated states cannot become affected during this callback-free phase.
 Destination fragment insertion uses one block copy/shift with the original
 reference, adoption and grouped records. Prefix clearing, block copying/growth,
 selection and cursor repair are all charged before publication.
+Range extraction additionally journals recursive temporary subfragments and
+their grouped insertion into partial ancestor clones while physically staging
+children directly in the final clones. The logical-only fragment ancestry is
+work-bounded and remains internal. Other mutation algorithms are not thereby
+claimed to have complete DOM-standard chronology.
 
 Each observer retains at most 64 targets, 256 queued records and 65,536 node
 references across record targets, added/removed nodes and sibling snapshots;

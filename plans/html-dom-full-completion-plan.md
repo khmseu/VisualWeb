@@ -251,6 +251,10 @@ record of its completed, bounded scope.
      expose chronological projected ancestry and suppressed removal events
      before subtree observation can be implemented correctly. No script
      observer, scheduling or callback delivery is introduced.
+     Range extraction now journals recursive temporary subfragments and their
+     insertion into partial ancestor clones in logical order, independently of
+     physical staging. Other algorithms still need chronological ancestry and
+     suppressed-removal projection before subtree support.
 
 4. **Phase 4: Reveal and form interaction** — HDF-014 and HDF-013; high.
    - **Objective:** Add hidden-until-found ancestor reveal and `beforematch`,

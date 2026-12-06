@@ -196,7 +196,10 @@ Native-only direct-target `DomAttributeObserver`,
 queues. `DomMutationObserver` provides an optional single queue for all three
 record types so callers can retain cross-type order; its mutation-plan
 projection follows logical journal order through moves, fragments, normalization
-and Range operations. Native per-registration options select types and independently
+and Range operations. Partial Range extraction models recursively extracted
+temporary fragments and their grouped drain into ancestor clones separately
+from physical staging; this is not a claim of complete mutation chronology for
+all algorithms. Native per-registration options select types and independently
 retain attribute and CharacterData old values; an optional copied bounded
 attribute filter uses exact ordinal stored-name matching, including empty-filter
 and HTML ASCII-lowercasing behavior. The native options require explicit kind

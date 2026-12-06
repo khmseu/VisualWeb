@@ -1126,6 +1126,10 @@ transaction commits. Copied payloads use the same attribute and text limits as
 cloning; partial CharacterData charges the complete source value. Work,
 cancellation, deadline and caught-resource-failure latching apply before
 publication. Contained doctypes are rejected.
+The native transaction journal models recursive temporary subfragments and
+their insertion into partial ancestor clones; they are not exposed to script.
+This is ordering groundwork for this Range slice, not observer delivery or
+complete mutation chronology.
 
 `surroundContents` uses the atomic native extraction, wrapper clearing,
 insertion and selection plan. It checks copied payloads, original source and

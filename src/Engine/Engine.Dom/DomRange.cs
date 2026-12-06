@@ -342,14 +342,21 @@ public sealed class DomRange
         var newOffset = ReferenceEquals(start, ancestor) ? startOffset
             : Index(ChildBelow(ancestor, start, budget), ancestor, budget) + 1;
         plan.SetRangePoint(this, ancestor, newOffset);
-        var pending = new Stack<(DomNode Source, DomNode Target, int Index)>();
-        pending.Push((ancestor, fragment, 0));
+        var pending = new Stack<(DomNode Source, DomNode Target, DomDocumentFragment Logical, int Index)>();
+        pending.Push((ancestor, fragment, fragment, 0));
         while (pending.TryPop(out var frame))
         {
             budget.Consume();
-            if (frame.Index == frame.Source.ChildNodes.Count) { continue; }
+            if (frame.Index == frame.Source.ChildNodes.Count)
+            {
+                if (!ReferenceEquals(frame.Target, frame.Logical))
+                {
+                    plan.Journal.Insert(frame.Target, frame.Logical, null);
+                }
+                continue;
+            }
             var child = frame.Source.ChildNodes[frame.Index];
-            pending.Push((frame.Source, frame.Target, frame.Index + 1));
+            pending.Push((frame.Source, frame.Target, frame.Logical, frame.Index + 1));
             var starts = ReferenceEquals(child, start) || IsAncestor(child, start, budget);
             var ends = ReferenceEquals(child, end) || IsAncestor(child, end, budget);
             var partial = starts != ends;
@@ -362,7 +369,7 @@ public sealed class DomRange
             { throw new DomException(DomError.HierarchyRequest, "A Range containing a doctype cannot be extracted."); }
             if (full)
             {
-                plan.Insert(frame.Target, child, null);
+                plan.InsertProjected(frame.Target, frame.Logical, child, null);
                 continue;
             }
             checkClone?.Invoke(child);
@@ -377,13 +384,14 @@ public sealed class DomRange
                 var offset = starts ? startOffset : 0;
                 var count = starts ? original.Length - startOffset : endOffset;
                 copied.SetDataDirect(original.Data.Substring(offset, count));
-                plan.Insert(frame.Target, clone, null);
+                plan.InsertProjected(frame.Target, frame.Logical, clone, null);
                 plan.ReplaceData(original, offset, count, "");
             }
             else
             {
-                plan.Insert(frame.Target, clone, null);
-                pending.Push((child, clone, 0));
+                plan.InsertProjected(frame.Target, frame.Logical, clone, null);
+                var subfragment = child.NodeDocument.CreateDocumentFragment();
+                pending.Push((child, clone, subfragment, 0));
             }
         }
         return fragment;

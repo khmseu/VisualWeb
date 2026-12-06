@@ -637,6 +637,13 @@ Unrelated cursors cannot become affected during the callback-free drain.
 Fragment insertion projects the destination as one block rather than repeatedly
 scanning/shifting before the reference. Prefix clearing, block copies/growth,
 cursor selection and repairs all consume preflight work and cancellation.
+Range extraction journals the recursively extracted temporary subfragments:
+each partial ancestor clone is appended first, followed by its subfragment's
+contents and grouped drain into that clone. The physical plan still stages
+children directly in their final clones, preserving existing tree and cursor
+repair behavior. Temporary fragments and their logical ancestry are internal,
+bounded by the same work budget, and not script-exposed. This corrects this
+Range slice only; it is not a claim of complete DOM mutation chronology.
 
 Each child-list observer is limited to 64 targets, 256 queued records and 65,536
 retained node references (record targets, added/removed nodes and sibling
