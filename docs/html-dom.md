@@ -648,10 +648,9 @@ The journal now also records chronological removal, insertion and record points
 with immutable projected parent-to-root ancestry. Suppressed removals remain
 visible in this internal stream, including replacement's adoption/removal,
 fragment-drain, insertion and grouped-record sequence; replace-all and
-normalization share the same representation. Native observer preflight consumes
-record points from that stream, without changing direct-target queue behavior.
-This is bounded ordering groundwork, not subtree/transient registration,
-callbacks, microtask delivery or script observation.
+normalization share the same representation. Unified observer preflight consumes
+the event stream for subtree matching and transient registration projection;
+callbacks, microtask delivery and script observation remain unsupported.
 
 Each child-list observer is limited to 64 targets, 256 queued records and 65,536
 retained node references (record targets, added/removed nodes and sibling
@@ -666,20 +665,24 @@ microtask delivery and script exposure remain deferred.
 Focused coverage is in `ChildListObserverTests` (Engine.Dom) and
 `NativeChildListObserverTests` (Engine.Scripting).
 
-Native `DomMutationObserver` registers once per direct target and queues
+Native `DomMutationObserver` registers once per target and queues
 attribute, CharacterData and child-list records together in one ordered
 `TakeRecords` snapshot. Attribute and CharacterData old values are opt-in;
 child-list payloads reuse the same immutable snapshots as the typed queues.
-Mutation-plan publication walks logical journal record points, preserving
+Mutation-plan publication walks logical journal events, preserving
 algorithm order across CharacterData edits and removals in normalization and
 Range operations, as well as fragment removals, moves, replacement and insertion.
-Each point carries the projected target ancestry at that logical time; the
-existing direct-target implementation does not expand registrations through it.
+Each point carries the projected target ancestry at that logical time.
+Subtree registrations match descendants, and every logical removal projects
+transient registrations onto the removed root, including suppressed removals.
+Transients are deduplicated by source registration and match subsequent events
+in the same transaction. Each observer receives at most one record per
+mutation, retaining the old value if any matching registration requests it.
 Attribute changes append synchronously at their mutation point. A
 `DomMutationObserver`
 does not mirror the three typed observers: its one registration and one queue
-are necessary to retain cross-type order. It is direct-target only and adds no
-script API, callback, microtask delivery or subtree behavior.
+are necessary to retain cross-type order. It adds no script API, callback or
+microtask delivery.
 
 `ObserveWithOptions` selects any nonempty combination of record kinds per target;
 `ObserveWithOptionsCancellable` adds cancellation. Attribute and CharacterData
@@ -697,9 +700,9 @@ exceptions, not DOM exceptions.
 Filters are copied before registration and bounded per target to 64 entries and
 4,096 total UTF-16 code units, including duplicates; null entries are invalid.
 Only arrays are accepted, avoiding caller-defined enumeration during preflight.
-At most 64 targets per observer and 64 observers per target mean at most 262,144
-filter code units per observer and 4,096 name comparisons per attribute change,
-with at most 262,144 filter code units examined across target registrations.
+At most 64 combined regular/transient registrations per observer and per node
+bound retained filters and per-node matching. Ancestor and filter scans consume
+the mutation work budget, including attribute changes outside mutation plans.
 Selections are tested before queue allocation or quota charges. Re-observation
 atomically replaces options without changing already queued records; invalid,
 over-limit or cancelled updates preserve the previous registration and queue.
@@ -707,9 +710,11 @@ Cancellation is checked while copying and immediately before registration
 publication. Targets still hold observers weakly; copied filters do not retain
 the caller's mutable array. Objects remain renderer-local and not thread-safe.
 
-The unified observer is bounded to 64 targets, 256 queued records and 65,536
-retained units per observer, with downward-adjustable limits and the existing
-64 live registrations per target. Retained units account for record names and
+The unified observer is bounded to 64 combined regular and live transient
+registrations, 256 queued records and 65,536 retained units per observer, with
+downward-adjustable limits and 64 combined live registrations per node.
+Transient targets and target-to-observer links are weak; regular targets remain
+strongly retained by the observer. Retained units account for record names and
 requested old values, or child-list target/node/sibling references. Every
 mutation-plan queue is preflighted before tree, data, cursor or queue writes;
 attribute changes reserve unified and typed records before changing storage.
@@ -722,12 +727,11 @@ record. Script-side quota failures latch the task when caught. `Disconnect` and
 per-observer native notification boundary. It returns a stable ordered queue
 snapshot and releases queued retention even when the queue is empty, without
 callbacks or microtasks. `TakeRecords` only drains the queue and is not a
-notification boundary. Direct-target registrations create no transient
-registrations, so there is currently nothing transient to clean up. Subtree
-support must add transient cleanup at this boundary even after an empty drain;
-it must not add it to `TakeRecords`. A cancelled checkpoint changes nothing.
-Checkpointing preserves registrations; re-observing replaces options without
-discarding pending records. `Disconnect` discards records and registrations;
+notification boundary. Checkpointing removes transients even after an empty
+drain; `TakeRecords` preserves them. A cancelled checkpoint changes nothing.
+Checkpointing preserves regular registrations; re-observing removes transients
+sourced from the replaced registration without discarding pending records.
+`Disconnect` discards records and all registrations;
 checkpointing a disconnected observer returns an empty snapshot, and subsequent
 registration starts normally. No pending-list scheduling is implied.
 

@@ -38,10 +38,14 @@ internal sealed class DomMutationJournalAncestrySnapshot : IReadOnlyList<DomNode
         Node = node;
         Parent = parent;
         Count = 1 + (Parent?.Count ?? 0);
+        // Registrations cannot change during a synchronous mutation plan.
+        // This lets observer-free plans avoid a second scan of every event.
+        HasMutationObservers = node.MutationObservers.Count != 0 || (Parent?.HasMutationObservers ?? false);
     }
 
     internal DomNode Node { get; }
     internal DomMutationJournalAncestrySnapshot? Parent { get; }
+    internal bool HasMutationObservers { get; }
     public int Count { get; }
 
     public DomNode this[int index]
@@ -92,6 +96,7 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
     internal IReadOnlyList<DomMutationJournalEntry> Entries => entries;
     internal IReadOnlyList<DomMutationJournalEvent> Events => events;
     internal IReadOnlyList<DomMutationJournalRecordEvent> RecordPoints => recordPoints;
+    internal bool HasPotentialMutationObservers { get; private set; }
 
     private void Charge(int count)
     {
@@ -354,6 +359,7 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         IReadOnlyList<DomNode>? targetAncestors = null)
     {
         var ancestors = targetAncestors ?? Ancestors(parent);
+        HasPotentialMutationObservers |= ((DomMutationJournalAncestrySnapshot)ancestors).HasMutationObservers;
         Charge(2); // Allocate the event and publish it.
         events.Add(new DomMutationJournalInsertionEvent(parent, nodes, ancestors));
         return ancestors;
@@ -365,6 +371,7 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
         IReadOnlyList<DomNode>? targetAncestors = null)
     {
         var ancestors = targetAncestors ?? Ancestors(parent);
+        HasPotentialMutationObservers |= ((DomMutationJournalAncestrySnapshot)ancestors).HasMutationObservers;
         Charge(2); // Allocate the event and publish it.
         events.Add(new DomMutationJournalRemovalEvent(node, parent, ancestors));
         return ancestors;
@@ -372,6 +379,7 @@ internal sealed class DomMutationJournal(DomNodeIterator.MutationBudget budget)
 
     private void AddRecordPoint(DomMutationJournalEntry entry, IReadOnlyList<DomNode> ancestors)
     {
+        HasPotentialMutationObservers |= ((DomMutationJournalAncestrySnapshot)ancestors).HasMutationObservers;
         Charge(3); // Allocate the event and publish it to both lists.
         var point = new DomMutationJournalRecordEvent(entry, ancestors);
         events.Add(point);

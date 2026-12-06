@@ -206,15 +206,19 @@ and HTML ASCII-lowercasing behavior. The native options require explicit kind
 selection rather than DOM dictionary defaulting; the supported HTML attribute
 namespace is always null. These queues are
 transactionally preflighted with tree/data/cursor writes, bounded by
-registrations, record counts and retained units, and expose no subtree
-observation, callbacks, microtask delivery or script API. The rough DOM estimate
-is unchanged.
+combined regular/transient registrations, record counts and retained units.
+The unified observer supports subtree matching and source-deduplicated
+transient registrations for detached descendants, including logical suppressed
+removals and Range fragments. Overlapping matches enqueue one record per
+observer and combine old-value requests. Attribute setters use the same
+selection and quota rules. These native queues expose no callbacks, microtask
+delivery or script API. The rough DOM estimate is unchanged.
 The unified native queue also offers an explicit per-observer notification
 checkpoint, separately from `TakeRecords`; it drains a snapshot even when
 empty, preserves regular registrations and invokes no callback or microtask.
-There are no transient registrations in the current direct-target subset.
-Future subtree support must clean them up at the checkpoint (including an
-empty queue), not at `TakeRecords`; this is not DOM notification delivery.
+Transients are removed at the checkpoint (including an empty queue), not at
+`TakeRecords`; reobserve removes transients sourced from the replaced
+registration and disconnect removes all. This is not DOM notification delivery.
 Native mutation work and observer projection use the same per-operation/task
 budgets for all script callers, including hosts with no live cursors. Count
 limits are independent ceilings, not a guarantee that every mutation below
@@ -222,9 +226,8 @@ those counts fits the work budget.
 The internal mutation journal now records ordered removal, insertion and record
 points with immutable projected target ancestry, including suppressed removals,
 fragment replacement/drain, replace-all and normalization; native observer
-preflight consumes its record points. This provides chronology groundwork only.
-Subtree matching, transient registrations and script/callback delivery remain
-unsupported.
+preflight consumes its events for subtree matching and transactional transient
+projection. Script/callback delivery remains unsupported.
 Native surrounding preflights the entire transaction; unlike the standard's
 sequential steps, even later hierarchy failures do not publish partial changes.
 Only remaining Range operations are deferred; the documented subset above is

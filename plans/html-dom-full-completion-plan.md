@@ -242,24 +242,26 @@ record of its completed, bounded scope.
      exact stored attribute names and independent attribute/CharacterData old
      values. Filters are copied and bounded; invalid or cancelled replacement
      preserves options and queued records. Legacy registration remains unchanged.
-     Script APIs, subtree, namespaces and delivery remain deferred.
+     Script APIs, namespaces and delivery remain deferred.
      The unified native observer now has an explicit per-observer notification
      checkpoint, separate from `TakeRecords`, with a cancellable, atomic queue
-     snapshot/drain even when empty. Direct-target observation has no transient
-     registrations; subtree support still needs bounded transient tracking and
-     cleanup at this boundary, including empty queues. The mutation journal now
+     snapshot/drain even when empty. The mutation journal now
      exposes chronological projected parent-to-root ancestry at removal,
      insertion and record points, including suppressed removals; observer
-     preflight consumes record points in that event stream. Replacement,
+     preflight consumes events in that stream. Replacement,
      fragment drain, replace-all and normalization use this representation, as
-     does the prior Range extraction increment. This is ordering groundwork,
-     not subtree support: matching, transient observer registration/cleanup and
-     delivery remain separate. No script observer, scheduling or callback
-     delivery is introduced.
+     does the prior Range extraction increment. The unified observer supports
+     bounded native subtree matching and transactional transient
+     registration projection from removal events, with source-deduplication,
+     per-observer record deduplication and independent old-value/filter
+     selection. `TakeRecords` preserves transients; checkpoint, disconnect
+     and reobserve perform the appropriate cleanup. Attributes use the same
+     matching outside mutation plans. No script observer, scheduling or
+     callback delivery is introduced.
      Range extraction now journals recursive temporary subfragments and their
      insertion into partial ancestor clones in logical order, independently of
      physical staging. The bounded set above does not claim complete chronology
-     for all DOM algorithms or enable subtree observers.
+     for all DOM algorithms.
 
 4. **Phase 4: Reveal and form interaction** — HDF-014 and HDF-013; high.
    - **Objective:** Add hidden-until-found ancestor reveal and `beforematch`,

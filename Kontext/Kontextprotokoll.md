@@ -20702,3 +20702,31 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   umsetzen, statt die noch fehlende Implementierung selbst als Blocker
   auszugeben. Dieser Turn klaert den Status; keine Codeaenderung.
 - Quelle: Aktuelle Unterhaltung, KP-724 und KP-725.
+
+### KP-727 - Native Subtree-Integration implementiert
+
+- Dokumentiert am: 2026-12-06, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen/pushen und bei sauberem Arbeitsbaum
+  fortsetzen.
+- Belegt: Die Statusklarstellung wurde als `a44d8b55` nach `origin/main`
+  gepusht; der Hook pruefte zwei Dateien ohne Befund, danach war der
+  Arbeitsbaum sauber.
+- Umsetzung: Native Subtree-Optionen verwenden logische Ereignis-Ancestry,
+  transaktionale temporaere Registrierungen, dedupliziertes Matching und
+  gemeinsame Old-Value-Auswahl. Attributmutationen verwenden ebenfalls
+  Ancestor-/Transient-Matching. TakeRecords entfernt keine Transients;
+  NotificationCheckpoint bereinigt sie auch bei leerer Queue, Disconnect
+  und Re-Registrierung bereinigen alle beziehungsweise passende Quellen.
+  Regulaere und temporaere Registrierungen teilen begrenzte Kapazitaet;
+  Work, Cancellation und Queue-Limits werden vor Publikation geprueft.
+  Script-Observer-API, Callbacks und Microtask-Zustellung fehlen weiterhin.
+- Validierung laut Implementierungsbericht: Build und Format bestanden,
+  DOM 330/330, Scripting 562/562, serialisierter Volltest mit 18.396
+  gemeldeten Erfolgen und beide V8-Smokes bestanden. Zwei Browser-Skip-
+  Meldungen standen null gezaehlten Skips gegenueber. Unabhaengiges Review
+  ohne Befunde; optionaler Vorschlag fuer einen zusaetzlichen
+  Self-Replacement-Observer-Test.
+- Quellen: [Observer](../src/Engine/Engine.Dom/DomMutationObserver.cs),
+  [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [Tests](../tests/Engine.Dom.Tests/MutationObserverSubtreeTests.cs)
+  und KP-726.

@@ -620,6 +620,16 @@ Klarstellung nach Nutzerhinweis: Die temporaere Registrierungsprojektion ist
 der beauftragte naechste Implementierungsanteil, kein neu nachgewiesener
 externer Blocker. KP-725 dokumentiert eine ohne Umsetzung beendete
 Untersuchung, nicht die Unmoeglichkeit der Integration (KP-726).
+Die Statusklarstellung wurde als `a44d8b55` gepusht. Native Subtree-Beobachtung
+ist nun implementiert: projizierte Transient-Registrierungen, dedupliziertes
+Ancestor-Matching, Old-Value-Erfassung und Attributintegration teilen
+Vorpruefung und atomare Veroeffentlichung. TakeRecords behaelt Transients;
+NotificationCheckpoint, Disconnect und passende Re-Registrierung bereinigen
+sie. Script-API, Callbacks und Microtask-Zustellung bleiben offen.
+Laut Implementierungsbericht bestanden Build, Format, 330 DOM- und 562
+Scripting-Tests, Volltest mit 18.396 Erfolgen und beide V8-Smokes. Zwei
+Browser-Skip-Meldungen standen null gezaehlten Skips gegenueber. Das
+unabhaengige Review meldete keine Befunde (KP-727).
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und

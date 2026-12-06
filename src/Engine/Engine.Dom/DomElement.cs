@@ -90,20 +90,20 @@ public class DomElement : DomNode
                 (pending ??= []).Add((observer, record));
             }
         }
-        foreach (var registration in MutationObservers)
+        var budget = new DomNodeIterator.MutationBudget(cancellationToken);
+        var matches = new Dictionary<DomMutationObserver, bool>();
+        DomMutationObserver.MatchRegistrations(Ancestors(), null, DomMutationRecordType.Attributes,
+            name, budget, matches);
+        foreach (var (observer, includeOldValue) in matches)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (registration.Options.MatchesAttribute(name) && registration.Observer.TryGetTarget(out var observer))
-            {
-                var attributeRecord = new DomAttributeRecord(this, name,
-                    registration.Options.AttributeOldValue ? oldValue : null);
-                var record = DomMutationRecord.From(attributeRecord);
-                observer.Prepare(record);
-                (pendingUnified ??= []).Add((observer, record));
-            }
+            budget.Consume();
+            var attributeRecord = new DomAttributeRecord(this, name, includeOldValue ? oldValue : null);
+            var record = DomMutationRecord.From(attributeRecord);
+            observer.Prepare(record);
+            (pendingUnified ??= []).Add((observer, record));
         }
         if (!present && value is not null) { attributes.EnsureCapacity(attributes.Count + 1); }
-        cancellationToken.ThrowIfCancellationRequested();
+        budget.CheckCancellation();
         if (value is null) { attributes.Remove(name); }
         else { attributes[name] = value; }
         if (pending is not null)
@@ -113,6 +113,14 @@ public class DomElement : DomNode
         if (pendingUnified is not null)
         {
             foreach (var (observer, record) in pendingUnified) { observer.Publish(record); }
+        }
+
+        IEnumerable<DomNode> Ancestors()
+        {
+            for (DomNode? current = this; current is not null; current = current.ParentNode)
+            {
+                yield return current;
+            }
         }
     }
 }

@@ -1,6 +1,6 @@
 namespace VisualWeb.Engine.Dom;
 
-/// <summary>Mutation record categories supported by the native direct-target queue.</summary>
+/// <summary>Mutation record categories supported by the native queue.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-mutationrecord"/>.</remarks>
 public enum DomMutationRecordType
 {
@@ -9,7 +9,7 @@ public enum DomMutationRecordType
     ChildList
 }
 
-/// <summary>A direct-target mutation record in the native mutation queue.</summary>
+/// <summary>A mutation record in the native mutation queue.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-mutationrecord"/>.</remarks>
 public sealed record DomMutationRecord
 {
@@ -54,7 +54,7 @@ public sealed record DomMutationRecord
     internal static DomMutationRecord From(DomChildListRecord record) => new(record);
 }
 
-/// <summary>Native direct-target record selection; all kinds default to false.</summary>
+/// <summary>Native record selection; all kinds and subtree default to false.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dictdef-mutationobserverinit"/>.
 /// This native options type does not implement Web IDL defaulting.</remarks>
 public sealed class DomMutationObserverOptions
@@ -64,18 +64,20 @@ public sealed class DomMutationObserverOptions
     public bool ChildList { get; init; }
     public bool AttributeOldValue { get; init; }
     public bool CharacterDataOldValue { get; init; }
+    /// <summary>Include descendants and transiently observed detached descendants.</summary>
+    public bool Subtree { get; init; }
     /// <summary>Null selects all names; an empty array selects none. Names are matched ordinally.</summary>
     public string[]? AttributeFilter { get; init; }
 }
 
 /// <summary>
-/// Bounded native-only observation of direct attribute, CharacterData and child-list
-/// changes, returned in the order their logical mutation records are queued.
+/// Bounded native-only observation of attribute, CharacterData and child-list changes,
+/// returned in the order their logical mutation records are queued.
 /// </summary>
 /// <remarks>
 /// Spec: dom; <see href="https://dom.spec.whatwg.org/#queue-a-mutation-record"/>.
 /// This is not the script <c>MutationObserver</c> API: it has no callbacks, delivery,
-/// subtree observation or microtasks.
+/// script exposure or microtasks.
 /// </remarks>
 public sealed class DomMutationObserver
 {
@@ -87,6 +89,7 @@ public sealed class DomMutationObserver
 
     private readonly Dictionary<DomNode, Registration> registrations = [];
     private readonly List<DomMutationRecord> records = [];
+    private readonly List<(WeakReference<DomNode> Target, Registration Registration)> transients = [];
     private readonly int maxRegistrations;
     private readonly int maxRecords;
     private readonly int maxRetainedUnits;
@@ -119,7 +122,7 @@ public sealed class DomMutationObserver
             CharacterDataOldValue = includeOldValue
         }, cancellationToken);
 
-    /// <summary>Replace or add a direct-target registration with a copied, bounded selection.</summary>
+    /// <summary>Replace or add a registration with a copied, bounded selection.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-mutationobserver-observe"/>.</remarks>
     public void ObserveWithOptions(DomNode target, DomMutationObserverOptions options)
         => ObserveWithOptionsCancellable(target, options, default);
@@ -152,14 +155,16 @@ public sealed class DomMutationObserver
             }
         }
         var selection = new Selection(options.Attributes, options.CharacterData, options.ChildList,
-            options.AttributeOldValue, options.CharacterDataOldValue, filter);
+            options.AttributeOldValue, options.CharacterDataOldValue, options.Subtree, filter);
         cancellationToken.ThrowIfCancellationRequested();
         if (registrations.TryGetValue(target, out var existing))
         {
+            RemoveTransients(existing);
             existing.Options = selection;
             return;
         }
-        if (registrations.Count >= maxRegistrations) { throw Limit(); }
+        PruneDeadTransients();
+        if (registrations.Count + transients.Count >= maxRegistrations) { throw Limit(); }
         target.PruneMutationObservers();
         if (target.MutationObservers.Count >= RegistrationLimit) { throw Limit(); }
 
@@ -174,6 +179,7 @@ public sealed class DomMutationObserver
     /// <summary>Remove registrations and discard queued records.</summary>
     public void Disconnect()
     {
+        RemoveTransients(null);
         foreach (var (target, registration) in registrations) { target.MutationObservers.Remove(registration); }
         registrations.Clear();
         records.Clear();
@@ -198,8 +204,8 @@ public sealed class DomMutationObserver
     /// <remarks>
     /// Spec: dom; <see href="https://dom.spec.whatwg.org/#notify-mutation-observers"/>.
     /// Returns and drains a stable queue snapshot, even when empty. Unlike
-    /// <see cref="TakeRecords"/>, this is a notification boundary; the current
-    /// direct-target implementation has no transient registrations to clean up.
+    /// <see cref="TakeRecords"/>, this removes transient registrations, even
+    /// when the queue is empty.
     /// It does not invoke callbacks or schedule microtasks.
     /// </remarks>
     public IReadOnlyList<DomMutationRecord> NotificationCheckpoint()
@@ -212,13 +218,42 @@ public sealed class DomMutationObserver
         cancellationToken.ThrowIfCancellationRequested();
         var result = Array.AsReadOnly(records.ToArray());
         cancellationToken.ThrowIfCancellationRequested();
+        RemoveTransients(null);
         records.Clear();
         retainedUnits = 0;
-        // A future subtree implementation must remove this observer's transient
-        // registrations here, including when the snapshot is empty, but not in
-        // TakeRecords. Direct-target observation creates no such registrations.
         return result;
     }
+
+    private void RemoveTransients(Registration? source)
+    {
+        for (var index = transients.Count - 1; index >= 0; index--)
+        {
+            var (target, registration) = transients[index];
+            if (source is not null && !ReferenceEquals(source, registration.Source)) { continue; }
+            if (target.TryGetTarget(out var node)) { node.MutationObservers.Remove(registration); }
+            transients.RemoveAt(index);
+        }
+    }
+
+    private void PruneDeadTransients()
+        => transients.RemoveAll(entry => !entry.Target.TryGetTarget(out _));
+
+    internal void PrepareTransients(int count, DomNodeIterator.MutationBudget budget)
+    {
+        var live = 0;
+        foreach (var entry in transients)
+        {
+            budget.Consume();
+            if (entry.Target.TryGetTarget(out _)) { live++; }
+        }
+        if (count > maxRegistrations - registrations.Count - live) { throw Limit(); }
+        transients.EnsureCapacity(transients.Count + count);
+    }
+
+    internal void PublishTransient(WeakReference<DomNode> target, Registration registration)
+        => transients.Add((target, registration));
+
+    internal void PruneTransientsForCommit() => PruneDeadTransients();
 
     internal void Check(int addedRecords, long addedUnits)
     {
@@ -249,16 +284,75 @@ public sealed class DomMutationObserver
         => new("DOM unified mutation observer limit exceeded.");
 
     internal sealed record Selection(bool Attributes, bool CharacterData, bool ChildList,
-        bool AttributeOldValue, bool CharacterDataOldValue, string[]? AttributeFilter)
+        bool AttributeOldValue, bool CharacterDataOldValue, bool Subtree, string[]? AttributeFilter)
     {
-        internal bool MatchesAttribute(string name)
-            => Attributes && (AttributeFilter is null || Array.IndexOf(AttributeFilter, name) >= 0);
+        internal bool MatchesAttribute(string name, DomNodeIterator.MutationBudget budget)
+        {
+            if (!Attributes) { return false; }
+            if (AttributeFilter is null) { return true; }
+            foreach (var candidate in AttributeFilter)
+            {
+                budget.Consume();
+                if (candidate.Length == name.Length)
+                {
+                    for (var index = 0; index < candidate.Length; index++) { budget.Consume(); }
+                }
+                if (string.Equals(candidate, name, StringComparison.Ordinal)) { return true; }
+            }
+            return false;
+        }
     }
 
-    internal sealed class Registration(DomMutationObserver observer, Selection options)
+    internal sealed class Registration(DomMutationObserver observer, Selection options, Registration? source = null)
     {
         internal WeakReference<DomMutationObserver> Observer { get; } = new(observer);
         internal Selection Options { get; set; } = options;
+        internal Registration? Source { get; } = source;
+    }
+
+    internal static void MatchRegistrations(
+        IEnumerable<DomNode> ancestors,
+        Dictionary<DomNode, List<Registration>>? projected,
+        DomMutationRecordType type,
+        string? attributeName,
+        DomNodeIterator.MutationBudget budget,
+        Dictionary<DomMutationObserver, bool> matches)
+    {
+        var target = true;
+        foreach (var node in ancestors)
+        {
+            budget.Consume();
+            Match(node.MutationObservers);
+            if (projected is not null && projected.TryGetValue(node, out var additions)) { Match(additions); }
+            target = false;
+        }
+
+        void Match(List<Registration> registrations)
+        {
+            foreach (var registration in registrations)
+            {
+                budget.Consume();
+                var options = registration.Options;
+                if (!target && !options.Subtree) { continue; }
+                if (!registration.Observer.TryGetTarget(out var observer)) { continue; }
+                var selected = type switch
+                {
+                    DomMutationRecordType.Attributes => options.MatchesAttribute(attributeName!, budget),
+                    DomMutationRecordType.CharacterData => options.CharacterData,
+                    DomMutationRecordType.ChildList => options.ChildList,
+                    _ => false
+                };
+                if (!selected) { continue; }
+                var oldValue = type switch
+                {
+                    DomMutationRecordType.Attributes => options.AttributeOldValue,
+                    DomMutationRecordType.CharacterData => options.CharacterDataOldValue,
+                    _ => false
+                };
+                matches.TryGetValue(observer, out var existing);
+                matches[observer] = existing || oldValue;
+            }
+        }
     }
 }
 

@@ -6,6 +6,48 @@ namespace VisualWeb.Engine.Scripting.Tests;
 public sealed class NativeMutationObserverTests
 {
     [Fact]
+    public void CaughtSubtreeTransientQuotaFailureLatchesAndKeepsTree()
+    {
+        var document = new DomDocument();
+        var html = document.CreateElement("html");
+        var body = document.CreateElement("body");
+        var child = document.CreateElement("div");
+        document.AppendChild(html);
+        html.AppendChild(body);
+        body.AppendChild(child);
+        var observer = new DomMutationObserver(maxRegistrations: 1);
+        observer.ObserveWithOptions(body, new() { Attributes = true, Subtree = true });
+        using var host = new V8ScriptHost(document: document);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic(
+            "try { document.body.removeChild(document.body.firstChild); } catch (e) {}",
+            TestContext.Current.CancellationToken));
+        Assert.Same(body, child.ParentNode);
+        Assert.Empty(observer.TakeRecords());
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void CaughtSubtreeAttributeQuotaFailureLatchesAndKeepsData()
+    {
+        var document = new DomDocument();
+        var html = document.CreateElement("html");
+        var body = document.CreateElement("body");
+        var child = document.CreateElement("div");
+        document.AppendChild(html);
+        html.AppendChild(body);
+        body.AppendChild(child);
+        var observer = new DomMutationObserver(maxRecords: 0);
+        observer.ObserveWithOptions(body, new() { Attributes = true, Subtree = true });
+        using var host = new V8ScriptHost(document: document);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteClassic(
+            "try { document.body.firstChild.setAttribute('id', 'no'); } catch (e) {}",
+            TestContext.Current.CancellationToken));
+        Assert.Null(child.GetAttribute("id"));
+        Assert.Empty(observer.TakeRecords());
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public void FilteredScriptMutationSkipsQuotaButSelectedFailureStillLatches()
     {
         var document = new DomDocument();

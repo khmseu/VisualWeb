@@ -99,9 +99,9 @@ paths and one-pass descendant invalidation preserve linear behavior.
 Replacement adopts a non-fragment first, removes
 the replaced child suppressed, drains a fragment at insertion, then records the
 grouped insertion; replace-all and normalization use the same event stream.
-Observer-record preflight traverses these record points in logical order. This
-is chronology groundwork only: subtree/transient registration, callback or
-microtask delivery, and script exposure remain unsupported.
+Unified observer preflight traverses these events in logical order, including
+suppressed removals and temporary Range fragments. Callback or microtask
+delivery and script exposure remain unsupported.
 
 Each observer retains at most 64 targets, 256 queued records and 65,536 node
 references across record targets, added/removed nodes and sibling snapshots;
@@ -113,16 +113,18 @@ cursors unchanged. This native facility has no filters, subtree observation,
 callbacks, microtask delivery or script API and is not DOM conformance.
 
 `DomMutationObserver` is the unified native option when attribute,
-CharacterData and child-list order must be retained together. One direct-target
-registration appends selected record types to one `TakeRecords` queue; it has
-no callback, delivery, subtree, microtask or script API. Its transaction
-projection follows `DomMutationJournal.Events` record points, including
-interleaved CharacterData/removal records in normalization and Range operations,
-suppressed tree changes and remove-before-insert ordering for moves and fragment
-transfers; production preflight consumes its ordered `RecordPoints` view.
-Projected ancestry is retained for future subtree matching but is not currently
-consumed to expand direct-target registrations. Attribute setters
-reserve unified and typed records before storage changes. Attribute
+CharacterData and child-list order must be retained together. A registration
+selects direct mutations or, with `Subtree`, descendants; it has no callback,
+delivery, microtask or script API. Its transaction projection follows
+`DomMutationJournal.Events`, including interleaved CharacterData/removal
+records in normalization and Range operations, suppressed removals and
+remove-before-insert ordering for moves and fragment transfers. Removed
+subtrees receive transient registrations from every inclusive ancestor's
+subtree registration, deduplicated by source on each removed root. Projected
+ancestry and transients are used for later events within the same transaction.
+Matching registrations for one observer produce one record, with the old
+value if any matching registration requested it. Attribute setters use live
+ancestry and reserve unified and typed records before storage changes. Attribute
 and CharacterData old values are independently opt-in with `ObserveWithOptions`.
 The legacy `Observe(target, includeOldValue)` still selects all three types and
 both old values together. The options method requires at least one selected type,
@@ -135,10 +137,13 @@ option defaulting are unsupported. Re-observe replaces options atomically,
 retaining queued records, and cancellation or validation failures leave the
 registration and queue unchanged. Filter scans are bounded by 64 registrations
 and 64 names / 4,096 units per registration and precede queue quota charges.
-Observers weakly referenced by targets and caller arrays are not retained.
-The unified queue is bounded to 64
-targets, 256 records and 65,536 retained units, with the same per-target
-registration limit; all queue quota checks precede mutation publication.
+Observers are weakly referenced by targets; transient targets are weakly
+referenced by observers. Regular targets remain strongly retained by observers.
+The unified observer is bounded to 64 combined regular and live transient
+registrations, 256 records and 65,536 retained units; the per-node limit is
+also 64 combined registrations. Lower constructor limits apply to the combined
+registration count. All registration, queue, tree, data and cursor quota checks
+precede publication; scans and filter work consume the mutation work budget.
 Typed observer instances retain their own per-type queue order and cannot
 reconstruct cross-type order after separate drains.
 
@@ -146,11 +151,11 @@ The unified observer exposes `NotificationCheckpoint` and
 `NotificationCheckpointCancellable` as explicit per-observer notification
 boundaries, returning and draining a stable snapshot even when empty. These do
 not schedule work or call user code. `TakeRecords` is only a drain, not a
-notification boundary. No transient registrations exist in the direct-target
-implementation; a future subtree implementation must clean them up at the
-checkpoint, including with an empty queue, not at `TakeRecords`. Cancellation
-before publication leaves the queue unchanged. Checkpoints retain regular
-registrations, while `Disconnect` clears both registrations and records;
+notification boundary. Checkpoints remove transients even with an empty queue,
+but `TakeRecords` preserves them. Re-observing a target removes transients
+sourced from that target before replacing its options. Cancellation before
+publication leaves the queue and registrations unchanged. Checkpoints retain
+regular registrations, while `Disconnect` clears both registrations and records;
 checkpoint after disconnect is empty and re-registration works normally.
 
 `DomDocument.CreateRange` creates a live native boundary range for the supported
