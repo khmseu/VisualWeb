@@ -59,10 +59,47 @@ public sealed class DomMutationObserverGroup : IDisposable
 
     /// <summary>Scope publication to a caller-provided scheduling availability decision.</summary>
     /// <remarks>Unscoped native operations retain their original behavior. Scopes are synchronous and nestable.</remarks>
-    internal PublicationScope BeginPublicationScope(bool allowed)
+    internal PublicationScope BeginPublicationScope(bool allowed,
+        Func<IEnumerable<DomMutationRecord>, Func<DomNode, DomDocument>, Action>? prepareRecords = null)
     {
         CheckActive();
-        return currentScope = new PublicationScope(this, currentScope, allowed);
+        return currentScope = new PublicationScope(this, currentScope, allowed, prepareRecords);
+    }
+
+    // Stage each complete plan before any managed identity/storage commit.
+    // These private hooks never invoke observer callbacks or enter JavaScript.
+    internal static Action[] PreparePublication(IEnumerable<(DomMutationObserver Observer, DomMutationRecord Record)> records,
+        Func<DomNode, DomDocument>? projectedDocument = null, bool validateQueuedRecords = false)
+    {
+        var pending = records.Where(entry => entry.Observer.Group?.currentScope?.PrepareRecords is not null)
+            .ToLookup(entry => entry.Observer.Group!);
+        var groups = pending.Select(group => group.Key).ToList();
+        if (validateQueuedRecords && DomNodeIterator.ActiveMutationObserverGroup is { } active
+            && active.currentScope?.PrepareRecords is not null && !groups.Contains(active))
+        { groups.Add(active); }
+        var commits = new List<Action>();
+        foreach (var group in groups)
+        {
+            var candidates = pending[group].Select(entry => entry.Record);
+            if (validateQueuedRecords) { candidates = group.QueuedRecords().Concat(candidates); }
+            commits.Add(group.currentScope!.PrepareRecords!(candidates,
+                projectedDocument ?? (node => node.NodeDocument)));
+        }
+        return commits.ToArray();
+    }
+
+    private IEnumerable<DomMutationRecord> QueuedRecords()
+    {
+        var budget = new DomNodeIterator.MutationBudget();
+        foreach (var observer in observers)
+        {
+            budget.Consume();
+            foreach (var record in observer.SnapshotRecords())
+            {
+                budget.Consume();
+                yield return record;
+            }
+        }
     }
 
     /// <summary>A synchronous publication preflight and primitive dirty-index collector.</summary>
@@ -71,9 +108,11 @@ public sealed class DomMutationObserverGroup : IDisposable
         private readonly DomMutationObserverGroup owner;
         private readonly PublicationScope? previous;
         internal bool Allowed { get; }
+        internal Func<IEnumerable<DomMutationRecord>, Func<DomNode, DomDocument>, Action>? PrepareRecords { get; }
         internal bool[] Published { get; } = new bool[ObserverLimit];
-        internal PublicationScope(DomMutationObserverGroup owner, PublicationScope? previous, bool allowed)
-        { this.owner = owner; this.previous = previous; Allowed = allowed; }
+        internal PublicationScope(DomMutationObserverGroup owner, PublicationScope? previous, bool allowed,
+            Func<IEnumerable<DomMutationRecord>, Func<DomNode, DomDocument>, Action>? prepareRecords)
+        { this.owner = owner; this.previous = previous; Allowed = allowed; PrepareRecords = prepareRecords; }
         public string PublishedIndices()
             => string.Join(',', Enumerable.Range(0, Published.Length).Where(index => Published[index]));
         public void Dispose()
@@ -86,7 +125,7 @@ public sealed class DomMutationObserverGroup : IDisposable
     internal void CheckActive() => ObjectDisposedException.ThrowIf(disposed, this);
 
     private static DomMutationObserverLimitException Limit()
-        => new("DOM shared mutation observer limit exceeded.");
+        => DomNodeIterator.ReportMutationFailure(new DomMutationObserverLimitException("DOM shared mutation observer limit exceeded."));
 
     /// <summary>Disconnect every owned observer and release retained records.</summary>
     public void Dispose()

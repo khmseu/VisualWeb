@@ -746,9 +746,14 @@ shared between tabs, passed over IPC or treated as security principals.
 The optional script MutationObserver facade and its finite Promise-FIFO
 notification semantics are documented in [scripting](scripting.md#bounded-mutationobserver);
 the native group alone does not schedule callbacks.
-Phase 2 notifications are scheduled by script-originated bridge mutations only;
-unscoped native writes retain records without automatically scheduling script
-delivery. Phase 3 trusted browser/native-input integration remains deferred.
+Script-originated bridge mutations and explicit trusted host mutation tasks schedule
+notifications. PageRendering wraps parser intervals ending at script completion
+or EOF; script callbacks and notification delivery occur outside native publication
+scopes. Native attribute/data and inserted-subtree payload preflight can charge
+the host's shared text budget without entering JavaScript. Unscoped direct library writes retain records
+without automatically scheduling script delivery. Retained trusted event listeners
+share observer delivery with their existing event task. Browser-owned form state
+does not produce DOM records; native form-state/input integration remains deferred.
 Full MutationObserver conformance, native event machinery, remaining Range content operations and other
 unlisted Range script bindings, shadow DOM, namespace-aware APIs, most special
 element behavior and full generated Web IDL are deferred. Additional

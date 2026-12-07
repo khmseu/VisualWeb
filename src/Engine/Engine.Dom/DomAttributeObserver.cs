@@ -86,7 +86,8 @@ public sealed class DomAttributeObserver
         retainedCharacters += record.AttributeName.Length + (record.OldValue?.Length ?? 0);
     }
 
-    internal static DomAttributeObserverLimitException Limit() => new("DOM attribute observer limit exceeded.");
+    internal static DomAttributeObserverLimitException Limit()
+        => DomNodeIterator.ReportMutationFailure(new DomAttributeObserverLimitException("DOM attribute observer limit exceeded."));
 
     internal sealed class Registration(DomAttributeObserver observer, bool includeOldValue)
     {

@@ -38,6 +38,10 @@ public sealed class V8ScriptHost : IDisposable
     private readonly ScriptObject? moduleCompletion;
     private readonly ScriptObject? wrapNode;
     private readonly ScriptObject? traversalFilterInvoker;
+    private readonly ScriptObject? nativeMutation;
+    private CancellationToken taskCancellation;
+    private bool taskActive;
+    private bool nativeActionActive;
     private readonly bool documentLifecycle;
     private const string PageWindowBootstrap = """
         (() => {
@@ -134,6 +138,8 @@ public sealed class V8ScriptHost : IDisposable
                     ?? throw new InvalidOperationException("DOM bootstrap did not return its private wrapper lookup.");
                 traversalFilterInvoker = wrapNode.GetProperty("invokeTraversalFilter") as ScriptObject
                     ?? throw new InvalidOperationException("DOM bootstrap did not return its private traversal filter callback.");
+                nativeMutation = wrapNode.GetProperty("nativeMutation") as ScriptObject
+                    ?? throw new InvalidOperationException("DOM bootstrap did not return its private native mutation controller.");
                 dom.SetTraversalFilterInvoker((filterKey, nodeIdentity) =>
                 {
                     var result = traversalFilterInvoker.InvokeAsFunction(filterKey, nodeIdentity);
@@ -144,7 +150,77 @@ public sealed class V8ScriptHost : IDisposable
             }
             if (enableDocumentLifecycle) { moduleCompletion = (ScriptObject)engine.Evaluate(ModuleEvaluationBindings.Bootstrap); }
         }
-        catch { moduleCompletion?.Dispose(); traversalFilterInvoker?.Dispose(); wrapNode?.Dispose(); urls.Dispose(); dom?.Dispose(); engine.Dispose(); throw; }
+        catch { moduleCompletion?.Dispose(); nativeMutation?.Dispose(); traversalFilterInvoker?.Dispose(); wrapNode?.Dispose(); urls.Dispose(); dom?.Dispose(); engine.Dispose(); throw; }
+    }
+
+    /// <summary>Run a trusted managed DOM action, publishing observer notifications only after it returns.</summary>
+    /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#mutation-observers"/>.
+    /// This host-only operation is never exposed to pages. It shares an active parser task's deadline and
+    /// budgets, or starts one finite task. Observed nodes must belong to the bound document.
+    /// Distinct caller cancellation is linked through the action and notification checkpoint.
+    /// Native quota failures invalidate the task even when caught by the action.
+    /// The action must not enter JavaScript; direct DOM library writes
+    /// outside this API retain their unscoped compatibility behavior. Native side effects are not rolled back.</remarks>
+    public void ExecuteTrustedNativeMutation(Action<CancellationToken> action, CancellationToken cancellationToken = default)
+    {
+        CheckUsable();
+        ArgumentNullException.ThrowIfNull(action);
+        if (dom is null) { throw new InvalidOperationException("Native mutation requires a bound document."); }
+        void Mutate(CancellationToken token)
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, cancellationToken);
+            var previous = dom.SetNativeCancellation(linked.Token);
+            try
+            {
+                linked.Token.ThrowIfCancellationRequested();
+                CheckExecutionDeadline();
+                if (!dom.HasMutationObservers)
+                {
+                    // Native-only work needs no scheduler entry/reservation.
+                    try { nativeActionActive = true; dom.MutateNative(action, false); }
+                    finally { nativeActionActive = false; }
+                    linked.Token.ThrowIfCancellationRequested();
+                    CheckExecutionDeadline();
+                    return;
+                }
+                var available = nativeMutation!.InvokeAsFunction("begin");
+                string dirty;
+                try
+                {
+                    nativeActionActive = true;
+                    dirty = dom.MutateNative(action, available is int code && code == 1);
+                    linked.Token.ThrowIfCancellationRequested();
+                }
+                catch
+                {
+                    nativeMutation.InvokeAsFunction("cancel");
+                    throw;
+                }
+                finally { nativeActionActive = false; }
+                // Native scopes have returned. Both tokens also govern the notification checkpoint.
+                using var interrupt = linked.Token.Register(engine.Interrupt);
+                nativeMutation.InvokeAsFunction("commit", dirty);
+                linked.Token.ThrowIfCancellationRequested();
+                CheckEvents("checkpoint");
+                CheckMicrotasks("checkpoint");
+                linked.Token.ThrowIfCancellationRequested();
+                CheckExecutionDeadline();
+            }
+            finally { dom.SetNativeCancellation(previous); }
+        }
+        try
+        {
+            if (taskActive) { Mutate(taskCancellation); }
+            else { Run(token => { Mutate(token); return 0; }, cancellationToken); }
+        }
+        catch (Exception exception)
+        {
+            dom.FailNative(exception);
+            poisoned = true;
+            if (cancellationToken.IsCancellationRequested)
+            { throw new OperationCanceledException("Native mutation canceled; isolate invalidated.", exception, cancellationToken); }
+            throw;
+        }
     }
 
     public ScriptValue Evaluate(string source, CancellationToken cancellationToken = default)
@@ -421,6 +497,7 @@ public sealed class V8ScriptHost : IDisposable
 
     private T Run<T>(Func<CancellationToken, T> execute, CancellationToken cancellationToken)
     {
+        if (taskActive) { throw new InvalidOperationException("A host task is already active."); }
         cancellationToken.ThrowIfCancellationRequested();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var interrupt = deadline.Token.Register(engine.Interrupt);
@@ -428,6 +505,8 @@ public sealed class V8ScriptHost : IDisposable
         deadline.CancelAfter(timeout);
         urls.Begin(deadline.Token);
         dom?.Begin(deadline.Token, executionStarted, timeout);
+        taskCancellation = deadline.Token;
+        taskActive = true;
         try
         {
             T result;
@@ -480,6 +559,7 @@ public sealed class V8ScriptHost : IDisposable
             if (exception.IsFatal || microtasks is not null || events is not null) { poisoned = true; }
             throw new ScriptExecutionException("V8 execution failed: " + Bounded(exception.Message), exception);
         }
+        finally { taskActive = false; taskCancellation = default; }
     }
 
     private void CheckExecutionDeadline()
@@ -556,12 +636,14 @@ public sealed class V8ScriptHost : IDisposable
     private void CheckUsable()
     {
         Check();
+        if (nativeActionActive) { throw new InvalidOperationException("Native mutation cannot reenter JavaScript."); }
         if (poisoned) { throw new InvalidOperationException("Interrupted V8 host is invalid; dispose it and create a fresh isolate."); }
     }
     public void Dispose()
     {
         if (disposed) { return; }
         Check();
+        if (nativeActionActive) { throw new InvalidOperationException("Native mutation cannot dispose its active host."); }
         disposed = true;
         try
         {
@@ -576,8 +658,12 @@ public sealed class V8ScriptHost : IDisposable
                         try { microtasks?.Dispose(); }
                         finally
                         {
-                            try { traversalFilterInvoker?.Dispose(); }
-                            finally { wrapNode?.Dispose(); }
+                            try { nativeMutation?.Dispose(); }
+                            finally
+                            {
+                                try { traversalFilterInvoker?.Dispose(); }
+                                finally { wrapNode?.Dispose(); }
+                            }
                         }
                     }
                 }

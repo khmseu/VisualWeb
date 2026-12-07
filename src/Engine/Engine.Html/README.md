@@ -5,6 +5,12 @@ Tokenization covers tags/attributes, comments, doctypes, current processing
 instructions, references and contextual text/script/CDATA modes. Official named
 references are embedded [pinned data](Data/README.md).
 
+Document parsing optionally accepts a trusted synchronous native interval runner.
+Intervals end at script completion or EOF, including buffered text flushes; script
+callbacks run after the native interval returns. PageRendering uses this boundary
+for host observer scheduling without JS entry inside native mutation plans.
+Ordinary library parsing and fragment parsing keep their existing behavior.
+
 Tree construction supplies implicit html/head/body, head metadata/text elements,
 ordinary body elements, lists, paragraphs, headings, void elements, bounded
 select/optgroup parsing with ordinary in-body handling for the supported

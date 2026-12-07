@@ -34,9 +34,23 @@ host retains at most 64 observers and 65,536 aggregate record units. Scheduling
 and retention are preflighted before matching writes; callbacks and record
 transfers share task budgets. Callback exceptions invalidate the task rather
 than report and continue. No persistent event loop or full conformance is implied.
-Phase 2 schedules notifications for script-originated bridge mutations only;
-unscoped native mutations retain records without automatically scheduling
-JavaScript delivery. Phase 3 trusted browser/native-input integration is deferred.
+Script bridge mutations and `ExecuteTrustedNativeMutation` schedule notifications.
+The latter reserves before managed work and publishes primitive dirty IDs after
+native scopes return, reusing an active parser task's deadline/work/text/queue
+budgets rather than resetting them. Distinct caller cancellation is linked through
+native work, notifications and exit. Managed record preflight stages bound-document
+identities for each complete native plan, committing only after all preflight
+succeeds. Caught native identity/text/retention/work quota failures still latch task
+failure, without partially consuming identity reservations. Completed earlier native
+operations are not rolled back. Preflight never creates JS wrappers or enters
+page callbacks. PageRendering uses it for actual parser
+intervals ending at script completion/EOF, releasing reservations before classics
+and draining notifications before subsequent script/readiness stages. Trusted
+managed actions cannot reenter JS. Unscoped direct DOM library writes retain
+records without automatic JS scheduling. Existing retained click/focus event tasks
+also deliver listener-driven observer cycles before repaint; failed callbacks
+invalidate the host. Browser-owned form state remains separate and produces no
+fabricated MutationRecords or automatic beforeinput/input events.
 One execution shares its deadline/DOM budget across all callbacks; task failures
 invalidate the host. Inline pages enable it under the existing script opt-in,
 then retain the idle host for bounded trusted page-event dispatch, including type=button clicks

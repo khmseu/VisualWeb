@@ -153,6 +153,21 @@ Each transaction checks the aggregate of all matching records before writing;
 drain, checkpoint and disconnect release their respective units. Disposing the
 group disconnects its observers, which cannot subsequently be re-registered.
 This helper does not schedule notifications or add a script API.
+The internal publication scope accepts the trusted host's pre-write scheduler
+availability decision and collects primitive dirty observer indices. The host
+enters JavaScript only after native scopes return. Managed-only payload preflight
+charges native attribute/data and inserted-subtree text during planning. An
+optional group hook stages bound-document native identities for the complete
+mutation plan, validating record nodes against its projected document owners,
+and commits them only after all remaining preflight succeeds,
+before publication writes. Native quota hooks preserve trusted task failure even
+when a managed action catches it; completed earlier operations are not rolled back.
+None of these hooks enters JavaScript; they share the host task's budgets.
+Before adoption, the active trusted group also checks every observer's queued
+record candidates against projected ownership, including plans without matching
+records. Queue scans share the synchronous mutation work/cancellation budget.
+Direct library writes without these
+scopes keep their existing behavior and do not autoqueue script delivery.
 `SnapshotRecords` copies the current native queue without draining it or
 removing transients, allowing a caller to preflight a subsequent transfer.
 

@@ -3,7 +3,7 @@ namespace VisualWeb.Engine.Dom;
 public abstract partial class DomNode
 {
     // A synchronous, renderer-local projection. All scans, repairs and transfers
-    // happen before writes; commit contains no callbacks or cancellation points.
+    // happen before writes; publication writes contain no callbacks or cancellation points.
     internal sealed class MutationPlan
     {
         internal DomNodeIterator.MutationBudget Budget { get; }
@@ -343,6 +343,7 @@ public abstract partial class DomNode
         internal void InsertValidated(DomNode parent, DomNode node, DomNode? reference)
         {
             var inserted = Inserted(node);
+            PreflightInsertedPayloads(inserted);
             if (node is DomDocumentFragment)
             {
                 Remove(node);
@@ -469,11 +470,48 @@ public abstract partial class DomNode
             }
         }
 
+        private void PreflightInsertedPayloads(IEnumerable<DomNode> inserted)
+        {
+            if (!Budget.HasTextPreflight) { return; }
+            var pending = new Stack<DomNode>(inserted);
+            while (pending.TryPop(out var node))
+            {
+                Budget.Consume();
+                switch (node)
+                {
+                    case DomProcessingInstruction instruction:
+                        Budget.ChargeText(instruction.Target.Length);
+                        Budget.ChargeText(Data(instruction).Length);
+                        break;
+                    case DomCharacterData data:
+                        Budget.ChargeText(Data(data).Length);
+                        break;
+                    case DomDocumentType type:
+                        Budget.ChargeText(type.Name.Length);
+                        Budget.ChargeText(type.PublicId.Length);
+                        Budget.ChargeText(type.SystemId.Length);
+                        break;
+                    case DomElement element:
+                        Budget.ChargeText(element.LocalName.Length);
+                        foreach (var (name, value) in element.Attributes)
+                        {
+                            Budget.Consume();
+                            Budget.ChargeText(name.Length);
+                            Budget.ChargeText(value.Length);
+                        }
+                        break;
+                }
+                if (node is DomTemplateElement template) { Budget.Consume(); pending.Push(template.Content); }
+                foreach (var child in Children(node)) { Budget.Consume(); pending.Push(child); }
+            }
+        }
+
         internal void UpdateText(DomText text, string data, bool journalRecord = true)
             => UpdateData(text, data, journalRecord);
 
         internal void UpdateData(DomCharacterData node, string data, bool journalRecord = true)
         {
+            Budget.ChargeText(data.Length);
             Budget.Consume();
             var oldData = Data(node);
             if (journalRecord) { JournalCharacterDataChanged(node, oldData); }
@@ -633,7 +671,10 @@ public abstract partial class DomNode
             Charge(childListObserverRecords.Count);
             Charge(mutationObserverRecords.Count);
             Charge(transientRegistrations.Count);
+            var publication = DomMutationObserverGroup.PreparePublication(mutationObserverRecords, Document,
+                validateQueuedRecords: documents.Count != 0);
             Budget.CheckCancellation();
+            foreach (var commit in publication) { commit(); }
             foreach (var (node, list) in children) { node.children.Clear(); node.children.AddRange(list); }
             foreach (var (node, additions) in appended) { node.children.AddRange(additions); }
             foreach (var (node, parent) in parents) { node.ParentNode = parent; }
@@ -774,7 +815,8 @@ public abstract partial class DomNode
                         if (exists) { continue; }
                         if (live >= DomMutationObserver.RegistrationLimit)
                         {
-                            throw new DomMutationObserverLimitException("DOM unified mutation observer limit exceeded.");
+                            throw DomNodeIterator.ReportMutationFailure(
+                                new DomMutationObserverLimitException("DOM unified mutation observer limit exceeded."));
                         }
                         transientTotals.TryGetValue(observer, out var count);
                         transientTotals[observer] = checked(count + 1);

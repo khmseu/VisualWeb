@@ -17,6 +17,370 @@ public sealed class ScriptMutationObserverTests
         return document;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NativeMoveToForeignDocumentRejectsNewOrQueuedProjectedRecordOwnershipBeforePublication(bool queuedOnly)
+    {
+        var document = Document();
+        var foreign = Document();
+        var moving = document.CreateElement("moving");
+        document.Body!.AppendChild(moving);
+        document.Body.AppendChild(document.CreateElement("tail"));
+        foreign.Body!.AppendChild(foreign.CreateElement("existing"));
+        var sourceChildren = document.Body.ChildNodes.ToArray();
+        var destinationChildren = foreign.Body.ChildNodes.ToArray();
+        using var host = new V8ScriptHost(document: document, enableMicrotasks: true);
+        host.ExecuteClassic(queuedOnly
+            ? """
+                new MutationObserver(()=>{}).observe(document.body,{attributes:true});
+                new MutationObserver(()=>{}).observe(document.body.firstChild,{attributes:true});
+                """
+            : "new MutationObserver(()=>{}).observe(document.body,{attributes:true,childList:true})", Cancellation);
+        // Managed-only retention inspection; nothing is exposed to page code.
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var bindings = typeof(V8ScriptHost).GetField("dom", flags)!.GetValue(host)!;
+        var identities = (List<DomNode>)bindings.GetType().GetField("nodes", flags)!.GetValue(bindings)!;
+        var observer = ((List<DomMutationObserver>)bindings.GetType()
+            .GetField("observerList", flags)!.GetValue(bindings)!).Last();
+        var beforeIdentities = identities.ToArray();
+        IReadOnlyList<DomMutationRecord>? beforeRecords = null;
+        IReadOnlyList<DomMutationRecord>? afterRecords = null;
+        Exception? moveFailure = null;
+        var changed = queuedOnly ? moving : document.Body;
+        var failure = Record.Exception(() => host.ExecuteTrustedNativeMutation(token =>
+        {
+            changed.SetAttribute("completed", "stays");
+            beforeRecords = observer.SnapshotRecords();
+            moveFailure = Record.Exception(() => foreign.Body.AppendChild(moving));
+            afterRecords = observer.SnapshotRecords();
+        }, Cancellation));
+        Assert.Equal(sourceChildren, document.Body.ChildNodes);
+        Assert.Equal(destinationChildren, foreign.Body.ChildNodes);
+        Assert.Same(document, moving.OwnerDocument);
+        Assert.Same(document.Body, moving.ParentNode);
+        Assert.Equal(beforeIdentities, identities);
+        Assert.Equal(beforeRecords, afterRecords);
+        Assert.Single(afterRecords!);
+        Assert.IsType<InvalidOperationException>(moveFailure);
+        Assert.IsType<ScriptLimitException>(failure);
+        Assert.Equal("stays", changed.GetAttribute("completed"));
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void CaughtNativeMoveIdentityFailureReservesNoPartialPlanIdentities()
+    {
+        var document = Document();
+        var left = document.CreateElement("left");
+        var right = document.CreateElement("right");
+        var moving = document.CreateElement("moving");
+        left.AppendChild(moving);
+        right.AppendChild(document.CreateElement("tail"));
+        document.Body!.AppendChild(left);
+        document.Body.AppendChild(right);
+        using var host = new V8ScriptHost(TimeSpan.FromSeconds(10), document, enableMicrotasks: true);
+        host.ExecuteClassic("""
+            new MutationObserver(()=>{}).observe(document.body,{childList:true,subtree:true});
+            for(let i=0;i<1021;i++) document.createElement('i');
+            """, Cancellation);
+        // Inspect managed retention only; no diagnostic or CLR identity table is exposed to pages.
+        int IdentityCount()
+        {
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var bindings = typeof(V8ScriptHost).GetField("dom", flags)!.GetValue(host)!;
+            return ((List<DomNode>)bindings.GetType().GetField("nodes", flags)!.GetValue(bindings)!).Count;
+        }
+        var before = IdentityCount();
+        var after = -1;
+        var failure = Record.Exception(() => host.ExecuteTrustedNativeMutation(token =>
+        {
+            Assert.Throws<ScriptLimitException>(() => right.AppendChild(moving));
+            after = IdentityCount();
+        }, Cancellation));
+        Assert.Same(left, moving.ParentNode);
+        Assert.Single(left.ChildNodes);
+        Assert.Single(right.ChildNodes);
+        Assert.Equal(before, after);
+        Assert.IsType<ScriptLimitException>(failure);
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("document.createElement('valid')", Cancellation));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void NestedNativeActionHonorsDistinctCallerCancellationBeforeWrites(bool observe, bool write)
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document, enableMicrotasks: true,
+            enableEvents: true, enableDocumentLifecycle: true);
+        using var caller = new CancellationTokenSource();
+        var failure = Record.Exception(() => host.ExecuteInitialDocumentParserBatch((execute, module, outer) =>
+        {
+            if (observe) { execute("new MutationObserver(()=>{}).observe(document.body,{attributes:true})"); }
+            host.ExecuteTrustedNativeMutation(token =>
+            {
+                caller.Cancel();
+                if (write) { document.Body!.SetAttribute("canceled", "must-not-publish"); }
+            }, caller.Token);
+        }, Cancellation));
+        Assert.Null(document.Body!.GetAttribute("canceled"));
+        Assert.IsType<ScriptLimitException>(failure);
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void CaughtNativeTextOrRetentionOrWorkQuotaStillFailsTaskAndBlocksLaterWrites(int quota)
+    {
+        var document = Document();
+        var large = document.CreateElement("large");
+        if (quota == 2)
+        {
+            for (var i = 0; i < 9_000; i++) { large.SetAttribute("a" + i, ""); }
+        }
+        using var host = new V8ScriptHost(TimeSpan.FromSeconds(10), document, enableMicrotasks: true);
+        host.ExecuteClassic("new MutationObserver(()=>{}).observe(document.body,{attributes:true})", Cancellation);
+        Exception? later = null;
+        var failure = Record.Exception(() => host.ExecuteTrustedNativeMutation(token =>
+        {
+            document.Body!.SetAttribute("completed", "stays");
+            if (quota == 1)
+            {
+                Assert.Throws<DomMutationObserverLimitException>(() =>
+                {
+                    for (var i = 0; i < 256; i++) { document.Body.SetAttribute("limited", "value"); }
+                });
+            }
+            else if (quota == 0)
+            {
+                Assert.Throws<ScriptLimitException>(() =>
+                    document.Body.SetAttribute("limited", new string('x', 65_537)));
+            }
+            else
+            {
+                Assert.Throws<InvalidOperationException>(() => document.Body.AppendChild(large));
+            }
+            later = Record.Exception(() => document.Body.SetAttribute("after", "blocked"));
+        }, Cancellation));
+        Assert.IsType<ScriptLimitException>(failure);
+        Assert.NotNull(later);
+        Assert.Equal("stays", document.Body!.GetAttribute("completed"));
+        Assert.Null(document.Body.GetAttribute("after"));
+        Assert.Empty(document.Body.ChildNodes);
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void DistinctNativeCallerCancellationInterruptsNotificationWithinOriginalParserDeadline()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(TimeSpan.FromSeconds(10), document, enableMicrotasks: true,
+            enableEvents: true, enableDocumentLifecycle: true);
+        using var caller = new CancellationTokenSource();
+        var started = 0L;
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteInitialDocumentParserBatch((execute, module, outer) =>
+        {
+            execute("new MutationObserver(()=>{while(true){}}).observe(document.body,{attributes:true})");
+            host.ExecuteTrustedNativeMutation(token =>
+            {
+                started = System.Diagnostics.Stopwatch.GetTimestamp();
+                caller.CancelAfter(TimeSpan.FromMilliseconds(150));
+                document.Body!.SetAttribute("completed", "stays");
+            }, caller.Token);
+        }, Cancellation));
+        Assert.True(caller.IsCancellationRequested);
+        Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(3));
+        Assert.Equal("stays", document.Body!.GetAttribute("completed"));
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void TrustedNativeActionCompletesBeforeNotificationsAndLeavesUnscopedWritesCompatible()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document, enableMicrotasks: true);
+        host.ExecuteClassic("""
+            let order=[], o=new MutationObserver(rs=>{
+                order.push(rs.length+':'+document.body.getAttribute('last'));
+                Promise.resolve().then(()=>order.push('promise'));
+            });
+            o.observe(document.body,{attributes:true});
+            """, Cancellation);
+        host.ExecuteTrustedNativeMutation(token =>
+        {
+            document.Body!.SetAttribute("first", "yes");
+            document.Body.SetAttribute("last", "done");
+        }, Cancellation);
+        Assert.Equal("2:done,promise", host.Evaluate("order.join(',')", Cancellation).Text);
+        // Low-level library compatibility: records accumulate without implicit JS entry.
+        document.Body!.SetAttribute("direct", "yes");
+        Assert.Equal(1, host.Evaluate("o.takeRecords().length", Cancellation).Number);
+    }
+
+    [Fact]
+    public void NativeActionAndNotificationShareDomAndTextBudgetsAndRejectReentry()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(TimeSpan.FromSeconds(10), document, enableMicrotasks: true);
+        // 4,095 cached-target reads fit alone, but not with the action and notification snapshot.
+        host.ExecuteClassic("""
+            const body=document.body;
+            new MutationObserver(()=>{for(let i=0;i<4095;i++) body.getAttribute('x');})
+                .observe(body,{attributes:true});
+            """, Cancellation);
+        Assert.Throws<ScriptExecutionException>(() => host.ExecuteTrustedNativeMutation(token =>
+            document.Body!.SetAttribute("x", "written"), Cancellation));
+        Assert.Equal("written", document.Body!.GetAttribute("x"));
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+
+        var textDocument = Document();
+        using var textHost = new V8ScriptHost(TimeSpan.FromSeconds(10), textDocument, enableMicrotasks: true);
+        textHost.ExecuteClassic("""
+            const target=document.body;
+            new MutationObserver(()=>{for(let i=0;i<3;i++) target.getAttribute('x');})
+                .observe(target,{attributes:true});
+            """, Cancellation);
+        Assert.Throws<ScriptExecutionException>(() => textHost.ExecuteTrustedNativeMutation(token =>
+            textDocument.Body!.SetAttribute("x", new string('x', 65536)), Cancellation));
+        Assert.Equal(65536, textDocument.Body!.GetAttribute("x")!.Length);
+
+        using var other = new V8ScriptHost(document: Document(), enableMicrotasks: true);
+        Assert.Throws<InvalidOperationException>(() => other.ExecuteTrustedNativeMutation(token =>
+            other.ExecuteClassic("1", token), Cancellation));
+    }
+
+    [Fact]
+    public void ParserNativeWritesPreflightExhaustedTaskCapacityWithoutReset()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document, enableMicrotasks: true,
+            enableEvents: true, enableDocumentLifecycle: true);
+        Assert.Throws<DomMutationObserverLimitException>(() => host.ExecuteInitialDocumentParserBatch((execute, token) =>
+        {
+            execute("""
+                new MutationObserver(()=>{}).observe(document.body,{childList:true,attributes:true,attributeFilter:['observed']});
+                let n=0; function again(){if(++n<4096) queueMicrotask(again)} queueMicrotask(again);
+                """);
+            host.ExecuteTrustedNativeMutation(cancellation =>
+            {
+                document.Body!.RemoveAttribute("absent");
+                document.Body.SetAttribute("unobserved", "allowed");
+                document.Body.AppendChild(document.CreateElement("p"));
+            }, token);
+        }, Cancellation));
+        Assert.Empty(document.Body!.ChildNodes);
+        Assert.Equal("allowed", document.Body.GetAttribute("unobserved"));
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void NativeTextAndCancellationLimitsFailBeforeAttributePublication()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document, enableMicrotasks: true);
+        host.ExecuteClassic("new MutationObserver(()=>{}).observe(document.body,{attributes:true})", Cancellation);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteTrustedNativeMutation(token =>
+            document.Body!.SetAttribute("too-large", new string('x', 65537)), Cancellation));
+        Assert.Null(document.Body!.GetAttribute("too-large"));
+
+        var insertionDocument = Document();
+        var nested = insertionDocument.CreateElement("p");
+        nested.AppendChild(insertionDocument.CreateComment(new string('x', 65537)));
+        using var insertionHost = new V8ScriptHost(document: insertionDocument, enableMicrotasks: true);
+        insertionHost.ExecuteClassic("new MutationObserver(()=>{}).observe(document.body,{childList:true})", Cancellation);
+        Assert.Throws<ScriptLimitException>(() => insertionHost.ExecuteTrustedNativeMutation(token =>
+            insertionDocument.Body!.AppendChild(nested), Cancellation));
+        Assert.Empty(insertionDocument.Body!.ChildNodes);
+        Assert.Null(nested.ParentNode);
+
+        var otherDocument = Document();
+        using var other = new V8ScriptHost(document: otherDocument, enableMicrotasks: true);
+        using var canceled = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        Assert.Throws<OperationCanceledException>(() => other.ExecuteTrustedNativeMutation(token =>
+        {
+            canceled.Cancel();
+            otherDocument.Body!.SetAttribute("canceled", "no");
+        }, canceled.Token));
+        Assert.Null(otherDocument.Body!.GetAttribute("canceled"));
+    }
+
+    [Fact]
+    public void NativeObserverIdentityQuotaFailsBeforeMatchingTreeWrite()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(TimeSpan.FromSeconds(10), document, enableMicrotasks: true);
+        host.ExecuteClassic("""
+            const body=document.body;
+            new MutationObserver(()=>{}).observe(body,{childList:true});
+            for(let i=0;i<1023;i++) document.createElement('i');
+            """, Cancellation);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteTrustedNativeMutation(token =>
+            document.Body!.AppendChild(document.CreateElement("p")), Cancellation));
+        Assert.Empty(document.Body!.ChildNodes);
+    }
+
+    [Fact]
+    public void NativeDeadlineExpiresBeforeMatchingWriteAndInvalidatesHost()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(TimeSpan.FromMilliseconds(500), document, enableMicrotasks: true);
+        host.ExecuteClassic("new MutationObserver(()=>{}).observe(document.body,{attributes:true})", Cancellation);
+        Assert.Throws<ScriptLimitException>(() => host.ExecuteTrustedNativeMutation(token =>
+        {
+            Assert.True(token.WaitHandle.WaitOne(TimeSpan.FromSeconds(2)));
+            document.Body!.SetAttribute("expired", "no");
+        }, Cancellation));
+        Assert.Null(document.Body!.GetAttribute("expired"));
+        Assert.Throws<InvalidOperationException>(() => host.Evaluate("1", Cancellation));
+    }
+
+    [Fact]
+    public void NativeRemovedSubtreeAfterTakeRecordsStillNotifiesAndThenClearsTransients()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document, enableMicrotasks: true);
+        host.ExecuteClassic("""
+            let child=document.createElement('p'), count=0;
+            document.body.appendChild(child);
+            let o=new MutationObserver(()=>++count);
+            o.observe(document.body,{childList:true,subtree:true,attributes:true});
+            """, Cancellation);
+        var child = (DomElement)document.Body!.ChildNodes[0];
+        document.Body.RemoveChild(child);
+        Assert.Equal(1, host.Evaluate("o.takeRecords().length", Cancellation).Number);
+        host.ExecuteTrustedNativeMutation(token => child.SetAttribute("detached", "yes"), Cancellation);
+        Assert.Equal(1, host.Evaluate("count", Cancellation).Number);
+        host.ExecuteTrustedNativeMutation(token => child.SetAttribute("later", "no"), Cancellation);
+        Assert.Equal(1, host.Evaluate("count", Cancellation).Number);
+    }
+
+    [Fact]
+    public void TrustedNativeRemovalIncludesDetachedEditsThenClearsTransients()
+    {
+        var document = Document();
+        using var host = new V8ScriptHost(document: document, enableMicrotasks: true);
+        host.ExecuteClassic("""
+            let child=document.createElement('p'), seen='';
+            document.body.appendChild(child);
+            let o=new MutationObserver(rs=>seen=rs.map(r=>r.type).join(','));
+            o.observe(document.body,{childList:true,subtree:true,attributes:true});
+            """, Cancellation);
+        var child = document.Body!.ChildNodes[0];
+        host.ExecuteTrustedNativeMutation(token =>
+        {
+            document.Body.RemoveChild(child);
+            ((DomElement)child).SetAttribute("detached", "yes");
+        }, Cancellation);
+        Assert.Equal("childList,attributes", host.Evaluate("seen", Cancellation).Text);
+        host.ExecuteTrustedNativeMutation(token => ((DomElement)child).SetAttribute("later", "no"), Cancellation);
+        Assert.Equal(0, host.Evaluate("o.takeRecords().length", Cancellation).Number);
+    }
+
     [Fact]
     public void ApiRequiresDocumentAndMicrotasks()
     {

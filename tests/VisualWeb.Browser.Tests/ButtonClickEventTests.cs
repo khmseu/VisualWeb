@@ -15,6 +15,55 @@ public sealed class ButtonClickEventTests
     private static LoadedPage Document(string html) => new(BrowserUrl.Parse("https://example.com/start"), html, 200, []);
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void RetainedClickObserverCyclesRepaintOrInvalidateWithoutPublishing(bool process, bool fail)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document($$"""
+            <!doctype html><title>Start</title><style>*{margin:0}</style><button id=b type=button>Push</button>
+            <script>
+            const b=document.getElementById('b'); let order=[];
+            new MutationObserver(rs=>{
+                order.push('observer:'+rs[0].attributeName);
+                if(rs[0].attributeName==='first') b.setAttribute('second','yes');
+                else {document.title=order.join(','); {{(fail ? "throw Error('observer failed')" : "")}}}
+            }).observe(b,{attributes:true});
+            b.addEventListener('click',()=>{
+                Promise.resolve().then(()=>order.push('before'));
+                b.setAttribute('first','yes'); order.push('action');
+                queueMicrotask(()=>order.push('after'));
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var original = controller.Page(tab.Id)!;
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        PumpUntil(controller, () => !ReferenceEquals(original, controller.Page(tab.Id)) || tab.Error is not null);
+        original = controller.Page(tab.Id)!;
+        Assert.True(controller.ActivateFocusedButton(tab.Id));
+        PumpUntil(controller, () => tab.Error is not null || tab.Title != "Start");
+        if (fail)
+        {
+            Assert.NotNull(tab.Error);
+            Assert.Same(original, controller.Page(tab.Id));
+            Assert.Equal("Start", tab.Title);
+        }
+        else
+        {
+            Assert.Null(tab.Error);
+            Assert.Equal("action,before,observer:first,after,observer:second", tab.Title);
+        }
+        Assert.Single(tab.History.Entries);
+        Assert.Single(source.Requests);
+    }
+
+    [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, false, false)]
     [InlineData(false, true, false)]

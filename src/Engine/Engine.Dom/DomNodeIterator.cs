@@ -455,13 +455,23 @@ public sealed class DomNodeIterator
 
     [ThreadStatic]
     private static MutationScope? mutationScope;
+    internal static DomMutationObserverGroup? ActiveMutationObserverGroup => mutationScope?.ObserverGroup;
 
     /// <summary>Internal thread-local budget for synchronous native operations; never a script facade.</summary>
-    internal static IDisposable BeginMutationPreflight(int maxWork, TraversalWork shared, CancellationToken cancellationToken)
+    /// <remarks>The optional hooks check managed preflight only, never commit writes or JavaScript.</remarks>
+    internal static IDisposable BeginMutationPreflight(int maxWork, TraversalWork shared, CancellationToken cancellationToken,
+        Action<int>? chargeText = null, Action? checkpoint = null, Action<Exception>? failure = null,
+        DomMutationObserverGroup? observerGroup = null)
     {
         ArgumentNullException.ThrowIfNull(shared);
         if (maxWork < 0) { throw new ArgumentOutOfRangeException(nameof(maxWork)); }
-        return new MutationScope(maxWork, shared, cancellationToken);
+        return new MutationScope(maxWork, shared, cancellationToken, chargeText, checkpoint, failure, observerGroup);
+    }
+
+    internal static T ReportMutationFailure<T>(T exception) where T : Exception
+    {
+        mutationScope?.Failure?.Invoke(exception);
+        return exception;
     }
 
     private sealed class MutationScope : IDisposable
@@ -469,13 +479,22 @@ public sealed class DomNodeIterator
         internal int MaxWork { get; }
         internal TraversalWork Shared { get; }
         internal CancellationToken Cancellation { get; }
+        internal Action<int>? ChargeText { get; }
+        internal Action? Checkpoint { get; }
+        internal Action<Exception>? Failure { get; }
+        internal DomMutationObserverGroup? ObserverGroup { get; }
         private readonly MutationScope? previous;
         private readonly int thread = Environment.CurrentManagedThreadId;
         private bool disposed;
 
-        internal MutationScope(int maxWork, TraversalWork shared, CancellationToken cancellation)
+        internal MutationScope(int maxWork, TraversalWork shared, CancellationToken cancellation, Action<int>? chargeText,
+            Action? checkpoint, Action<Exception>? failure, DomMutationObserverGroup? observerGroup)
         {
             MaxWork = maxWork; Shared = shared; Cancellation = cancellation;
+            ChargeText = chargeText;
+            Checkpoint = checkpoint;
+            Failure = failure;
+            ObserverGroup = observerGroup;
             previous = mutationScope; mutationScope = this;
         }
 
@@ -490,6 +509,8 @@ public sealed class DomNodeIterator
 
     internal sealed class MutationBudget
     {
+        internal bool HasTextPreflight => mutationScope?.ChargeText is not null;
+        internal void ChargeText(int characters) => mutationScope?.ChargeText?.Invoke(characters);
         private readonly TraversalBudget work;
         private readonly CancellationToken cancellation;
 
@@ -505,6 +526,7 @@ public sealed class DomNodeIterator
         {
             cancellation.ThrowIfCancellationRequested();
             work.CheckCancellation();
+            mutationScope?.Checkpoint?.Invoke();
         }
 
         internal void Consume()
@@ -570,7 +592,7 @@ public sealed class DomNodeIterator
         {
             if (Used >= maxWork)
             {
-                throw new InvalidOperationException("NodeIterator traversal work limit exceeded.");
+                throw ReportMutationFailure(new InvalidOperationException("NodeIterator traversal work limit exceeded."));
             }
 
             Used++;
@@ -604,7 +626,7 @@ public sealed class DomNodeIterator
             CheckCancellation();
             if (work >= maxWork)
             {
-                throw new InvalidOperationException("NodeIterator traversal work limit exceeded.");
+                throw ReportMutationFailure(new InvalidOperationException("NodeIterator traversal work limit exceeded."));
             }
 
             shared?.Consume();

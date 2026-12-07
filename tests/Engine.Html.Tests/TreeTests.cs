@@ -323,6 +323,35 @@ public sealed class TreeTests
     }
 
     [Fact]
+    public void TrustedParserIntervalsReturnBeforeScriptCallbacksAndFlushEofText()
+    {
+        var document = new DomDocument();
+        var native = false;
+        var order = new List<string>();
+        HtmlParser.Parse("<!doctype html><body><script>1</script><p id=later>text</p><script>2",
+            options: null, cancellationToken: TestContext.Current.CancellationToken, document: document,
+            scriptCompleted: script =>
+            {
+                Assert.False(native);
+                order.Add("script:" + script.TextContent);
+            }, nativeTransaction: action =>
+            {
+                Assert.False(native);
+                native = true;
+                action();
+                native = false;
+                order.Add("native");
+            });
+        Assert.Equal(["native", "script:1", "native", "script:2", "native"], order);
+        Assert.Equal("text", document.GetElementById("later")!.TextContent);
+        var headDocument = new DomDocument();
+        HtmlParser.Parse("<!doctype html><head><script>1", options: null,
+            cancellationToken: TestContext.Current.CancellationToken, document: headDocument,
+            scriptCompleted: _ => Assert.Null(headDocument.Body), nativeTransaction: action => action());
+        Assert.NotNull(headDocument.Body);
+    }
+
+    [Fact]
     public void EnabledNoscriptInTableModeUsesRawTextAndRestoresTableMode()
     {
         var document = new DomDocument();

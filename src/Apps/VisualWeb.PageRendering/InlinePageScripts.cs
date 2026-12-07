@@ -111,7 +111,7 @@ public static class InlinePageScripts
                     if (source.Length == 0) { return; }
                     execute(source);
                     scripts++;
-                });
+                }, action => host.ExecuteTrustedNativeMutation(_ => action(), taskToken));
             }, cancellationToken);
             return (parsed ?? throw new InvalidOperationException("HTML parsing did not return a document."),
                 host, scripts);

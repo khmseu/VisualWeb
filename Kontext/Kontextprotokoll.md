@@ -20936,3 +20936,278 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [Script-Tests](../tests/Engine.Scripting.Tests/ScriptMutationObserverTests.cs),
   [native Gruppentests](../tests/Engine.Dom.Tests/MutationObserverGroupTests.cs)
   und KP-733.
+
+### KP-735 - Observer-Bindings gepusht und Lifecycle gestartet
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Nutzerangabe: Staged Dateien committen/pushen; bei verbliebenen
+  uncommitteten Dateien stoppen, sonst fortsetzen.
+- Belegt: `37fd5285` wurde nach `origin/main` gepusht. Der Hook formatierte
+  Standards-Inventar, Deferred-Register und Phase-2-Bericht und pruefte
+  19 Dateien ohne Befund. Arbeitsbaum danach sauber; HEAD und Upstream
+  identisch.
+- Fortsetzung: Phase 3 des freigegebenen Plans. Trusted native
+  Mutation-/Input-Tasks sollen Native-Publikation und anschliessende
+  Script-Notifications im bestehenden Task-/Deadline-/Budgetrahmen
+  integrieren. Keine JS-Reentranz innerhalb nativer Transaktionen,
+  keine separate Queue oder persistente Eventloop. Direkte unscoped
+  native Library-Mutationen behalten ihre kompatible Grenze.
+- Status: Umsetzung und fokussierte Red/Green-/Lifecycle-Tests in Arbeit;
+  keine abgeschlossene Integration oder neue Validation behauptet.
+- Quellen: Aktuelle Unterhaltung, Commit `37fd5285`,
+  [freigegebener Plan](../plans/script-mutation-observer-plan.md)
+  und KP-734.
+
+### KP-736 - Native Taskintegration ohne erfundene Formmutationen
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Belegt durch direkte Codelekture: BrowserController speichert
+  editierte Feldwerte in Fields und CheckedStates; ToggleCheckable
+  aendert diese Browserdaten. StaticPageRenderer dispatcht retained
+  Click-/Focus-Events in den Host. ExecuteInitialDocumentParserBatch
+  laesst dagegen native Parserwrites zwischen Classic-Script-Callbacks zu.
+- Untersuchungsbefund: Es existiert kein vorhandener DOM-mutierender
+  Form-Input-Pfad, der fuer Observer einfach umklammert werden koennte.
+  Ein neuer solcher Pfad braeuchte eine Auswahl der Formzustandssemantik
+  und renderer-/prozessuebergreifende Contract-Erweiterungen.
+- Ableitung/Umsetzungsabgrenzung: Bestehende Eingabesemantik erhalten,
+  vorhandene native Parserwrites und retained Event-Tasks integrieren.
+  Keine kuenstlichen DOM-Attributmutationen fuer browser-eigene Werte
+  erzeugen. Neue script-visible Formzustands-/Input-Semantik gehoert
+  zum separat genehmigten Phase-4-Workstream, nicht zur Observer-
+  Taskintegration. Diese Entscheidung wahrt den bestehenden Scope,
+  sie ist keine neue Nutzeraussage oder volle Input-Konformitaetsfreigabe.
+- Status: Der Implementierungsauftrag wird mit dieser begrenzten
+  Option fortgesetzt; kein Code war durch den ersten Untersuchungsbericht
+  geaendert und keine Tests dieses Schritts ausgefuehrt.
+- Quellen: [BrowserController](../src/Apps/VisualWeb.Browser/BrowserController.cs),
+  [Renderer](../src/Apps/VisualWeb.PageRendering/StaticPageRenderer.cs),
+  [Host](../src/Engine/Engine.Scripting/V8ScriptHost.cs),
+  [Gesamtplan](../plans/html-dom-full-completion-plan.md) und KP-735.
+
+### KP-737 - Begrenzte native Observer-Taskintegration umgesetzt
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Umsetzung laut Bericht: ExecuteTrustedNativeMutation verwendet einen
+  aktiven Parser-Task oder einen neuen endlichen Host-Task. Native
+  Publikation laeuft vor JavaScript; Parserintervalle enden vor Classic-
+  Callbacks/Readiness, ohne gehaltene Reservierung waehrend Scriptjobs.
+  Managed Record-/Text-/Identity-Preflight und Native-Mutationswork
+  verwenden gemeinsame Taskbudgets und Cancellation/Deadline.
+- Integration: InlinePageScripts umklammert echte Parserwrites; retained
+  Click-/Focus-Task-Zustellung ist lokal und multiprocess getestet.
+  Direkte DOM-Library-Writes bleiben unscoped kompatibel. Browser-
+  Formwerte/CheckedState erzeugen weiterhin keine erfundenen Records.
+- TDD laut Bericht: NativeObserverIdentityQuotaFailsBeforeMatchingTreeWrite
+  scheiterte an einer trotz Identity-Limit eingefuegten p-Node; nach
+  pre-write Record-Preflight blieb der Baum unveraendert.
+- Validation laut Bericht: Build null Warnungen/Fehler, volle Formatpruefung
+  und beide V8-Smokes bestanden. Betroffene Suites: DOM 337, HTML 7.919,
+  Scripting 594 und Browser 1.459 bestanden. Der finale Browserlauf nutzte
+  serialisierte Test-Collections und einen Thread. Sechs vorherige
+  Default-Parallel-Deadline-/Load-Wait-Fehler wurden nicht durch
+  Produktionsdeadline- oder Confinement-Aenderungen verdeckt.
+  Zwei Browser-Skip-Meldungen standen null gezaehlten Skips gegenueber.
+- Grenzen: Native Windows-/arm64-Evidence, Formzustandssemantik,
+  cross-document trusted Tasks und voller Eventloop/Web-IDL/Observer-
+  Umfang bleiben offen. Ein pre-existierendes non-TLA Module-Completion-
+  Problem wurde nicht geaendert; die Fixture nutzt vorhandenes TLA.
+- Status: Read-only Review und serialisierter Solution-Volltest vor
+  Staging/Commit-Gate ausstehend. Kein neuer Commit/Push dieses Inkrements.
+- Quellen: Aktueller Implementierungsbericht;
+  [Host](../src/Engine/Engine.Scripting/V8ScriptHost.cs),
+  [Parserintegration](../src/Apps/VisualWeb.PageRendering/InlinePageScripts.cs),
+  [Script-Tests](../tests/Engine.Scripting.Tests/ScriptMutationObserverTests.cs)
+  und KP-736.
+
+### KP-738 - Native Identity- und Cancellation-Preflight korrigieren
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Read-only Review: NEEDS_REVISION mit zwei Major-Befunden.
+  PreflightNativeRecord veroeffentlicht Identity-Reservierungen pro
+  Record, bevor spaetere Records/Transient-/Cancellation-Vorpruefung
+  derselben Mutationsplanung abgeschlossen sind. Eine gefangene
+  Move-Vorpruefungsfehlermeldung kann deshalb Identity-Slots verbrauchen,
+  obwohl der Baum nicht geaendert wurde.
+- Zweiter Befund: Bei einem aktiven Parser-Task wird ein abweichender
+  Caller-CancellationToken nur vor der Aktion geprueft. Cancellation
+  innerhalb der Aktion wirkt nicht auf nachfolgende native Attr-Writes,
+  weil dort nur der aeussere Task-Token gilt.
+- Folgeauftrag: Gesamte native Plan-Identity-Vorpruefung stagen/batchen
+  und erst nach erfolgreicher Gesamtkontrolle veroeffentlichen;
+  beide Tokens waehrend Native-Preflight, Aktion und Publikation beachten,
+  ohne frische Budgets/Deadlines. Fokussierte Red/Green-Regressionen
+  und vorhandene caught-failure-latching Anforderungen mitpruefen.
+- Status: Umsetzung vor erneutem Review/Validation; kein Solution-
+  Volltest oder Commit-Gate fuer den fehlerhaften Zwischenstand.
+  Die Befunde sind Implementierungsarbeit, keine externen Blocker.
+- Quellen: Aktueller Reviewbericht;
+  [DomBindings](../src/Engine/Engine.Scripting/DomBindings.cs),
+  [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [Host](../src/Engine/Engine.Scripting/V8ScriptHost.cs) und KP-737.
+
+### KP-739 - Native Observer-Revisionen umgesetzt, erneutes Review offen
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Implementierungsbericht: Beide Major-Befunde aus KP-738 korrigiert.
+  Record-Identities und Output-Text werden fuer die gesamte Mutationsplanung
+  reserviert und erst nach deren letzten Vorpruefungen veroeffentlicht.
+  Abweichende Caller-Cancellation wird mit dem aktiven Task-Token verknuepft,
+  einschliesslich Notification-Checkpoint und Exit. Keine neuen Taskbudgets.
+- Direkt im Diff belegt: PreparePublication gruppiert komplette Planrecords;
+  der Storage-Commit folgt auf die finale Cancellation-Pruefung.
+  ExecuteTrustedNativeMutation verwendet einen verknuepften Token.
+  Native Quotenfehler melden sich an das bestehende Failure-Latch;
+  bereits abgeschlossene native Operationen werden nicht zurueckgerollt.
+- Laut Bericht schlugen fuenf Regressionen vor den Korrekturen fehl
+  (Identity-Zahl 1022 zu 1024 trotz fehlgeschlagener Planung; canceled
+  Attribute-Write publizierte zuvor must-not-publish).
+  Neun neue Regressionsfaelle decken Reservierung, Cancellation und
+  gefangene Quotenfehler ab.
+- Laut Bericht bestand die serielle Revision-Validation: Build ohne
+  Warnungen/Fehler, 234 fokussierte DOM-Tests, 34 Script-Observer-Tests,
+  ein Parserintervall-Test, zehn lokale/Prozess-Browserintegrationstests,
+  volle Formatpruefung, beide lokalen/required-confined V8-Smokes und
+  git diff --check. Dies ist noch kein Solution-Volltest.
+- Status: Bestehenden Reviewer zur erneuten read-only Pruefung aufgefordert.
+  Keine Staging-/Commit-Aktion. Abschlussberichte und Volltest erst nach
+  erfolgreichem Review.
+- Quellen: Implementierungsbericht der laufenden Phase 3;
+  [DomBindings](../src/Engine/Engine.Scripting/DomBindings.cs),
+  [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [Host](../src/Engine/Engine.Scripting/V8ScriptHost.cs) und KP-738.
+
+### KP-740 - Projizierte Observer-Ownership vor Adoption pruefen
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Erneutes read-only Review: NEEDS_REVISION. Bisherige Identity- und
+  Cancellation-Korrekturen adressieren die frueheren Befunde.
+- Neuer Major-Befund laut Review: Native Record-Vorpruefung verwendet
+  aktuelle statt projizierte Ownership. Ein beobachteter Knoten aus dem
+  gebundenen Dokument kann daher in ein fremdes Dokument verschoben
+  werden; die Adoption wird publiziert und erst die Notification lehnt
+  den nun fremden Owner ab. Im Review wurden keine Tests ausgefuehrt.
+- Folgeauftrag: Vor dem Tree-/Queue-Write die projizierte Ownership des
+  gesamten Plans pruefen. Regression fuer beobachteten Cross-Document-Move
+  mit unveraenderten Baeumen, Ownern und Record-/Identity-Reservierungen.
+  Keine pauschale Einschraenkung kompatibler unscoped nativer DOM-
+  Adoption und kein nachtraeglicher Rollback.
+- Status: Bestehender Implementer bearbeitet die Revision. Solution-
+  Volltest, Abschlussberichte und Staging warten auf erfolgreiches Review.
+- Quellen: Aktueller zweiter Reviewbericht, KP-739 und
+  [DomBindings](../src/Engine/Engine.Scripting/DomBindings.cs).
+
+### KP-741 - Projizierte Record-Ownership vor Publikation umgesetzt
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Implementierungsbericht und direkt gelesener Diff: MutationPlan.Document
+  liefert die projizierten Owner an PrepareNativeRecords. Record-Kandidaten,
+  die das gebundene Dokument verlassen wuerden, werden vor Identity-,
+  Tree- und Queue-Publikation abgelehnt. Unscoped native Adoption bleibt
+  kompatibel; bereits abgeschlossene native Operationen werden nicht
+  zurueckgerollt.
+- Regression laut Bericht: Vor der Korrektur schlug die Pruefung des
+  unveraenderten Quellbaums fehl. Nachher bleiben Quell-/Zielbaum,
+  OwnerDocument, Records und Identities bei Ablehnung unveraendert.
+- Serielle Validation laut Bericht: Build ohne Warnungen/Fehler,
+  211 fokussierte DOM-Tests, 35 Script-Observer-Tests, volle Formatpruefung,
+  git diff --check und lokale/required-confined V8-Smokes bestanden.
+  Dies ersetzt keinen Solution-Volltest.
+- Status: Bestehenden Reviewer erneut mit dem begrenzten Fix beauftragt.
+  Review, Volltest, Abschlussberichte und Staging noch ausstehend.
+- Quellen: Aktueller Implementierungsbericht; KP-740 und
+  [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [ObserverGroup](../src/Engine/Engine.Dom/DomMutationObserverGroup.cs),
+  [DomBindings](../src/Engine/Engine.Scripting/DomBindings.cs).
+
+### KP-742 - Ownership auch fuer bereits gequeue-te Records pruefen
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Drittes read-only Review: NEEDS_REVISION. Der unmittelbare beobachtete
+  Move wird nun vor Publikation abgelehnt; die neue Pruefung betrachtet
+  aber nur Records der aktuellen Mutationsplanung.
+- Major laut Review: In einer Native-Aktion Attribute eines Kindes
+  beobachten, Attribut aendern, dann das Kind in ein fremdes Dokument
+  verschieben. Der Move erzeugt keinen passenden neuen Record und
+  passiert die Vorpruefung. Der bereits gequeue-te Attributrecord besitzt
+  danach ein fremdes Target und scheitert erst bei Notification.
+  Das Review fuehrte keine Tests aus.
+- Folgeauftrag: Projizierte Ownership auch fuer bestehende Record-
+  Kandidaten des aktiven Observer-Groups vor Adoption pruefen, selbst
+  ohne neue Records. Exakte Zwei-Operationen-Regression: Der abgeschlossene
+  Attributwrite bleibt bestehen, der spaetere Move scheitert ohne Baum-/
+  Owner-/Record-/Identity-Aenderung dieser Operation. Bounded Scans,
+  Cancellation und taskweites Failure-Latch bleiben erhalten.
+- Status: Bestehender Implementer bearbeitet die gekoppelte Revision.
+  Keine Volltest-/Staging-/Commit-Aktion; unscoped native Adoption bleibt
+  kompatibel und kein Rollback der gesamten Aktion wird eingefuehrt.
+- Quellen: Aktueller dritter Reviewbericht; KP-741 und
+  [PublicationScope](../src/Engine/Engine.Dom/DomMutationObserverGroup.cs).
+
+### KP-743 - Gequeue-te Record-Ownership bei Adoption vorgeprueft
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Implementierungsbericht und gelesener Diff: Adoption prueft nun die
+  gequeue-ten Records aller Observer der aktiven trusted Gruppe, auch
+  wenn die aktuelle Planung keine passenden neuen Records erzeugt.
+  Targets, Added-/Removed-Nodes und Siblings werden gegen projizierte
+  Owner unter gemeinsamen Work-/Cancellation-Budgets geprueft.
+  Die Kontrolle liegt vor Identity-/Tree-/Queue-Publikation.
+- Exakte Regression laut Bericht: Der queued-only Fall zeigte vor dem Fix
+  den bereits verschobenen Knoten. Beide Ownership-Faelle bestehen nun;
+  der vorher abgeschlossene Attributwrite bleibt erhalten, der Move
+  wird ohne Aenderung seiner Baeume/Owner/Records/Identities abgelehnt.
+  Gefangene Fehler invalidieren weiterhin den Task.
+- Serielle Validation laut Bericht: Build ohne Warnungen/Fehler,
+  211 fokussierte DOM-Tests, 36 Script-Observer-Tests, Formatpruefung,
+  git diff --check und beide lokalen/required-confined V8-Smokes bestanden.
+  Unscoped native Cross-Document-Verhalten bleibt unveraendert.
+- Status: Bestehenden Reviewer erneut beauftragt. Noch kein Solution-
+  Volltest, Staging oder Commit; Abschluss folgt erst nach Approval.
+- Quellen: Aktueller Implementierungsbericht; KP-742 und
+  [MutationPlan](../src/Engine/Engine.Dom/DomMutationPlan.cs),
+  [PublicationScope](../src/Engine/Engine.Dom/DomMutationObserverGroup.cs).
+
+### KP-744 - Phase-3-Review approved, Solution-Volltest gestartet
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Erneutes read-only Review: APPROVED, keine weiteren Befunde.
+  Projizierte Ownership gequeue-ter Records wird vor Adoption geprueft,
+  auch ohne neue passende Records. Das Review fuehrte keine Tests aus.
+- Direkte Validation gestartet: dotnet test VisualWeb.slnx --no-build
+  --no-restore -m:1 mit xUnit.ParallelizeTestCollections=false und
+  xUnit.MaxParallelThreads=1. SDK 10.0.401, VSTest-Konfiguration.
+- Zwischenstand: 13 Testprojekte erfolgreich, darunter 337 DOM,
+  7.919 HTML und 605 Scripting. Browser-Projekt laeuft noch.
+  Kein fertiger Volltestnachweis, Abschlussbericht oder Staging bisher.
+- Gesamtplan aktualisiert: Reviewed native/parser Taskintegration und
+  ihre Ownership-/Cancellation-Grenzen dokumentiert; native Formzustands-
+  Semantik bleibt im separaten Phase-4-Workstream.
+- Quellen: Aktueller Reviewbericht und laufender direkter Testlauf;
+  KP-743 und [Gesamtplan](../plans/html-dom-full-completion-plan.md).
+
+### KP-745 - Alle bounded Observer-Phasen validiert und abgeschlossen
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Direkter finaler Solution-Volltest: Exit 0, alle 14 Projekte erfolgreich,
+  18.457 gemeldete Erfolge, darunter 337 DOM, 7.919 HTML, 605 Scripting
+  und 1.459 Browser. Projekte und Test-Collections wurden serialisiert.
+  Zwei Browser-Skip-Meldungen widersprechen weiterhin null gezaehlten
+  Skips. Keine Production-Deadline oder Confinement-Policy geaendert.
+- Build, volle Formatpruefung und lokale/required-confined V8-Smokes
+  bestanden laut finalem Implementierungsbericht. Die frueheren sechs
+  parallelen Browser-Deadline-/Load-Wait-Fehler bleiben in KP-737 dokumentiert.
+  Kein nativer Windows-/arm64-Nachweis.
+- Phase 3 reviewed APPROVED; Reservation, Cancellation und projizierte
+  Ownership sowohl neuer als auch gequeue-ter Records sind vor Publikation
+  abgesichert. 30 neue Phase-3-Testfaelle, insgesamt 61 im bounded Increment.
+- Abschlussberichte und aktualisierter Gesamt-/Detailplan persistiert.
+  Damit sind alle drei approved bounded Observer-Phasen abgeschlossen,
+  nicht das komplette HDF-002-/HTML-/DOM-Konformitaetsprogramm.
+  Native Formzustands-/Input-Semantik bleibt separater Phase-4-Scope.
+- Staging belegt: 31 scoped Dateien staged; staged diff --check bestanden,
+  keine unstaged oder untracked Reste. Naechste Aktion: Am Commit-Gate
+  auf Nutzerauftrag warten. Kein neuer Commit/Push.
+- Quellen: Direkter finaler Solution-Testlauf; KP-744,
+  [Phase-3-Bericht](../plans/script-mutation-observer-phase-3-complete.md)
+  und [Abschlussbericht](../plans/script-mutation-observer-complete.md).

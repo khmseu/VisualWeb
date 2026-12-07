@@ -99,7 +99,7 @@ public sealed class DomChildListObserver
     }
 
     private static DomChildListObserverLimitException Limit()
-        => new("DOM child-list observer limit exceeded.");
+        => DomNodeIterator.ReportMutationFailure(new DomChildListObserverLimitException("DOM child-list observer limit exceeded."));
 
     internal sealed class Registration(DomChildListObserver observer)
     {

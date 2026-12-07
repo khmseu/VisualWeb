@@ -23,6 +23,78 @@ public sealed class InlineScriptTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ParserContinuationNotifiesBeforeNextClassicAndReadiness(bool process)
+    {
+        using IPageRenderer renderer = process
+            ? new ProcessPageRenderer(RendererPath, FontPath, executeInlineScripts: true)
+            : new StaticPageRenderer(FontPath, 100000, executeInlineScripts: true);
+        var source = Page("""
+            <!doctype html><title>Original</title><body><script>
+            let seen=false, order=[];
+            new MutationObserver(rs=>{
+                if(rs.some(r=>Array.from(r.addedNodes).some(n=>n.id==='later'))) {
+                    seen=true; order.push('observer');
+                }
+            }).observe(document.body,{childList:true});
+            </script><p id=later>later</p><script>
+            if(!seen) throw Error('parser notification missing');
+            order.push('classic');
+            document.addEventListener('readystatechange',()=>{
+                if(!seen) throw Error('readiness notification missing');
+            });
+            document.addEventListener('DOMContentLoaded',()=>document.title=order.join(','));
+            </script>
+            <script type=module>await Promise.resolve(); if(!seen) throw Error('module notification missing'); order.push('module');</script>
+            """);
+        var rendered = await renderer.RenderAsync(source, Viewport, Cancellation);
+        Assert.Equal("observer,classic,module", rendered.Title);
+        renderer.CommitDocument(source.DocumentId);
+        Assert.Equal(rendered.Title, (await renderer.RenderRetainedAsync(source, Viewport, Cancellation)).Title);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ParserReservationDoesNotConsumeClassicPendingCapacity(bool process)
+    {
+        using IPageRenderer renderer = process
+            ? new ProcessPageRenderer(RendererPath, FontPath, executeInlineScripts: true)
+            : new StaticPageRenderer(FontPath, 100000, executeInlineScripts: true);
+        var rendered = await renderer.RenderAsync(Page("""
+            <!doctype html><title>Original</title><script>
+            let count=0; for(let i=0;i<1024;i++) queueMicrotask(()=>count++);
+            </script><script>if(count!==1024) throw Error('capacity'); document.title='full';</script>
+            """), Viewport, Cancellation);
+        Assert.Equal("full", rendered.Title);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ParserObserverFailurePreservesCommittedDocument(bool process)
+    {
+        using IPageRenderer renderer = process
+            ? new ProcessPageRenderer(RendererPath, FontPath, executeInlineScripts: true)
+            : new StaticPageRenderer(FontPath, 100000, executeInlineScripts: true);
+        var good = Page("<!doctype html><title>Committed</title><style>*{margin:0}body{background:blue}</style>");
+        var original = await renderer.RenderAsync(good, Viewport, Cancellation);
+        renderer.CommitDocument(good.DocumentId);
+        var bad = Page("""
+            <!doctype html><body><script>
+            new MutationObserver(()=>{throw Error('native parser observer');})
+                .observe(document.body,{childList:true});
+            </script><p>unpublished</p><script>throw Error('must not reach next classic');</script>
+            """);
+        if (process) { await Assert.ThrowsAsync<PageNavigationException>(() => renderer.RenderAsync(bad, Viewport, Cancellation)); }
+        else { await Assert.ThrowsAsync<ScriptExecutionException>(() => renderer.RenderAsync(bad, Viewport, Cancellation)); }
+        var retained = await renderer.RenderRetainedAsync(good, Viewport, Cancellation);
+        Assert.Equal(original.Title, retained.Title);
+        Assert.Equal(original.Frame.Pixels.ToArray(), retained.Frame.Pixels.ToArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task LinkQueriesAndStylesObserveLifecycleMutationsOnRetainedResize(bool process)
     {
         using IPageRenderer renderer = process

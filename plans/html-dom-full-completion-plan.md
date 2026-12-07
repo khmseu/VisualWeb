@@ -265,10 +265,16 @@ record of its completed, bounded scope.
      per-observer record/transient drains. Native groups enforce 64 lifetime
      observers and 65,536 aggregate retained units; pre-write scheduling
      guards and existing task budgets apply. Callback failures invalidate the
-     task instead of implementing report-and-continue. Phase 3 still covers
-     trusted browser/native-input scheduling and broader lifecycle/resource
-     integration. Unscoped native mutations retain records but do not
-     automatically enqueue script delivery; no full conformance is claimed.
+     task instead of implementing report-and-continue. The reviewed lifecycle
+     increment adds trusted native tasks and real parser continuation intervals:
+     notifications run after native publication and before later script/readiness
+     checkpoints under the same deadline and task budgets. Whole-plan identities,
+     linked caller cancellation and projected ownership of new and queued records
+     are checked before publication. Retained event-listener cycles drain before
+     repaint; browser-owned form state does not fabricate DOM records.
+     Native form-state/input semantics remain in Phase 4. Unscoped native
+     mutations retain records but do not automatically enqueue script delivery;
+     no full conformance is claimed.
      Range extraction now journals recursive temporary subfragments and their
      insertion into partial ancestor clones in logical order, independently of
      physical staging. The bounded set above does not claim complete chronology

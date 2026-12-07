@@ -689,6 +689,61 @@ Nachweise bleiben Phase 3. Kein voller Observer-/Web-IDL-
 Konformitaetsnachweis; HTML/DOM-Schaetzungen bleiben unveraendert.
 Der [Phase-2-Bericht](../plans/script-mutation-observer-phase-2-complete.md)
 dokumentiert Scope und Validation; naechste Aktion ist das Commit-Gate.
+Phase 2 wurde als `37fd5285` gepusht; der Arbeitsbaum war danach sauber.
+Phase 3 ist gestartet (KP-735): echte trusted native Mutation-/Input-
+Tasks sollen Notifications erst nach nativen Transaktionen, aber unter
+denselben bestehenden Taskbudgets zustellen. Die direkte unscoped DOM-
+Library bleibt kompatibel; native/app-layer Integration und zugehoerige
+Lifecycle-Nachweise werden umgesetzt, nicht als bereits geliefert behauptet.
+Scope-Praezisierung fuer Phase 3 (KP-736): Aktuelle Formulareingaben
+aendern browser-eigene Fields/CheckedStates, keine nativen DOM-Knoten.
+Es werden deshalb keine kuenstlichen Attributmutationen erfunden.
+Die laufende Umsetzung integriert vorhandene native Parserwrites und
+retained Event-Tasks. Die Auswahl neuer DOM-repraesentierter Formzustands-
+Semantik bleibt beim separaten Phase-4-Formularworkstream.
+Die begrenzte Phase-3-Integration ist implementiert (KP-737):
+trusted native Tasks und echte Parserintervalle liefern Notifications
+nach nativen Writes und vor folgenden Script-/Readiness-Checkpoints.
+Reservierungen bleiben nicht ueber Classic-Ausfuehrung hinweg aktiv.
+Laut Bericht bestanden Build, Format, beide V8-Smokes und betroffene
+Suites (337 DOM, 7.919 HTML, 594 Scripting, 1.459 Browser). Der finale
+Browserlauf serialisierte Test-Collections; sechs vorherige Deadline-/
+Load-Wait-Fehler bleiben dokumentiert. Review und serialisierter
+Solution-Volltest stehen vor Abschluss noch aus.
+Das Phase-3-Review verlangt zwei Korrekturen (KP-738): individuelle
+Record-Preflights duerfen keine Identity-Slots vor Abschluss der gesamten
+Mutationsvorpruefung konsumieren; bei verschachtelten Native-Tasks muss
+auch ein abweichender Caller-CancellationToken waehrend der Arbeit gelten.
+Beide sind Implementierungsfehler, keine externen Blocker. Die Korrekturen
+sind laut Implementierungsbericht umgesetzt (KP-739); das erneute Review
+und der serialisierte Solution-Volltest stehen noch aus. Komplette
+Plan-Reservierungen werden vor Publikation gestaged, Caller-/Task-Tokens
+verknuepft und gefangene native Quotenfehler taskweit gelatcht.
+Build, fokussierte Tests, Format und beide V8-Smokes bestanden laut Bericht.
+Das erneute Review akzeptiert beide bisherigen Korrekturen, verlangt aber
+projizierte Ownership-Pruefung (KP-740): Ein beobachteter Move in ein
+fremdes Dokument darf nicht erst nach Adoption bei der Record-Zustellung
+scheitern. Die Revision ist umgesetzt und erneut im Review (KP-741);
+projizierte Record-Owner werden vor Tree-/Identity-/Queue-Publikation geprueft.
+Build, 211 fokussierte DOM-Tests, 35 Script-Observer-Tests, Format und beide
+V8-Smokes bestanden laut Implementierungsbericht. Volltest bleibt offen;
+native unscoped Cross-Document-Operationen bleiben davon unberuehrt.
+Weiteres Review (KP-742): Die Pruefung muss auch bereits gequeue-te
+Records umfassen, wenn eine spaetere Adoption selbst keine neuen
+passenden Records erzeugt. Der Zwei-Operationen-Fall Attributwrite,
+danach fremder Move ist nun laut Implementierungsbericht korrigiert
+(KP-743). Die aktive Gruppe prueft auch ihre bestehenden Record-Kandidaten
+bei Adoption unter gemeinsamen Work-/Cancellation-Budgets. 211 fokussierte
+DOM-Tests, 36 Script-Observer-Tests, Build, Format und beide V8-Smokes
+bestanden laut Bericht. Erneutes Review: APPROVED ohne weitere Befunde
+(KP-744). Der direkte serialisierte Solution-Volltest bestand in allen
+14 Projekten mit 18.457 gemeldeten Erfolgen, darunter 337 DOM, 7.919 HTML,
+605 Scripting und 1.459 Browser (KP-745). Zwei Browser-Skip-Meldungen
+widersprechen weiterhin null gezaehlten Skips. Alle drei bounded Observer-
+Phasen sind abgeschlossen; volle Konformitaet und native Formzustands-
+Semantik bleiben deferred. [Phase-3-Bericht](../plans/script-mutation-observer-phase-3-complete.md)
+und [Gesamtbericht](../plans/script-mutation-observer-complete.md) dokumentieren
+Scope und Validation. Naechste Aktion ist das Commit-Gate.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und

@@ -8,6 +8,10 @@ Reuse native mutation observers and the private primitive bridge, with native
 Promise FIFO notifications in existing finite host tasks. This does not add a
 persistent HTML event loop or full Web IDL conformance.
 
+All three bounded phases are complete and reviewed; see the
+[completion report](script-mutation-observer-complete.md) for validation,
+commit status and remaining boundaries.
+
 ### Phases
 
 1. **Phase 1: Private notification scheduling**
@@ -64,6 +68,6 @@ persistent HTML event loop or full Web IDL conformance.
 
 ### Open questions
 
-- Exact aggregate retention accounting and reservation integration must be
-  verified against the native transactional publication paths in Phase 2.
+- Aggregate retention accounting and reservation integration were verified in
+  [Phase 2](script-mutation-observer-phase-2-complete.md).
 - Native Windows/arm64 evidence still requires the corresponding environments.

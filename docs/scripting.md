@@ -103,10 +103,49 @@ attribute filters, old-value options and transient registrations. Options
 use Web IDL dictionary defaulting and conversion. Records have branded
 readonly fields, cached node identities and static NodeLists; every drain
 returns a fresh array. The private bridge transfers only copied primitives.
-Phase 2 schedules notifications only for script-originated bridge mutations.
-Unscoped native mutations retain native records but do not automatically enqueue
-a JavaScript notification. Phase 3 trusted browser/native-input integration
-remains deferred.
+Script-originated bridge mutations and trusted host native mutation tasks schedule
+notifications. `ExecuteTrustedNativeMutation` reserves private scheduler capacity
+before managed work, scopes native publication, and transfers only primitive dirty
+observer indices after the entire native interval returns. It reuses an active
+parser task rather than resetting deadlines or quotas; managed actions may not
+reenter JavaScript. Native attribute/data and inserted-subtree payload preflight
+and notification snapshots share the task text budget, while native plans share
+mutation work and cancellation. A distinct native caller token is linked with the
+active task token through managed actions, publication, notification callbacks and
+exit, without restarting the deadline or budgets. Managed-only record preflight
+stages identities for each complete native mutation plan. Identity/text reservations
+commit only after all traversal, observer/transient and cancellation preflight
+succeeds, immediately before native publication writes; no JavaScript wrappers or
+page callbacks are created during this step. Native identity, text, observer-retention
+and mutation-work quota failures latch task failure even if the managed action catches
+them. Later writes are rejected and failed tasks cannot publish success-shaped results.
+Previously completed native operations are not rolled back.
+Observed record nodes must belong to the host's bound document both currently
+and under the complete mutation plan's projected ownership. Adoption that would
+leave a record node foreign-owned is rejected before native tree/queue publication;
+adoption also checks queued target/added/removed/sibling candidates from every
+observer in the active group, even when the adopting plan produces no matching
+records. These scans share native work, cancellation and deadline budgets.
+This API does not add cross-document task coordination.
+Low-level direct DOM library writes remain unscoped: they retain
+records without automatically entering JavaScript or scheduling delivery.
+
+Opted-in PageRendering uses this boundary around actual parser continuation writes.
+Intervals end at script completion or EOF; buffered text is flushed before
+publication. Notifications drain before the next classic callback or readiness
+transition. No native publication scope or reservation remains live across script
+execution/checkpoints, so the first classic still has all 1,024 pending slots.
+Sources, queued modules, readiness and native intervals share the original task's
+total quotas and deadline. This is a bounded parser checkpoint integration, not
+the full HTML event loop.
+
+The retained renderer host also delivers observer cycles caused by its existing
+trusted `click`, `auxclick`, `focus` and `blur` listeners under each event task's
+budgets before repaint. Callback failure invalidates that host; the shell preserves
+the previously published frame/history, not a rollback of native listener effects.
+Form values, checked state and resets still belong to the browser's existing
+state snapshots. They produce no fabricated DOM attributes or MutationRecords;
+form-state semantics and automatic beforeinput/input dispatch remain later work.
 
 There are at most 64 observers per host, 256 records per observer and 65,536
 aggregate native retention units. Registration, filter, DOM identity, text,

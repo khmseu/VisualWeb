@@ -122,6 +122,43 @@ internal sealed class DomBindings : IDisposable
     }
 
     internal string? TraversalFailure => traversalFailure;
+    internal bool HasMutationObservers => observerList.Count != 0;
+    internal void FailNative(Exception exception) => traversalFailure ??= exception.Message;
+    internal CancellationToken SetNativeCancellation(CancellationToken token)
+    {
+        var previous = cancellation;
+        cancellation = token;
+        return previous;
+    }
+
+    private void CheckNativeCheckpoint()
+    {
+        cancellation.ThrowIfCancellationRequested();
+        if (traversalFailure is not null) { throw new ScriptLimitException(traversalFailure); }
+        CheckWalkerDeadline();
+    }
+
+    internal string MutateNative(Action<CancellationToken> action, bool schedulingAvailable)
+    {
+        CheckNativeCheckpoint();
+        if (++calls > MaxCalls) { throw new ScriptLimitException("DOM callback count limit exceeded."); }
+        using var publication = mutationObservers?.BeginPublicationScope(schedulingAvailable, PrepareNativeRecords);
+        using var mutation = DomNodeIterator.BeginMutationPreflight(MaxNodes, iteratorWork, cancellation,
+            count =>
+            {
+                CheckNativeCheckpoint();
+                if (count > MaxTextCharacters || count > 4 * MaxTextCharacters - characters)
+                {
+                    var failure = new ScriptLimitException("DOM callback text limit exceeded.");
+                    FailNative(failure);
+                    throw failure;
+                }
+                characters += count;
+            }, CheckNativeCheckpoint, FailNative, mutationObservers);
+        action(cancellation);
+        CheckNativeCheckpoint();
+        return publication?.PublishedIndices() ?? "";
+    }
 
     internal void SetTraversalFilterInvoker(Func<int, string, int> invoker)
         => invokeTraversalFilter = invoker ?? throw new ArgumentNullException(nameof(invoker));
@@ -1229,19 +1266,7 @@ internal sealed class DomBindings : IDisposable
     {
         var observer = MutationObserver(id);
         var records = observer.SnapshotRecordsCancellable(cancellation);
-        var candidates = new List<DomNode>();
-        foreach (var record in records)
-        {
-            iteratorWork.Consume();
-            candidates.Add(record.Target);
-            if (record.ChildListRecord is { } child)
-            {
-                foreach (var node in child.AddedNodes) { iteratorWork.Consume(); candidates.Add(node); }
-                foreach (var node in child.RemovedNodes) { iteratorWork.Consume(); candidates.Add(node); }
-                if (child.PreviousSibling is { } previous) { candidates.Add(previous); }
-                if (child.NextSibling is { } next) { candidates.Add(next); }
-            }
-        }
+        var candidates = MutationCandidates(records);
         var reserved = ReserveRangeIdentities(candidates);
         string Id(DomNode? node)
         {
@@ -1271,6 +1296,58 @@ internal sealed class DomBindings : IDisposable
         if (notification) { observer.NotificationCheckpointCancellable(cancellation); }
         else { observer.TakeRecordsCancellable(cancellation); }
         return result;
+    }
+
+    private Action PrepareNativeRecords(IEnumerable<DomMutationRecord> records, Func<DomNode, DomDocument> projectedDocument)
+    {
+        try
+        {
+            var candidates = MutationCandidates(records);
+            foreach (var node in candidates)
+            {
+                if (projectedDocument(node) != document)
+                { throw new InvalidOperationException("Native observed record would leave the bound document."); }
+            }
+            var reserved = ReserveRangeIdentities(candidates, chargeText: false);
+            var text = 0;
+            for (var index = 0; index < reserved.Count; index++)
+            { text += WrapperIdentity(nodes.Count + index + 1, reserved[index]).Length; }
+            if (text > 4 * MaxTextCharacters - characters)
+            { throw new ScriptLimitException("DOM callback text limit exceeded."); }
+            nodes.EnsureCapacity(nodes.Count + reserved.Count);
+            identities.EnsureCapacity(nodes.Count + reserved.Count);
+            CheckNativeCheckpoint();
+            // This storage-only commit follows the complete plan's last cancellation check.
+            // No budget charges, cancellation checks or JavaScript entries occur here.
+            return () =>
+            {
+                characters += text;
+                CommitRangeIdentities(candidates, reserved);
+            };
+        }
+        catch (Exception exception)
+        {
+            FailNative(exception);
+            throw;
+        }
+    }
+
+    private List<DomNode> MutationCandidates(IEnumerable<DomMutationRecord> records)
+    {
+        var candidates = new List<DomNode>();
+        foreach (var record in records)
+        {
+            iteratorWork.Consume();
+            candidates.Add(record.Target);
+            if (record.ChildListRecord is { } child)
+            {
+                foreach (var node in child.AddedNodes) { iteratorWork.Consume(); candidates.Add(node); }
+                foreach (var node in child.RemovedNodes) { iteratorWork.Consume(); candidates.Add(node); }
+                if (child.PreviousSibling is { } previous) { candidates.Add(previous); }
+                if (child.NextSibling is { } next) { candidates.Add(next); }
+            }
+        }
+        return candidates;
     }
 
     private static string JsonText(string? value)
@@ -1587,7 +1664,7 @@ internal sealed class DomBindings : IDisposable
         { throw new InvalidOperationException("Range boundary was adopted into another document."); }
     }
 
-    private List<DomNode> ReserveRangeIdentities(IEnumerable<DomNode> candidates)
+    private List<DomNode> ReserveRangeIdentities(IEnumerable<DomNode> candidates, bool chargeText = true)
     {
         var additions = new List<DomNode>();
         foreach (var node in candidates)
@@ -1598,8 +1675,11 @@ internal sealed class DomBindings : IDisposable
         }
         if (nodes.Count + additions.Count > MaxHandles)
         { throw new ScriptLimitException("DOM wrapper identity limit exceeded."); }
-        for (var index = 0; index < additions.Count; index++)
-        { Budget(WrapperIdentity(nodes.Count + index + 1, additions[index])); }
+        if (chargeText)
+        {
+            for (var index = 0; index < additions.Count; index++)
+            { Budget(WrapperIdentity(nodes.Count + index + 1, additions[index])); }
+        }
         return additions;
     }
 
@@ -2496,6 +2576,32 @@ internal sealed class DomBindings : IDisposable
             define(globalThis, 'Range', {value: Range, enumerable: true});
             define(globalThis, 'StaticRange', {value: StaticRange, enumerable: true});
             const wrapperLookup = value => wrap(value);
+            define(wrapperLookup, 'nativeMutation', {value: (operation, dirty = '') => {
+                if (operation === 'begin') {
+                    if (callDepth !== 0 || reservation !== null) throw new TypeErrorCtor('Native mutation is nested');
+                    if (tryReserve && !notificationQueued) reservation = tryReserve();
+                    return notificationQueued || reservation !== null ? 1 : 0;
+                }
+                try {
+                    if (operation === 'commit' && dirty) {
+                        let start = 0;
+                        while (start < dirty.length) {
+                            let end = apply(indexOf, dirty, ',', start);
+                            if (end < 0) end = dirty.length;
+                            pendingObservers[+apply(slice, dirty, start, end)] = true;
+                            start = end + 1;
+                        }
+                        if (!notificationQueued) {
+                            notificationQueued = true;
+                            reservation.commit(notifyMutations);
+                            reservation = null;
+                        }
+                    }
+                } finally {
+                    if (reservation !== null) { reservation.cancel(); reservation = null; }
+                }
+                return 0;
+            }});
             define(wrapperLookup, 'invokeTraversalFilter', {value: (walkerId, nodeIdentity) => {
                 const filter = apply(mapGet, walkerFilters, walkerId);
                 try {

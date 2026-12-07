@@ -33,6 +33,16 @@ features require explicit opt-in; default rendering remains
 script-free. Publication pins every successful parsed DOM for scroll/resize; at most one
 unpublished candidate is retained alongside it. Navigation/reload uses a fresh
 host; lost DOM requires explicit reload rather than repeating execution.
+Scripted parsing wraps native continuation intervals up to script completion/EOF
+in the host's trusted mutation task boundary. Observer scheduler capacity is
+reserved before matching writes; primitive dirty indices enqueue notifications
+only after native publication returns and before the next classic/readiness stage.
+The reservation is released before script execution, preserving full pending
+capacity and shared total/deadline/DOM/text budgets. Direct DOM library writes
+remain unscoped compatibility operations. Retained event-listener observer cycles
+drain before repaint; callback failure invalidates the host without publishing a
+new shell frame/history. Form state remains browser-owned, with no invented
+attribute mutations or automatic beforeinput/input events.
 Opted-in documents keep their renderer-local host/listeners for bounded trusted
 `click`, `auxclick`, `focus` and `blur` events (at most 1024 combined events per
 document). Browser focus events target existing rendered links and visible

@@ -83,7 +83,8 @@ public sealed class DomCharacterDataObserver
         retainedCharacters += record.OldValue?.Length ?? 0;
     }
 
-    private static DomCharacterDataObserverLimitException Limit() => new("DOM CharacterData observer limit exceeded.");
+    private static DomCharacterDataObserverLimitException Limit()
+        => DomNodeIterator.ReportMutationFailure(new DomCharacterDataObserverLimitException("DOM CharacterData observer limit exceeded."));
 
     internal sealed class Registration(DomCharacterDataObserver observer, bool includeOldValue)
     {

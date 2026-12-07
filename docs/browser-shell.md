@@ -5,6 +5,13 @@ instead of a second UI toolkit. It supplies drawn address/tab chrome, bounded
 session history, GET navigation, tab create/close/move and multiple windows.
 **It is development tooling for trusted content,
 not a secure or standards-complete production browser.**
+Opted-in scripted parsing delivers observer notifications for actual parser
+continuation writes before subsequent classic/readiness stages. Existing retained
+click/focus event tasks deliver listener-driven observer cycles before repaint;
+callback failure preserves the published frame/history and invalidates the host.
+Input field values, checked state and resets remain browser-owned snapshots, not
+DOM attribute writes, and therefore produce no fabricated MutationRecords.
+Automatic beforeinput/input dispatch and native form-state semantics remain deferred.
 Phase 9 supplies local rendering; phase 10a adds explicitly selected per-tab
 worker processes. See the [process guide](renderer-processes.md) for launch,
 wire limits, deadlines, crash/restart behavior and unfinished confinement.

@@ -304,7 +304,7 @@ public sealed class DomMutationObserver
     }
 
     private static DomMutationObserverLimitException Limit()
-        => new("DOM unified mutation observer limit exceeded.");
+        => DomNodeIterator.ReportMutationFailure(new DomMutationObserverLimitException("DOM unified mutation observer limit exceeded."));
 
     internal sealed record Selection(bool Attributes, bool CharacterData, bool ChildList,
         bool AttributeOldValue, bool CharacterDataOldValue, bool Subtree, string[]? AttributeFilter)

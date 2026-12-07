@@ -65,13 +65,17 @@ public static class HtmlParser
     /// Spec: html; <see href="https://html.spec.whatwg.org/multipage/parsing.html#parser-scripting-disabled">parser scripting state</see>.
     /// The callback's presence also sets the parser scripting state used by
     /// <c>noscript</c> handling.
+    /// An optional trusted native transaction runner receives each interval ending at a script completion
+    /// or EOF. Script callbacks run only after that interval returns; without the runner, library parsing
+    /// retains its original callback behavior. The runner must synchronously execute its action exactly once.
     /// </remarks>
     public static HtmlParseResult Parse(string input, HtmlParserOptions? options, CancellationToken cancellationToken,
-        DomDocument document, Action<DomElement>? scriptCompleted)
+        DomDocument document, Action<DomElement>? scriptCompleted, Action<Action>? nativeTransaction = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (document.ChildNodes.Count != 0) { throw new ArgumentException("The parser destination document must be empty.", nameof(document)); }
-        return new Builder(input, options ?? new(), cancellationToken, document, scriptCompleted).Run();
+        return new Builder(input, options ?? new(), cancellationToken, document, scriptCompleted,
+            nativeTransaction: nativeTransaction).Run();
     }
 
     private enum Mode
@@ -93,6 +97,9 @@ public static class HtmlParser
         private readonly HtmlTokenizer tokenizer;
         private readonly CancellationToken cancellationToken;
         private readonly Action<DomElement>? scriptCompleted;
+        private readonly Action<Action>? nativeTransaction;
+        private DomElement? completedScript;
+        private HtmlToken? continuationToken;
         private readonly DomElement? fragmentContext;
         private readonly DomDocumentFragment? fragment;
         private DomElement? fragmentRoot;
@@ -111,7 +118,8 @@ public static class HtmlParser
         private sealed record FormattingEntry(DomElement Element, HtmlTag Token);
 
         public Builder(string input, HtmlParserOptions options, CancellationToken cancellationToken,
-            DomDocument? document = null, Action<DomElement>? scriptCompleted = null, DomElement? fragmentContext = null)
+            DomDocument? document = null, Action<DomElement>? scriptCompleted = null, DomElement? fragmentContext = null,
+            Action<Action>? nativeTransaction = null)
         {
             options.Validate();
             this.options = options;
@@ -144,6 +152,7 @@ public static class HtmlParser
             }
 
             this.scriptCompleted = scriptCompleted;
+            this.nativeTransaction = nativeTransaction;
         }
 
         public HtmlParseResult Run()
@@ -170,9 +179,25 @@ public static class HtmlParser
 
         private void RunTokens()
         {
+            if (nativeTransaction is null) { RunNativeTokens(); return; }
+            var ended = false;
+            while (!ended)
+            {
+                nativeTransaction(() => ended = RunNativeTokens());
+                if (completedScript is { } script)
+                {
+                    completedScript = null;
+                    scriptCompleted?.Invoke(script);
+                }
+            }
+        }
+
+        private bool RunNativeTokens()
+        {
             while (true)
             {
-                var token = tokenizer.Read();
+                var token = continuationToken ?? tokenizer.Read();
+                continuationToken = null;
                 if (token is HtmlCharacters characters)
                 {
                     var text = characters.Data;
@@ -205,10 +230,11 @@ public static class HtmlParser
                 }
 
                 CheckErrors();
+                if (completedScript is not null) { return false; }
                 if (token is HtmlEndOfFile)
                 {
                     FlushText();
-                    return;
+                    return true;
                 }
             }
         }
@@ -256,7 +282,8 @@ public static class HtmlParser
             if (!IsFragment && !open.Any(element => element.LocalName == "template")
                 && Current is DomElement { LocalName: "script" } script)
             {
-                scriptCompleted?.Invoke(script);
+                if (nativeTransaction is null) { scriptCompleted?.Invoke(script); }
+                else { completedScript = script; }
             }
         }
         private bool IsWhitespace(HtmlToken token) => token is HtmlCharacters text && text.Data.All(HtmlTokenizer.Whitespace);
@@ -502,6 +529,7 @@ public static class HtmlParser
                             open.RemoveAt(open.Count - 1);
                             if (originalMode == Mode.AfterHead) { open.Remove(HeadElement); }
                             mode = originalMode;
+                            if (completedScript is not null) { continuationToken = token; return; }
                             continue;
                         }
 

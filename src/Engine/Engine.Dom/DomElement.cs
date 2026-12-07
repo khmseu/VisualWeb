@@ -91,6 +91,8 @@ public class DomElement : DomNode
             }
         }
         var budget = new DomNodeIterator.MutationBudget(cancellationToken);
+        budget.ChargeText(name.Length);
+        budget.ChargeText(value?.Length ?? 0);
         var matches = new Dictionary<DomMutationObserver, bool>();
         DomMutationObserver.MatchRegistrations(Ancestors(), null, DomMutationRecordType.Attributes,
             name, budget, matches);
@@ -107,7 +109,9 @@ public class DomElement : DomNode
             DomMutationObserverGroup.CheckShared(pendingUnified.Select(entry => (entry.Observer, entry.Record.RetainedUnits)));
         }
         if (!present && value is not null) { attributes.EnsureCapacity(attributes.Count + 1); }
+        var publication = pendingUnified is null ? [] : DomMutationObserverGroup.PreparePublication(pendingUnified);
         budget.CheckCancellation();
+        foreach (var commit in publication) { commit(); }
         if (value is null) { attributes.Remove(name); }
         else { attributes[name] = value; }
         if (pending is not null)

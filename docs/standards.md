@@ -195,9 +195,15 @@ Document hosts with microtasks expose a bounded script `MutationObserver` and
 NodeLists, creation-order pending snapshots and per-observer drains use the
 shared Promise FIFO and task quotas. Callback exceptions invalidate the task;
 full observer conformance and a persistent event loop remain unsupported.
-Phase 2 notification scheduling covers script-originated bridge mutations only;
-unscoped native writes retain records without autoqueueing script delivery.
-Phase 3 trusted browser/native-input integration remains deferred.
+Notifications cover script bridge mutations and explicit trusted host native
+tasks, including PageRendering parser continuation intervals ending at script
+completion/EOF. Native publication returns before JS delivery, which precedes
+the next classic/readiness stage without resetting task quotas or reducing
+classic pending capacity. Retained trusted event listeners share observer
+delivery with their event task before repaint. Unscoped direct library writes
+retain records without autoqueueing JS delivery. Form state remains browser-owned
+and produces no fabricated DOM records; automatic beforeinput/input and native
+form-state semantics remain deferred. Coverage estimates remain unchanged.
 See [bounded MutationObserver](scripting.md#bounded-mutationobserver).
 Native-only direct-target `DomAttributeObserver`,
 `DomCharacterDataObserver` and `DomChildListObserver` provide bounded per-type
