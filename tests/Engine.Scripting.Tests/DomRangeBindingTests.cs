@@ -353,7 +353,7 @@ public sealed class DomRangeBindingTests
         using var host = new V8ScriptHost(document: new DomDocument());
         Assert.True(host.Evaluate("""
             (() => {
-                const range=document.createRange(), frame=document.createElement('frame');
+                const range=document.createRange(), frame=document.createElement('frameset');
                 let converted=false, brand=false, missing=false, symbol=false, unsupported=false;
                 try { Range.prototype.createContextualFragment.call({}, {toString(){converted=true;return ''}}); }
                 catch(e) { brand=e instanceof TypeError; }

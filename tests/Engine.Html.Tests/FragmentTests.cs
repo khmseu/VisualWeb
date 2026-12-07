@@ -251,6 +251,43 @@ public sealed class FragmentTests
     }
 
     [Fact]
+    public void ParseFragment_frameContextParsesTextIntoContextOwnedFragment()
+    {
+        var document = new DomDocument();
+        var context = document.CreateElement("frame");
+
+        var result = HtmlParser.ParseFragment("plain text &amp; tail", context,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var text = Assert.IsType<DomText>(Assert.Single(result.Fragment.ChildNodes));
+        Assert.Equal("plain text & tail", text.Data);
+        Assert.Same(document, result.Fragment.OwnerDocument);
+        Assert.Same(document, text.OwnerDocument);
+        Assert.Empty(context.ChildNodes);
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
+    public void ParseFragment_frameContextParsesOrdinaryMarkupWithoutMutatingContext()
+    {
+        var document = new DomDocument();
+        var context = document.CreateElement("frame");
+
+        var result = HtmlParser.ParseFragment("<p>hello <b>frame</b></p>tail", context,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var paragraph = Assert.IsType<DomElement>(result.Fragment.FirstChild);
+        Assert.Equal("p", paragraph.LocalName);
+        Assert.Equal("hello frame", paragraph.TextContent);
+        Assert.Equal("b", Assert.IsType<DomElement>(paragraph.LastChild).LocalName);
+        Assert.Equal("tail", Assert.IsType<DomText>(result.Fragment.LastChild).Data);
+        Assert.Same(document, result.Fragment.OwnerDocument);
+        Assert.All(result.Fragment.Descendants(), node => Assert.Same(document, node.OwnerDocument));
+        Assert.Empty(context.ChildNodes);
+        Assert.Empty(result.Errors);
+    }
+
+    [Fact]
     public void ParseFragment_htmlContextUsesBeforeHeadInsertionMode()
     {
         var document = new DomDocument();

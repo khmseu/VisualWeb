@@ -131,7 +131,7 @@ public sealed class InnerHtmlTests
     public void UnsupportedParseAndCanceledOrLimitedReplacementLeaveOldChildren()
     {
         var document = Document();
-        var frame = document.CreateElement("frame");
+        var frame = document.CreateElement("frameset");
         document.Body!.AppendChild(frame);
         frame.AppendChild(document.CreateTextNode("old"));
         var oldText = frame.FirstChild;

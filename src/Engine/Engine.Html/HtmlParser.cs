@@ -2518,7 +2518,7 @@ public static class HtmlParser
     };
     private static readonly HashSet<string> UnsupportedFragmentContexts = new(StringComparer.Ordinal)
     {
-        "svg", "math", "frameset", "frame"
+        "svg", "math", "frameset"
     };
     private static readonly HashSet<string> TableTags = new(StringComparer.Ordinal)
     {

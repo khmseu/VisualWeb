@@ -270,7 +270,9 @@ supports all four positions using checked multi-node insertion and the standard
 parent/receiver context selection, including body substitution and ordinary
 template children. The script bridge reports invalid positions and parents
 without DOMException objects; Trusted Types and sanitization are unsupported.
-SVG, MathML, frame/frameset,
+`frame` fragment contexts now use the existing Data tokenizer and in-body
+rules, with context-document ownership and no frame loading or rendering.
+SVG, MathML, frameset,
 unsupported table/select algorithms, namespaces and shadow roots remain out of
 scope. The HTML (~20%) and DOM (~20%) estimates are unchanged.
 

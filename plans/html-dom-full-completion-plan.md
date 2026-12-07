@@ -78,6 +78,12 @@ record of its completed, bounded scope.
      In-body `base`, `basefont`, `bgsound`, `link` and `meta` starts use
      in-head insertion without active-formatting reconstruction.
      Other unsupported paths remain.
+     On 2026-12-07 the user approved a narrow exception for `frame` fragment
+     contexts only; the [detail plan](frame-fragment-context-plan.md) covers
+     native parsing, recovery/limits and existing Range fragment integration.
+     [Native context Phase 1](frame-fragment-context-phase-1-complete.md) is
+     implemented and validated; recovery/limits and explicit Range integration
+     remain subsequent increments. No frame browsing/rendering is added.
    - **Files:** [Engine.Html](../src/Engine/Engine.Html/),
      [Engine.Dom](../src/Engine/Engine.Dom/),
      [HTML tests](../tests/Engine.Html.Tests/) and
@@ -87,7 +93,8 @@ record of its completed, bounded scope.
      cancellation; applicable whole pinned fixture families.
    - **Steps:** Inventory the remaining explicit failures and relevant fixture
      cases; implement each supported HTML recovery path with the shared TDD
-     cycle. Keep foreign-content and frame contexts for their later phases.
+     cycle. Keep foreign-content and frameset contexts for their later phases;
+     only the separately approved `frame` fragment context is promoted here.
 
 2. **Phase 2: Parent-context markup** — HDF-015; lower estimated effort.
    - **Objective:** Add `outerHTML` and `insertAdjacentHTML()` with correct

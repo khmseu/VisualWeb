@@ -21211,3 +21211,143 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: Direkter finaler Solution-Testlauf; KP-744,
   [Phase-3-Bericht](../plans/script-mutation-observer-phase-3-complete.md)
   und [Abschlussbericht](../plans/script-mutation-observer-complete.md).
+
+### KP-746 - Observer-Lifecycle gepusht, naechstes Increment untersuchen
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Nutzerauftrag: Staged Dateien committen und pushen; bei verbliebenen
+  uncommitted Dateien stoppen, sonst fortsetzen.
+- Belegt: 31 staged Dateien als d8f1d9bf committed und auf main gepusht.
+  Hook formatierte plans/html-dom-deferred.md, pruefte alle 31 Dateien
+  und meldete keine Issues. Unmittelbarer git status danach war leer.
+- Alle drei bounded Script-Observer-Phasen sind committed/gepusht;
+  der Abschlussbericht wurde auf den tatsaechlichen Commitstatus aktualisiert.
+- Fortsetzung: Research fuer das naechste kleine actionable Increment
+  des approved ease-ordered Plans gestartet. Noch offene nicht-foreign
+  Parser-Recovery zuerst verifizieren, dann DOM-Interface-/Binding-Luecken
+  gegen den deutlich groesseren Form-/Reveal-Workstream abwaegen.
+  Vage unlisted Range operations werden nicht als existierende fehlende
+  Standardmethoden vorausgesetzt.
+- Status: Auswahl/konkreter Plan noch offen und nicht approved.
+  Keine neue Implementierung. Kontext-/Statusupdates entstanden erst nach
+  dem bestaetigten sauberen Post-Push-Arbeitsbaum.
+- Quellen: Aktueller Nutzerauftrag; direkter Commit-/Hook-/Push-/Status-
+  Output; KP-745 und [Abschlussbericht](../plans/script-mutation-observer-complete.md).
+
+### KP-747 - Kleines Frame-Fragment-Increment vorgeschlagen
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Research-Ergebnis, vorgeschlagen/nicht beschlossen: Nur `frame` als
+  HTML-Fragmentkontext freigeben. Keine Frame-Renderer, Browsing Contexts,
+  Resource-Loads oder allgemeine Frameset-Kontexte.
+- Direkt belegt: HtmlParser.ParseFragment lehnt frame in der expliziten
+  UnsupportedFragmentContexts-Liste ab. Die bestehenden Kontextdefaults
+  sind Data-Tokenization und InBody-Insertion. FragmentTests prueft SVG,
+  MathML und frameset als unsupported, aber noch keinen frame-Kontext.
+  README und Gesamtplan dokumentieren Frame-Kontexte als deferred.
+- Vorgeschlagene drei selbststaendige TDD-Phasen: nativer frame-Kontext
+  mit Text/Markup und Ownership; Recovery, exakte Limits/Cancellation;
+  bestehende Range.createContextualFragment-Integration mit inerten Scripts
+  und aktualisiertem Scope. Algorithmus vor Implementation bestaetigen.
+- Begruendung laut Research: kleiner, lokaler Parser-Increment; table-mode
+  Fallback-Throws belegen keine einfachere erreichbare Luecke. Groessere
+  Alternativen sind AbstractRange/NodeRange-Prototypvererbung und Phase-4-
+  Form-/Reveal-Semantik. Vorhandene DOM-Range-Methoden nicht duplizieren.
+- Cache laut Research: HTML etwa 29,7 Tage, DOM/Web IDL etwa 29,4 Tage alt;
+  vor spaeterer Implementation Freshness erneut pruefen und gegebenenfalls
+  refreshen. Research nutzte kein Netzwerk, Tests oder Edits.
+- Status: Konkrete enge Ausnahme zur bisherigen Frame-Kontext-Deferral
+  dem Nutzer zur Approval vorlegen. Keine Implementierung oder neue
+  Plan-Datei vor Approval; Diskussion in beiden Kontextansichten persistiert.
+- Quellen: Aktueller Oracle-Researchbericht; KP-746,
+  [Parser](../src/Engine/Engine.Html/HtmlParser.cs),
+  [Fragmenttests](../tests/Engine.Html.Tests/FragmentTests.cs),
+  [HTML README](../src/Engine/Engine.Html/README.md) und
+  [Gesamtplan](../plans/html-dom-full-completion-plan.md).
+
+### KP-748 - Frame-Fragmentumfang approved, Phase 1 gestartet
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Nutzerangabe/Beschluss: approved fuer den konkret vorgeschlagenen
+  Frame-Fragmentplan aus KP-747. Nur frame-Kontext; keine Frameset-/
+  Foreign-Kontexte, Frame-Renderer, Resource-Loads oder Browsing Contexts.
+- Drei approved Phasen im Detailplan persistiert: nativer Kontext,
+  Recovery/Limits/Cancellation, bestehende Range-Fragmentintegration mit
+  inerten Scripts. Keine neue Bridgeform oder Observer-/Formsemantik.
+- Phase 1 delegiert: cached Algorithmus/Freshness verifizieren, fokussierte
+  Red/Green-Tests fuer Text/Markup/Ownership, minimale Parserkorrektur,
+  direkt gekoppelte Guides und Build/HTML-Suite/Format. Danach Review,
+  Solution-Volltest und Commit-Gate vor Phase 2.
+- Status: Umsetzung laeuft; neue Tests/Implementation noch nicht als
+  abgeschlossen oder validiert behauptet. Keine neue Commit-/Push-Aktion.
+- Quellen: Aktuelle Nutzerfreigabe; KP-747 und
+  [Detailplan](../plans/frame-fragment-context-plan.md).
+
+### KP-749 - Frame-Fragment Phase 1 implementiert, gekoppelte Fixtures korrigiert
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Implementierungsbericht und direkt gelesener Diff: Nur frame aus der
+  UnsupportedFragmentContexts-Liste entfernt; vorhandene Data/InBody-
+  Regeln unveraendert. Zwei neue Text-/Markup-/Ownership-/Kontext-
+  Nichtmutationstests waren vorher rot und bestehen nun.
+- Laut Bericht bestanden 7.921 HTML-Tests, Build ohne Warnungen/Fehler
+  und volle Formatpruefung. HTML-Cache weiterhin unter 30 Tagen.
+- Direktes Review des kleinen zusammenhaengenden Diffs: native
+  Implementierung entspricht dem bounded Scope; keine Frame-Loads oder
+  Browsing Contexts. Supportinventory und deferred Register nachgezogen.
+- Direkter serialisierter Solution-Volltest laeuft noch. Er meldete zwei
+  deterministische Scripting-Fehler: ContextualFragmentChecksBrandConversionAndUnsupportedContext
+  und UnsupportedParseAndCanceledOrLimitedReplacementLeaveOldChildren
+  nahmen frame als unsupported an. Keine Deadline-Flakes.
+- Direkt gekoppelte Korrektur: Beide bestehenden Negativfixtures verwenden
+  stattdessen den weiterhin unsupported frameset-Kontext. Keine neue
+  Range-Bridge oder Phase-3-Akzeptanztests vorgezogen. Build/gezielte
+  Script-Tests/Format und frischer Volltest nach Ende des aktiven Laufs.
+- Status: Kein Abschluss/Staging vor erfolgreicher frischer Validation.
+  Phase-2-Recovery/Limits und Phase-3-Integration bleiben spaeter.
+- Quellen: Aktueller Implementierungsbericht, gelesener Diff und laufender
+  direkter Solution-Test; KP-748,
+  [Rangefixture](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs),
+  [innerHTML-Fixture](../tests/Engine.Scripting.Tests/InnerHtmlTests.cs).
+
+### KP-750 - Frame-Fixtures gruen, finaler Solution-Lauf gestartet
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Erster serialisierter Solution-Lauf endete mit Exit 1: genau die zwei
+  in KP-749 beschriebenen alten unsupported-frame Negativfixtures
+  scheiterten; Browser bestand mit 1.459 gemeldeten Erfolgen.
+  Zwei Skip-Meldungen widersprechen weiterhin null gezaehlten Skips.
+- Direkt frisch validiert nach Fixturekorrektur: Solution-Build ohne
+  Warnungen/Fehler, beide gezielten Script-Negativregressionen bestanden
+  und volle dotnet-format verify-no-changes Pruefung bestand.
+- Finaler serialisierter Solution-Lauf gestartet, SDK-/VSTest-Syntax
+  unveraendert. Zwischenstand: 13 Projekte erfolgreich, darunter 7.921
+  HTML und 605 Scripting; Browser laeuft noch. Kein Volltestabschluss
+  oder Staging vor dem finalen Ergebnis.
+- Review des kleinen nativen Diffs und gekoppelten Fixtureaenderungen
+  erfolgte direkt; keine neue Bridge-/Scripting-Produktionslogik.
+- Quellen: Direkte Build-/Filtertest-/Format-Ausgabe und erster/finaler
+  Solution-Lauf; KP-749.
+
+### KP-751 - Frame-Fragment Phase 1 voll validiert, Commit-Gate
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Direkter finaler serialisierter Solution-Volltest: Exit 0, alle 14
+  Projekte erfolgreich, 18.459 gemeldete Erfolge, darunter 7.921 HTML,
+  605 Scripting und 1.459 Browser. Zwei Browser-Skip-Meldungen bleiben
+  inkonsistent mit null gezaehlten Skips.
+- Frischer Build, beide gekoppelten Script-Negativregressionen und volle
+  Formatpruefung bestanden direkt (KP-750). Erster Solution-Lauf mit
+  genau zwei alten Fixturefehlern bleibt transparent dokumentiert.
+- Kleine zusammenhaengende Implementierung und Fixturekorrekturen direkt
+  reviewed/approved. Nur native Parserkontext-Freigabe; keine neue V8-
+  Produktionslogik, deshalb keine neuen V8-Smokes. Keine neuen
+  Windows-/arm64-Targetgarantien.
+- Phase-1-Bericht, approved Detailplan, support inventory und Gesamtplan
+  aktualisiert. Phase 2 (Recovery/Limits) und Phase 3 (Range-Akzeptanz/
+  inerte Scripts) bleiben nachgelagerte, separat validierte Increments.
+- Staging belegt: 14 scoped Dateien staged; staged diff --check bestanden,
+  keine unstaged/untracked Reste. Am Commit-Gate auf Nutzerauftrag warten.
+  Kein neuer Commit/Push in diesem Schritt.
+- Quellen: Direkter finaler Solution-Lauf; KP-750 und
+  [Phase-1-Bericht](../plans/frame-fragment-context-phase-1-complete.md).

@@ -14,7 +14,7 @@ mutations. This completes the approved increment, not full HTML/DOM conformance.
 2. [Observer and record bindings](script-mutation-observer-phase-2-complete.md),
    committed and pushed as `37fd5285`.
 3. [Reentrancy and lifecycle integration](script-mutation-observer-phase-3-complete.md),
-   validated and reviewed; awaiting commit.
+   committed and pushed as `d8f1d9bf`.
 
 ### All Files Created/Modified
 
@@ -79,7 +79,7 @@ mutations. This completes the approved increment, not full HTML/DOM conformance.
 
 ### Next Steps and Boundaries
 
-- Commit the staged Phase 3 increment before proceeding.
+- All three increments are committed and pushed.
 - Continue separately approved remaining HDF-002 interfaces or the overall
   Phase 4 reveal/form workstream.
 - Do not infer a persistent HTML event loop, DOM-backed browser form state,

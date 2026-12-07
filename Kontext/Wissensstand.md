@@ -743,7 +743,29 @@ widersprechen weiterhin null gezaehlten Skips. Alle drei bounded Observer-
 Phasen sind abgeschlossen; volle Konformitaet und native Formzustands-
 Semantik bleiben deferred. [Phase-3-Bericht](../plans/script-mutation-observer-phase-3-complete.md)
 und [Gesamtbericht](../plans/script-mutation-observer-complete.md) dokumentieren
-Scope und Validation. Naechste Aktion ist das Commit-Gate.
+Scope und Validation. Phase 3 wurde als `d8f1d9bf` gepusht (KP-746);
+der Arbeitsbaum war unmittelbar danach sauber. Die Auswahl des naechsten
+einfachen, noch offenen Increments wird gegen Plan, Code und lokale
+Standards geprueft. Der Nutzer hat den konkreten Frame-Fragmentumfang approved
+(KP-748). [Detailplan](../plans/frame-fragment-context-plan.md) ist persistiert;
+Phase 1 (nativer Kontext) ist implementiert und direkt reviewed; HTML-Suite
+(7.921 Tests), Build und Format bestanden laut Bericht (KP-749).
+Der laufende Solution-Test zeigte zwei gekoppelte alte Script-Fixtures,
+die `frame` noch als unsupported voraussetzten. Die Negativfixtures
+verwenden nun weiterhin unsupported `frameset`. Frischer Build ohne
+Warnungen/Fehler, beide gezielten Regressionen und volle Formatpruefung
+bestanden direkt (KP-750). Der finale serialisierte Solution-Lauf bestand
+in allen 14 Projekten mit 18.459 gemeldeten Erfolgen (KP-751), darunter
+7.921 HTML, 605 Script und 1.459 Browser. Zwei Skip-Meldungen widersprechen
+weiterhin null gezaehlten Skips. [Phase-1-Bericht](../plans/frame-fragment-context-phase-1-complete.md)
+ist persistiert; naechste Aktion ist das Commit-Gate vor Phase 2.
+Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
+Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
+entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.
+Keine Frames-/Browsing-Context-/Rendering-Unterstuetzung; `frameset`,
+SVG und MathML bleiben unsupported. Drei approved TDD-Schritte:
+nativer Kontext, Recovery/Limits, bestehende Range-Fragmentintegration.
+Diese enge Ausnahme zur bisherigen Frame-Kontext-Deferral ist beschlossen.
 Siehe [KP-673](./Kontextprotokoll.md#kp-673---script-treewalker-gepusht) und
 [KP-674](./Kontextprotokoll.md#kp-674---nativer-nodeiterator-gepusht) sowie
 [KP-675](./Kontextprotokoll.md#kp-675---treewalker-filter-gepusht) und

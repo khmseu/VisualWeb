@@ -93,7 +93,8 @@ unsupported. Fragment parsing with these contexts uses the same bounded
 in-body handling.
 Static document-mode framesets build nested `<frameset>` and `<frame>` nodes
 with frameset-ok gating and after-frameset processing. Frames do not create
-browsing contexts, load resources or render; frameset/frame fragment contexts
+browsing contexts, load resources or render. `frame` fragment contexts use
+the existing Data-tokenizer/in-body behavior; `frameset` fragment contexts
 remain unsupported.
 Other end tags not handled by table-specific rules use the generic fostered
 in-body fallback in table, table-body and row modes; unsupported table starts
@@ -208,8 +209,10 @@ Fragment text contexts have no appropriate end tag, so their
 tokenizer state consumes matching-looking markup as text through the end of
 input. Fragment content uses
 the configured input, node, depth, error and cancellation limits.
-Unsupported fragment contexts (including SVG, MathML and `frameset`) fail
-explicitly; unsupported tree-construction algorithms remain
+`frame` contexts use the existing Data-tokenizer/in-body fragment behavior;
+this adds no frame loading, rendering or browsing contexts. Unsupported
+fragment contexts (including SVG, MathML and `frameset`) fail explicitly;
+unsupported tree-construction algorithms remain
 unsupported.
 Advanced features throw `UnsupportedHtmlException`; safety limits throw
 `HtmlLimitException`. Results contain a renderer-local DOM and diagnostics.

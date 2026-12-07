@@ -70,8 +70,9 @@ after-after-frameset modes. Supported behavior includes:
 - Static document-mode framesets build nested `<frameset>` and `<frame>` nodes
   using after-head, in-body, in-frameset, after-frameset and after-after-frameset
   processing, including the frameset-ok flag and EOF diagnostics. This does not
-  create browsing contexts, load frame resources or render frames; frameset and
-  frame fragment contexts remain unsupported.
+  create browsing contexts, load frame resources or render frames. A `frame`
+  element is accepted as a fragment context and uses the existing Data and
+  in-body fragment behavior; `frameset` fragment contexts remain unsupported.
 - HTML5/legacy-compat and legacy public/system doctypes, preserving identifiers
   and selecting no-quirks, limited-quirks or quirks mode using the complete
   initial-mode identifier tables. Comparisons are ASCII-case-insensitive;
@@ -131,13 +132,15 @@ after-after-frameset modes. Supported behavior includes:
   It selects the bounded insertion mode for supported in-body, table, select and
   template contexts plus the `html` context's before-head mode, and starts
   RCDATA, RAWTEXT, ScriptData or PLAINTEXT tokenization where applicable.
+  A `frame` context uses the existing Data tokenizer and in-body insertion mode;
+  this does not add frame loading, rendering or browsing contexts.
   `noscript` contexts use the fragment algorithm's scripting-disabled Data
   state; this API does not expose a scripting-enabled fragment mode.
   Text-mode fragments have no appropriate end tag, so matching-looking markup
   remains text through EOF. Synthetic parser-root
   nodes are not returned; the bounded form pointer comes from the context's
   ancestor chain, and fragment nodes are covered by parser limits and
-  cancellation. SVG, MathML, frameset/frame and other unsupported contexts
+  cancellation. SVG, MathML, frameset and other unsupported contexts
   fail explicitly.
 - List-item and definition-list implied closures, pre/listing/textarea first-LF
   handling, void elements (including `<wbr>`) and ignored self-closing flags on
