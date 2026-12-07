@@ -758,7 +758,16 @@ bestanden direkt (KP-750). Der finale serialisierte Solution-Lauf bestand
 in allen 14 Projekten mit 18.459 gemeldeten Erfolgen (KP-751), darunter
 7.921 HTML, 605 Script und 1.459 Browser. Zwei Skip-Meldungen widersprechen
 weiterhin null gezaehlten Skips. [Phase-1-Bericht](../plans/frame-fragment-context-phase-1-complete.md)
-ist persistiert; naechste Aktion ist das Commit-Gate vor Phase 2.
+ist persistiert. Phase 1 wurde als `3c2953ee` committed/gepusht (KP-752);
+der Post-Push-Arbeitsbaum war sauber. Phase 2 Recovery/Limits/Cancellation
+ist implementiert und direkt reviewed (KP-753). Eine Regression zeigte
+eingefuegte frame-Starttags statt ignorierter Tokens; die Korrektur gilt
+nur fuer InBody-Fragmentparsing, Dokumentverhalten bleibt unveraendert.
+Exakte Node-/Error-Grenzen und Cancellation sind getestet. Laut Bericht
+bestanden 7.923 HTML-Tests, Build und Format. Der direkte serialisierte
+Solution-Volltest bestand in allen 14 Projekten mit 18.461 gemeldeten
+Erfolgen (KP-754). [Phase-2-Bericht](../plans/frame-fragment-context-phase-2-complete.md)
+ist persistiert; naechste Aktion ist das Commit-Gate vor Phase 3.
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.

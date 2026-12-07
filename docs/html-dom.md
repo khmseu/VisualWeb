@@ -72,7 +72,9 @@ after-after-frameset modes. Supported behavior includes:
   processing, including the frameset-ok flag and EOF diagnostics. This does not
   create browsing contexts, load frame resources or render frames. A `frame`
   element is accepted as a fragment context and uses the existing Data and
-  in-body fragment behavior; `frameset` fragment contexts remain unsupported.
+  in-body fragment behavior; in-body `frame` and `frameset` starts ignored by
+  fragment recovery report errors without creating nodes. `frameset` fragment
+  contexts remain unsupported.
 - HTML5/legacy-compat and legacy public/system doctypes, preserving identifiers
   and selecting no-quirks, limited-quirks or quirks mode using the complete
   initial-mode identifier tables. Comparisons are ASCII-case-insensitive;

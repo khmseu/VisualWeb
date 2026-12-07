@@ -82,8 +82,10 @@ record of its completed, bounded scope.
      contexts only; the [detail plan](frame-fragment-context-plan.md) covers
      native parsing, recovery/limits and existing Range fragment integration.
      [Native context Phase 1](frame-fragment-context-phase-1-complete.md) is
-     implemented and validated; recovery/limits and explicit Range integration
-     remain subsequent increments. No frame browsing/rendering is added.
+     implemented and validated, as is
+     [recovery/limits Phase 2](frame-fragment-context-phase-2-complete.md).
+     Explicit Range integration remains the subsequent increment.
+     No frame browsing/rendering is added.
    - **Files:** [Engine.Html](../src/Engine/Engine.Html/),
      [Engine.Dom](../src/Engine/Engine.Dom/),
      [HTML tests](../tests/Engine.Html.Tests/) and

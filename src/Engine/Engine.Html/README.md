@@ -94,8 +94,9 @@ in-body handling.
 Static document-mode framesets build nested `<frameset>` and `<frame>` nodes
 with frameset-ok gating and after-frameset processing. Frames do not create
 browsing contexts, load resources or render. `frame` fragment contexts use
-the existing Data-tokenizer/in-body behavior; `frameset` fragment contexts
-remain unsupported.
+the existing Data-tokenizer/in-body behavior; in-body `frame` and `frameset`
+starts ignored by fragment recovery report errors without creating nodes.
+`frameset` fragment contexts remain unsupported.
 Other end tags not handled by table-specific rules use the generic fostered
 in-body fallback in table, table-body and row modes; unsupported table starts
 remain explicit failures.

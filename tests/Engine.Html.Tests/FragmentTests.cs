@@ -288,6 +288,56 @@ public sealed class FragmentTests
     }
 
     [Fact]
+    public void ParseFragment_frameContextRecoversMisnestedFormattingWithinNodeLimit()
+    {
+        var document = new DomDocument();
+        var context = document.CreateElement("frame");
+        const string input = "<b>before<p>inside</b>after</p>";
+        var result = HtmlParser.ParseFragment(input, context, new() { MaxNodes = 6 },
+            TestContext.Current.CancellationToken);
+
+        var originalBold = Assert.IsType<DomElement>(result.Fragment.FirstChild);
+        var paragraph = Assert.IsType<DomElement>(result.Fragment.LastChild);
+        Assert.Equal("before", originalBold.TextContent);
+        Assert.Equal("p", paragraph.LocalName);
+        Assert.Equal("b", Assert.IsType<DomElement>(paragraph.FirstChild).LocalName);
+        Assert.Equal("after", Assert.IsType<DomText>(paragraph.LastChild).Data);
+        Assert.Same(document, result.Fragment.OwnerDocument);
+        Assert.All(result.Fragment.Descendants(), node => Assert.Same(document, node.OwnerDocument));
+        Assert.Empty(context.ChildNodes);
+        Assert.Throws<HtmlLimitException>(() => HtmlParser.ParseFragment(input, context, new() { MaxNodes = 5 },
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void ParseFragment_frameContextIgnoresFrameAndFramesetStartsWithinExactLimits()
+    {
+        var document = new DomDocument();
+        var context = document.CreateElement("frame");
+        const string input = "<frame id=ignored><frameset><p>kept</p>";
+        var result = HtmlParser.ParseFragment(input, context, new() { MaxNodes = 2, MaxErrors = 2 },
+            TestContext.Current.CancellationToken);
+
+        var paragraph = Assert.IsType<DomElement>(Assert.Single(result.Fragment.ChildNodes));
+        Assert.Equal("p", paragraph.LocalName);
+        Assert.Equal("kept", paragraph.TextContent);
+        Assert.All(result.Fragment.Descendants(), node => Assert.Same(document, node.OwnerDocument));
+        Assert.Empty(context.ChildNodes);
+        Assert.Collection(result.Errors,
+            error => Assert.Equal("unexpected-table-structure-start-tag-in-body", error.Code),
+            error => Assert.Equal("frameset-start-in-body", error.Code));
+        Assert.Throws<HtmlLimitException>(() => HtmlParser.ParseFragment(input, context, new() { MaxNodes = 1 },
+            TestContext.Current.CancellationToken));
+        Assert.Throws<HtmlLimitException>(() => HtmlParser.ParseFragment(input, context, new() { MaxErrors = 1 },
+            TestContext.Current.CancellationToken));
+
+        using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cancelled.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => HtmlParser.ParseFragment(input, context,
+            cancellationToken: cancelled.Token));
+    }
+
+    [Fact]
     public void ParseFragment_htmlContextUsesBeforeHeadInsertionMode()
     {
         var document = new DomDocument();

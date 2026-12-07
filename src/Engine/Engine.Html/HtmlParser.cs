@@ -1021,6 +1021,10 @@ public static class HtmlParser
                         framesetOk = false;
                         mode = Mode.InTable;
                         return;
+                    case "frame" when IsFragment:
+                        // Fragment parsing uses the InBody rule that ignores frame starts.
+                        Error("unexpected-table-structure-start-tag-in-body");
+                        return;
                     case "caption" or "col" or "colgroup" or "tbody" or "thead" or "tfoot" or "tr" or "td" or "th":
                         // Spec: html; https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody.
                         Error("unexpected-table-structure-start-tag-in-body");

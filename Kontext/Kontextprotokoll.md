@@ -21351,3 +21351,70 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   Kein neuer Commit/Push in diesem Schritt.
 - Quellen: Direkter finaler Solution-Lauf; KP-750 und
   [Phase-1-Bericht](../plans/frame-fragment-context-phase-1-complete.md).
+
+### KP-752 - Frame-Kontext Phase 1 gepusht, Phase 2 gestartet
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Nutzerauftrag: Staged Dateien committen und pushen; bei verbleibenden
+  uncommitted Dateien stoppen, sonst fortsetzen.
+- Belegt: 14 staged Dateien als 3c2953ee committed und auf main gepusht.
+  Hook formatierte plans/html-dom-deferred.md und meldete nach Pruefung
+  aller 14 Dateien keine Issues. Unmittelbarer git status danach war leer.
+- Fortsetzung im approved Detailplan: Phase 2 delegiert, wenige fokussierte
+  frame-Kontext-Regressionsfaelle fuer InBody-Recovery, ignorierte
+  frame/frameset-Tokens, exakte Node-/Error-Limits und Cancellation.
+- Bestehende Algorithmen und Testpatterns wiederverwenden. Falls bereits
+  korrekt, ehrliche test-first Coverage ohne kuenstliche Red-Fehler;
+  Produktionsaenderungen nur bei nachgewiesenem direkt gekoppeltem Defekt.
+  Keine Phase-3-Range-Akzeptanz oder Ressourcen-/Browsing-Context-Semantik.
+- Status: Umsetzung/Validation noch ausstehend. Nach Review und vollem
+  Solution-Test folgt das naechste Commit-Gate. Kontext-/Statusupdates
+  entstanden erst nach dem bestaetigten sauberen Post-Push-Arbeitsbaum.
+- Quellen: Aktueller Nutzerauftrag; direkter Commit-/Hook-/Push-/Status-
+  Output; KP-751 und [Detailplan](../plans/frame-fragment-context-plan.md).
+
+### KP-753 - Frame-Recovery Phase 2 implementiert und reviewed
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Implementierungsbericht und direkt gelesener Diff: Zwei fokussierte
+  frame-Kontext-Regressionsfaelle fuer Formatting-Misnesting und ignorierte
+  frame/frameset-Starts. Letzterer zeigte vor dem Fix eingefuegte frame-
+  Knoten statt Parse-Error/Ignore gemaess cached InBody-Algorithmus.
+- Korrektur: InBody ignoriert frame-Starts nur bei Fragmentparsing mit
+  bestehender Diagnose; Dokumentmodus bleibt unveraendert. Ein anfaenglich
+  breiterer Fix verursachte zwei Dokumenttestfehler und wurde daher
+  auf den unmittelbar benoetigten Fragment-Scope begrenzt.
+- Exakte Regressionen: Misnesting MaxNodes=6 erfolgreich, 5 scheitert;
+  Ignored-Startfall MaxNodes=2/MaxErrors=2 erfolgreich, jeweils 1 scheitert.
+  Bereits gecancelter Token scheitert; Ownership und leerer Kontext bleiben
+  erhalten. Keine Phase-3-Range-Integration.
+- Laut Bericht bestanden 115 Fragmenttests, 7.923 HTML-Tests, Build ohne
+  Warnungen/Fehler und volle Formatpruefung. SpecCache meldete HTML Fresh,
+  keine neue Standardsaktualisierung erforderlich.
+- Direkter kleiner zusammenhaengender Diff reviewed/approved. Support-
+  inventory aktualisiert. Serialisierter Solution-Volltest gestartet;
+  erste acht Projekte erfolgreich, Scripting laeuft noch.
+  Kein fertiger Volltestnachweis oder Staging bisher.
+- Quellen: Aktueller Implementierungsbericht, direkter Diff/Testzwischenstand;
+  KP-752 und [Fragmenttests](../tests/Engine.Html.Tests/FragmentTests.cs).
+
+### KP-754 - Frame-Recovery Phase 2 voll validiert
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Direkter serialisierter Solution-Volltest: Exit 0, alle 14 Projekte
+  erfolgreich, 18.461 gemeldete Erfolge, darunter 7.923 HTML, 605 Scripting
+  und 1.459 Browser. Zwei Browser-Skip-Meldungen bleiben inkonsistent mit
+  null gezaehlten Skips.
+- Build und volle Formatpruefung bestanden laut Implementierungsbericht;
+  kleine gekoppelte Korrektur direkt reviewed/approved. Fruehere zwei
+  Dokumenttestfehler beim zu breiten Fix bleiben in KP-753 dokumentiert.
+  Keine neue V8-Produktionslogik/Smokes oder Windows-/arm64-Targetevidenz.
+- Phase-2-Bericht und Detail-/Gesamtplan aktualisiert. Bounded InBody-
+  Fragment-Recovery und exakte Limits/Cancellation sind geliefert;
+  Dokumentmodus unveraendert. Phase 3 explizite Range-/Inert-Script-
+  Integration bleibt nach dem naechsten Commit-Gate.
+- Staging belegt: Zehn scoped Dateien staged; staged diff --check
+  bestanden, keine unstaged/untracked Reste. Auf Nutzer-Commitauftrag
+  warten. Kein neuer Commit/Push in diesem Schritt.
+- Quellen: Direkter finaler Solution-Lauf; KP-753 und
+  [Phase-2-Bericht](../plans/frame-fragment-context-phase-2-complete.md).

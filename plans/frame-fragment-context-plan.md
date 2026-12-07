@@ -8,9 +8,11 @@ Allow only an HTML `frame` element as a fragment parsing context, reusing the
 existing Data tokenizer and InBody rules after verifying the cached algorithm.
 This does not implement frame loading, rendering or browsing contexts.
 
-Phase 1 is implemented, reviewed and validated; see its
+Phase 1 is committed and pushed as `3c2953ee`; see its
 [completion report](frame-fragment-context-phase-1-complete.md).
-Phase 2 starts only after the Phase 1 commit gate.
+Phase 2 recovery/limits is implemented, reviewed and validated; see its
+[completion report](frame-fragment-context-phase-2-complete.md).
+Phase 3 starts only after the Phase 2 commit gate.
 
 ### Phases
 
