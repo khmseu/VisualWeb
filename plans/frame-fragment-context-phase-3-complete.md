@@ -47,6 +47,9 @@ Range bridge and Phase 1/2 parser behavior already satisfy this bounded scope.
 
 **Review Status:** APPROVED by direct review of the small connected test/doc diff.
 
+**Git Commit:** `b91bd609` (`test(scripting): verify frame contextual fragments`),
+pushed to `main`.
+
 **Remaining scope:** No outstanding phases in this bounded plan. Frameset/
 foreign contexts, frame loading/rendering and browsing contexts remain outside
 the approved exception; this is not full HTML/DOM or Range conformance.

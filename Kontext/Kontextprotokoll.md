@@ -21490,3 +21490,134 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: Direkter finaler Solution-Lauf; KP-756,
   [Phase-3-Bericht](../plans/frame-fragment-context-phase-3-complete.md)
   und [Gesamtbericht](../plans/frame-fragment-context-complete.md).
+
+### KP-759 - Naechsten kleinen HDF-011-Parserincrement vorgeschlagen
+
+- Dokumentiert am: 2026-12-09, Europe/Berlin (UTC+01:00).
+- Bounded read-only Research nach Commit/Push b91bd609: Beim fostered
+  Einfuegen eines neu erzeugten Elements faellt HtmlParser
+  InsertAtFosterParent derzeit auf den vorherigen Stack-Parent zurueck,
+  falls die offene Tabelle inzwischen direkt unter dem Dokument liegt.
+- Standardbezogener Vorschlag: nach HTML appropriate-place/adjusted-
+  insertion-location Algorithmus neu erzeugtes Element detached lassen,
+  wenn das Dokument bereits ein Elementkind hat. Analoges Textverhalten
+  ist bereits in TreeTests belegt. Fokus nur auf neue Elemente;
+  Adoption-agency-Reparenting nicht nebenbei aendern, da derselbe Helper
+  auch bestehende Nodes bewegt.
+- Acceptance tests: Parsercallback verschiebt offene Tabelle unter
+  Dokument; danach fostered Element bleibt detached, Stackverarbeitung/
+  Diagnostik und Folgerecovery bleiben korrekt. Zusaetzlich relevante
+  Ownership/Node-/Error-Limits/Cancellation und ganze gepinnte
+  Fixturefamilien erhalten.
+- Geschätzter Aufwand aus Research: klein, etwa ein halber bis ein Tag
+  inklusive Tests/Validation. Hauptrisiko: bestehende-Node-Reparenting-
+  Semantik nicht unbemerkt veraendern.
+- Offene Voraussetzung: Standardscache-manifest checkedAt fuer HTML/DOM
+  ist 2026-11-07 und damit aelter als 30 Tage. Refresh via SpecCache ist
+  vor standardsabhaengiger Implementation erforderlich; Fehler muessen
+  gemeldet werden. Research selbst blieb offline und fuehrte keine Tests/
+  Edits aus.
+- Status: Konkrete Scopefreigabe noch offen; keine Implementierung oder
+  Plan-Datei. Nutzerentscheidung anfragen.
+- Quellen: Bounded Oracle-Researchbericht; [HtmlParser](../src/Engine/Engine.Html/HtmlParser.cs),
+  [TreeTests](../tests/Engine.Html.Tests/TreeTests.cs), lokaler HTML-Algorithmus
+  und manifest laut Research.
+
+### KP-760 - Fostered-Element-Fix approved
+
+- Dokumentiert am: 2026-12-09, Europe/Berlin (UTC+01:00).
+- Nutzerangabe/Beschluss: `yes` auf den vorgeschlagenen begrenzten HDF-011-
+  Fix. Neue fostered Elemente bleiben detached, wenn Callback die offene
+  Tabelle unter ein Dokument bewegt, dessen Elementkind bereits die Tabelle
+  ist. Vorhandene Nodes im Adoption-Agency-Pfad nicht nebenbei aendern.
+- Vorbedingung gemaess Agent Guide: HTML/DOM-Standardcache war im Manifest
+  vom 2026-11-07 und aelter als 30 Tage. `dotnet run --project tools/SpecCache
+-- specs/manifest.json` lief erfolgreich; HTML, DOM und weitere veraltete
+  Quellen wurden heruntergeladen/validiert; keine Fehler gemeldet.
+- Frisch gelesener HTML-Algorithmus:
+  `appropriate-place-for-inserting-a-node` waehlt Dokument als targetParent,
+  wenn offene Tabelle dort liegt. `insert-an-element-at-the-adjusted-insertion-location`
+  kehrt ohne Einfuegen zurueck, wenn das Dokument bereits ein Elementkind hat.
+  Das bestehende Text-foster-Verhalten behandelt den entsprechenden
+  Dokumentfall separat.
+- Umsetzungsschritt persistiert als
+  [Detailplan](../plans/fostered-document-element-plan.md); klein und
+  isoliert, ein fokussierter Phase-1-TDD-Increment mit Schutz fuer
+  Adoption-Agency-Reparenting, Parserlimits und Diagnostik.
+- Status: Scope approved; Implementierung folgt. Keine Tests/Code-Aenderungen
+  behauptet, bevor Regression und Fix laufen.
+- Quellen: Direkte Nutzerfreigabe; frischer
+  [HTML-Algorithmus](../specs/cache/html.html#appropriate-place-for-inserting-a-node)
+  und [Element-Einsetzalgorithmus](../specs/cache/html.html#insert-an-element-at-the-adjusted-insertion-location);
+  [Parser](../src/Engine/Engine.Html/HtmlParser.cs),
+  [TreeTests](../tests/Engine.Html.Tests/TreeTests.cs) und manifest.
+
+### KP-762 - Review verlangt Ziel-Document-Ownership
+
+- Dokumentiert am: 2026-12-09, Europe/Berlin (UTC+01:00).
+- Read-only Review: NEEDS_REVISION. Neuelement-only No-Insert-Guard und
+  Schutz des Adoption-Agency-Pfads sind akzeptiert.
+- Gekoppelter Defekt: Bei Callback-Adoption der offenen Tabelle in ein
+  anderes Document bleibt das detached fostered Element mit dem ursprueng-
+  lichen parser ownerDocument. Der frische HTML Algorithmus
+  `create-an-element-for-the-token` bestimmt den adjusted insertion
+  location targetParent aus intendedParent und erstellt mit dessen
+  node document; das gilt auch, wenn spaeter wegen vorhandenem
+  Document-Elementkind die Einfuegung uebersprungen wird.
+- Follow-up wurde im naechsten Inkrement geloest (KP-763): Regression
+  prueft das OwnerDocument des detached Foster-Roots und aller Nachfahren;
+  Elementerzeugung nutzt das Ziel-Document nur fuer den Foster-No-Insert-
+  Fall. Same-Document-, Fehler-, Stack-, Limits- und Adoption-Agency-
+  Verhalten bleibt abgedeckt.
+- Status zum damaligen Review: NEEDS_REVISION; durch KP-763 superseded.
+- Quellen: Aktueller Read-only Reviewbericht; frischer lokaler HTML-
+  Algorithmus, KP-760/761 und
+  [Parser](../src/Engine/Engine.Html/HtmlParser.cs).
+
+### KP-763 - Cross-Document-Foster-Ownership reviewed und validiert
+
+- Dokumentiert am: 2026-12-09, Europe/Berlin (UTC+01:00).
+- Implementierung: Fuer newly-created fostered Elemente wird, wenn der
+  offene Table-Knoten bereits direkt unter einem Document liegt, das
+  Ziel-Document als intended owner fuer CreateElementFromToken verwendet.
+  Der bestehende Adoption-Agency-Pfad bleibt explizit `newlyCreated: false`;
+  keine allgemeine Parser-OwnerDocument-Umstellung.
+- Regressionen: Same-Document- und Cross-Document-Callback-Faelle pruefen
+  detached foster root, Attribute/Kinder, Descendant OwnerDocument,
+  Tabelleneintraege, Quelle/Ziel-Document-Baum und Parserdiagnostik.
+  Cross-Document-Test war laut Implementer rot vor Fix und gruen danach.
+- Read-only Review: APPROVED; bestaetigt Ziel-Document-Ownership,
+  geerbte Nachfahren-Ownership und unveraenderten Adoption-Agency-Pfad.
+- Direkte Verifikation: fokussierte FosteredElement-Tests 2/2; Engine.Html
+  7.925/7.925; `dotnet build VisualWeb.slnx` ohne Warnungen/Fehler;
+  Formatverifikation bestanden. Serialisierter Solution-Test: 18.465
+  Erfolge; zwei Browser-Skip-Meldungen bei aggregiert null Skips.
+- Status: Review und alle angeforderten Validierungen abgeschlossen. Die
+  sieben scoped Dateien samt Abschlussbericht wurden als `75150daa`
+  committed und auf `origin/main` gepusht. Git-Hook formatierte den
+  Completion Report und SpecCache-Manifest, danach sieben Dateien geprueft
+  und keine Issues gemeldet. Kontextdateien sowie zwei Frame-Fragment-
+  Berichte blieben unstaged und wurden nicht in den Foster-Commit gezogen;
+  nach dem Push sind diese Reste noch vorhanden. Gemaess Nutzerauftrag
+  danach stoppen.
+- Quellen: Implementerbericht, direkter fokussierter Test-/Build-/Format-
+  Output, Reviewbericht und
+  [Parser](../src/Engine/Engine.Html/HtmlParser.cs),
+  [Tests](../tests/Engine.Html.Tests/TreeTests.cs).
+
+### KP-758 - Frame-Fragment-Increment gepusht, neues Increment auswaehlen
+
+- Dokumentiert am: 2026-12-09, Europe/Berlin (UTC+01:00).
+- Nutzerauftrag: Gestagete Dateien committen und pushen; bei verbleibenden
+  uncommitted Dateien stoppen, andernfalls fortsetzen.
+- Belegt: Elf staged Dateien als b91bd609 committed und auf main gepusht.
+  Hook pruefte elf Dateien und meldete keine Issues. Unmittelbarer
+  git status nach Push war leer.
+- Alle drei Phasen des approved Frame-fragment-context-Plans sind nun
+  committed/gepusht: 3c2953ee, e6388617 und b91bd609. Completion report
+  auf tatsaechlichen Commitstatus aktualisiert.
+- Fortsetzung: naechsten kleinsten noch offenen Increment im ease-ordered
+  HTML/DOM-/Browserplan suchen. Noch keine konkrete Designfreigabe.
+- Keine weitere Implementierung vor neuer Scope-Klaerung/Approval.
+- Quellen: Nutzerauftrag, direkter Commit-/Hook-/Push-/Status-Output,
+  KP-757 und [Abschlussbericht](../plans/frame-fragment-context-complete.md).

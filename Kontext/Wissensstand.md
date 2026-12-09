@@ -778,8 +778,33 @@ der finale direkte serialisierte Solution-Volltest bestand in allen
 607 Scripting und 1.459 Browser. Alle drei bounded Frame-Fragmentphasen
 sind abgeschlossen; [Phase-3-Bericht](../plans/frame-fragment-context-phase-3-complete.md)
 und [Gesamtbericht](../plans/frame-fragment-context-complete.md) sind persistiert.
-Naechste Aktion ist das finale Commit-Gate; keine Frame-/Foreign-
+Phase 3 wurde als `b91bd609` committed/gepusht (KP-758); Hook erfolgreich,
+Arbeitsbaum danach sauber. Das approved Frame-Fragment-Increment ist damit
+abgeschlossen. Keine Frame-/Foreign-
 Browsing-/Rendering-Konformitaet behauptet.
+Naechster Kandidat laut bounded Research (KP-759): HDF-011-Parserfix
+fuer fostered Elemente, wenn ein Parsercallback die offene Tabelle direkt
+unter das Dokument verschiebt. `InsertAtFosterParent` faellt derzeit auf
+den alten Stack-Parent zurueck; Standardalgorithmus laesst das neue Element
+detached, wenn das Dokument bereits ein Elementkind hat. Scope eng auf
+neu erzeugte Elemente; Adoption-Agency-Reparenting explizit ausklammern.
+Der Nutzer approved den engen Fix (KP-760). SpecCache refreshte vor
+Implementation den stale Cache erfolgreich; HTML/DOM wurden heruntergeladen
+und die relevanten Algorithmen am frischen HTML-Stand geprueft (KP-761).
+Der Plan [fostered document element](../plans/fostered-document-element-plan.md)
+ist persistiert. Der Fix erstellt detached fostered Elemente mit dem
+OwnerDocument des Ziel-Documents; Regressionen decken gleiche und fremde
+Documents sowie Descendant-Ownership ab. Read-only Review approved (KP-763).
+Fokustests, 7.925 HTML-Tests, Solution-Build (0 Warnungen/Fehler) und
+Formatverifikation bestanden. Der serielle Solution-Testlauf ist ebenfalls
+bestanden (18.465 Tests; Browser meldete zwei uebersprungene Faelle, aber
+aggregiert null Skips). Review und alle angeforderten Validierungen sind
+abgeschlossen. Sieben scope-bezogene Dateien wurden als `75150daa`
+committed und auf `origin/main` gepusht. Hook formatierte Manifest und
+Completion Report und meldete fuer sieben gepruefte Dateien keine Issues.
+Unstaged bleiben die Kontextdateien und zwei Frame-Fragment-
+Abschlussberichte; sie wurden nicht in den Foster-Commit gezogen. Gemaess
+Nutzerauftrag nach Push bei diesen Resten stoppen.
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.

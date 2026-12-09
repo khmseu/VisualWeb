@@ -14,7 +14,7 @@ parser limits are preserved, and inserted scripts remain inert.
 2. [Recovery and limits](frame-fragment-context-phase-2-complete.md),
    committed and pushed as `e6388617`.
 3. [Existing script integration](frame-fragment-context-phase-3-complete.md),
-   reviewed and validated; awaiting commit.
+   committed and pushed as `b91bd609`.
 
 ### All Files Created/Modified
 
@@ -59,7 +59,7 @@ parser limits are preserved, and inserted scripts remain inert.
 
 ### Next Steps and Boundaries
 
-- Commit the final integration increment before proceeding.
+- All three increments are committed and pushed.
 - Continue the approved overall completion plan through another separately
   scoped increment.
 - Frameset, SVG and MathML fragment contexts remain unsupported. No frame
