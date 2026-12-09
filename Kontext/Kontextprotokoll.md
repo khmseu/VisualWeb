@@ -21605,6 +21605,78 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [Parser](../src/Engine/Engine.Html/HtmlParser.cs),
   [Tests](../tests/Engine.Html.Tests/TreeTests.cs).
 
+### KP-764 - Commitstatus und naechster Reveal-Entscheidungspunkt
+
+- Dokumentiert am: 2026-12-09, Europe/Berlin (UTC+01:00).
+- Nutzerauftrag: Gestagete Dateien committen und pushen; bei Resten stoppen,
+  andernfalls mit dem naechsten Inkrement fortfahren.
+- Belegt: HDF-011 Codeincrement `75150daa` und Kontext-/Completion-
+  Dokumentationscommit `9ac013c7` wurden jeweils auf `origin/main` gepusht.
+  Nach dem zweiten Push zeigte `git status` einen sauberen Arbeitsbaum.
+- CI: Linux x64/arm64 und Windows x64/arm64 fuer den Codeincrement waren
+  erfolgreich. Trunk Checks auf `75150daa` und `9ac013c7` scheiterten beide
+  an `plans/html-dom-deferred.md:16` (markdownlint MD056 Table column count);
+  dieselbe Meldung bestand bereits auf Basiscommit `b91bd609`. Das ist ein
+  bestaetigter Baselinebefund, nicht durch diese Commits eingefuehrt. CodeQL
+  war erfolgreich; der Dokumentationscommit-Prebuild laeuft noch.
+- Prioritaetsbeleg: [genehmigter Gesamtplan](../plans/html-dom-full-completion-plan.md)
+  fuehrt nach parsernahem HDF-011 und implementiertem HDF-015 zu den DOM-
+  Phasen und HDF-014 Reveal/Form-Interaktion. Der HDF-014-Registereintrag
+  erlaubt als bounded trigger Fragmentnavigation oder Find-in-page. Die
+  vorhandene Shell unterstuetzt same-document fragment targets, aber kein
+  Reveal/`beforematch`. Der lokale HTML-Standard (Manifest `html`,
+  `checkedAt` 2026-12-09T20:31:35.1067636Z) definiert den Ancestor Revealing
+  Algorithmus samt bubbling `beforematch`, connected/state rechecks,
+  Entfernung von `hidden` und anschliessendem Scrollen.
+- Vorschlag, noch nicht beschlossen: Fragmentnavigation als einzigen
+  Reveal-Trigger erweitern; keine Find-in-page-/scroll-to-text-Suche.
+  `beforematch` waere vor Entfernen des Attributs zu dispatchen; nach
+  listener side effects sind Verbindung und Attributzustand erneut zu
+  validieren, dann retained layout/paint und Scrollziel aktualisieren.
+- Offen: Ob der naechste bounded Increment fragment-only bleiben soll oder
+  Find-in-page einbezieht; beides beeinflusst Browser-/Layout-/Event-Umfang.
+  Nutzer soll waehlen; bis dahin keine Implementierung/Planstatusaenderung.
+- Quellen: Direkte `git`/`gh` Statusausgaben fuer die beiden Pushes und CI-
+  Laeufe; [Deferred HDF-014](../plans/html-dom-deferred.md),
+  [HTML-Standard](../specs/cache/html.html#ancestor-revealing-algorithm),
+  [Shell guide](../docs/browser-shell.md) und
+  [Scripting guide](../docs/scripting.md).
+
+### KP-765 - Reveal-Umfang, CI-Korrektur und Layoutvoraussetzung
+
+- Dokumentiert am: 2026-12-09, Europe/Berlin (UTC+01:00).
+- Nutzerangabe/Entscheidung: „do the first“ waehlt Fragmentnavigation als
+  einzigen HDF-014-Reveal-Trigger; der Nutzer verlangt, vorher den CI-Fehler
+  zu beheben. Find-in-page bleibt damit ausserhalb des gewaehlten Umfangs.
+- Belegt: Der Trunk-Fehler war MD056 in `plans/html-dom-deferred.md:16`,
+  HDF-002. Die Tabellenzeile hatte fuenf statt sechs Spalten; eine
+  Begruendungszelle wurde hinzugefuegt. `npx markdownlint-cli@0.45.0
+--config plans/.markdownlint.yaml plans/html-dom-deferred.md` und
+  `git diff --check` bestanden. Trunk selbst ist lokal nicht installiert,
+  daher wurde noch kein exakter Trunk- oder erneuter GitHub-CI-Lauf
+  ausgefuehrt.
+- Belegt: Die aktuelle HTML-Quelle ordnet `[hidden=until-found i]:not(embed)`
+  `content-visibility:hidden` zu; der Zustand ist nicht gleich `display:none`.
+  Der Ancestor Revealing Algorithmus sammelt verborgene Vorfahren target-nah,
+  dispatcht bubbling `beforematch`, prueft Verbindung und Attributzustand
+  erneut und entfernt dann `hidden`. `StaticLayout.CheckHiddenUntilFound`
+  lehnt den vor-reveal Zustand derzeit explizit ab. Im Manifest/Cache ist
+  keine CSS-Containment-Quelle vorhanden.
+- Ableitung/Blocker: Korrektes same-document Reveal braucht eine definierte
+  pre-reveal Box-/Content-Visibility-Semantik; ein Ersatz durch `display:none`
+  veraendert Layout und waere eine unzulaessige Naeherung. Oracle-Research
+  bestaetigt, dass der vorhandene endliche Layoutpfad die Normsemantik ohne
+  weitere Quellen nicht belegen kann. Find-in-page ist nicht betroffen.
+- Offen: Ob ein einschlaegiger CSS-Containment-Standardsource und eine
+  begrenzte, exakt definierte Rendering-Untermenge in dieses Inkrement
+  aufgenommen werden sollen oder HDF-014 bis dahin blockiert bleibt. Siehe
+  [Q-042](./Wissensstand.md#q-042).
+- Quellen: aktuelle Nutzerantwort; [HTML hiddenCSS](../specs/cache/html.html#hiddenCSS)
+  und [ancestor-revealing-algorithm](../specs/cache/html.html#ancestor-revealing-algorithm);
+  [StaticLayout.cs](../src/Engine/Engine.Layout/StaticLayout.cs);
+  [Trunk configuration](../.trunk/trunk.yaml); direkter markdownlint-/git-output;
+  Oracle-Ergebnis aus dieser Sitzung.
+
 ### KP-758 - Frame-Fragment-Increment gepusht, neues Increment auswaehlen
 
 - Dokumentiert am: 2026-12-09, Europe/Berlin (UTC+01:00).
