@@ -10,9 +10,12 @@ This does not implement frame loading, rendering or browsing contexts.
 
 Phase 1 is committed and pushed as `3c2953ee`; see its
 [completion report](frame-fragment-context-phase-1-complete.md).
-Phase 2 recovery/limits is implemented, reviewed and validated; see its
+Phase 2 recovery/limits is committed and pushed as `e6388617`; see its
 [completion report](frame-fragment-context-phase-2-complete.md).
-Phase 3 starts only after the Phase 2 commit gate.
+Phase 3 explicit Range fragment and inert-script integration is reviewed and
+validated. All three bounded phases are complete; see the
+[completion report](frame-fragment-context-complete.md) for commit status
+and remaining boundaries.
 
 ### Phases
 

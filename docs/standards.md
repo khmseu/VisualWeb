@@ -187,8 +187,12 @@ publishing a detached fragment. Script extraction reserves result and boundary
 identities and checks copied payloads before committing. Script surrounding
 preflights copied payloads, source and projected destination capacity, split
 storage and boundary identity. Contextual fragments use
-the bounded HTML fragment parser with start-node context selection; inserted
-scripts stay inert, and Trusted Types and custom-element reactions are deferred.
+the bounded HTML fragment parser with start-node context selection, including
+HTML `frame` elements via the existing Data/in-body parser path. The detached
+result retains bound-document ownership without mutating its context;
+`frameset`, SVG and MathML contexts remain unsupported. Parsed scripts stay
+inert after DOM-bridge insertion, with no dynamic scheduling or resource
+loading. Trusted Types and custom-element reactions are deferred.
 Other Range content operations and unlisted Range members remain unsupported.
 Document hosts with microtasks expose a bounded script `MutationObserver` and
 `MutationRecord` facade: native queues, copied options and records, static

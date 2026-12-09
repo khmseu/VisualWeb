@@ -84,7 +84,9 @@ record of its completed, bounded scope.
      [Native context Phase 1](frame-fragment-context-phase-1-complete.md) is
      implemented and validated, as is
      [recovery/limits Phase 2](frame-fragment-context-phase-2-complete.md).
-     Explicit Range integration remains the subsequent increment.
+     [Explicit Range integration Phase 3](frame-fragment-context-phase-3-complete.md)
+     is also reviewed and validated; the bounded
+     [frame-fragment plan is complete](frame-fragment-context-complete.md).
      No frame browsing/rendering is added.
    - **Files:** [Engine.Html](../src/Engine/Engine.Html/),
      [Engine.Dom](../src/Engine/Engine.Dom/),

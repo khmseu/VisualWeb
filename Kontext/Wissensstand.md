@@ -767,7 +767,19 @@ Exakte Node-/Error-Grenzen und Cancellation sind getestet. Laut Bericht
 bestanden 7.923 HTML-Tests, Build und Format. Der direkte serialisierte
 Solution-Volltest bestand in allen 14 Projekten mit 18.461 gemeldeten
 Erfolgen (KP-754). [Phase-2-Bericht](../plans/frame-fragment-context-phase-2-complete.md)
-ist persistiert; naechste Aktion ist das Commit-Gate vor Phase 3.
+ist persistiert. Phase 2 wurde als `e6388617` committed/gepusht (KP-755);
+der Post-Push-Arbeitsbaum war sauber. Phase 3 explizite Range-Fragment-
+Integration, Ownership/Identity und inerte Scripts ist mit zwei Tests
+implementiert und direkt reviewed (KP-756), ohne neue Produktionslogik.
+607 Script-Tests, Build und beide V8-Smokes bestanden laut Bericht.
+Die erforderliche volle Formatpruefung mit Vendor-Exclusion bestand direkt;
+der finale direkte serialisierte Solution-Volltest bestand in allen
+14 Projekten mit 18.463 gemeldeten Erfolgen (KP-757), darunter 7.923 HTML,
+607 Scripting und 1.459 Browser. Alle drei bounded Frame-Fragmentphasen
+sind abgeschlossen; [Phase-3-Bericht](../plans/frame-fragment-context-phase-3-complete.md)
+und [Gesamtbericht](../plans/frame-fragment-context-complete.md) sind persistiert.
+Naechste Aktion ist das finale Commit-Gate; keine Frame-/Foreign-
+Browsing-/Rendering-Konformitaet behauptet.
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.

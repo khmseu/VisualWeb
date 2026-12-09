@@ -142,8 +142,12 @@ the native commit. Content cloning bounds copied node payloads and shared work
 before publishing a fresh detached fragment; partial data charges the full source.
 Extraction reserves result and projected boundary identities together and checks
 partial-copy payloads before the native transaction; fully contained nodes move.
-Contextual fragments use the bounded HTML parser and start-node context;
-inserted scripts remain inert, and Trusted Types are unsupported.
+Contextual fragments use the bounded HTML parser and start-node context,
+including an HTML `frame` context through the existing Data/in-body parser path.
+They retain bound-document ownership and do not mutate the context; `frameset`,
+SVG and MathML contexts remain unsupported. Parsed scripts stay inert when
+inserted through the existing DOM bridge: no dynamic scheduling or resource
+loading is added. Trusted Types remain unsupported.
 Range registration and
 iterator-aware mutations share the private primitive-only bridge's bounded
 work, identity, ownership, cancellation/deadline and failure-latching rules.

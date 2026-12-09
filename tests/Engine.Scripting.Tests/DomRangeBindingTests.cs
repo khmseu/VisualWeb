@@ -348,6 +348,66 @@ public sealed class DomRangeBindingTests
     }
 
     [Fact]
+    public void ContextualFragmentUsesFrameContextAndPreservesOwnershipAndTreeIdentity()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const frame=document.createElement('frame'), existing=document.createElement('keep'),
+                    range=document.createRange();
+                frame.appendChild(existing);
+                range.selectNodeContents(frame);
+                const fragment=range.createContextualFragment('<b>before<p>inside</b>after</p>'),
+                    bold=fragment.firstChild, paragraph=fragment.lastChild,
+                    nestedBold=paragraph.firstChild, target=document.createElement('target');
+                if(fragment.ownerDocument!==document || fragment.parentNode!==null ||
+                    bold.nextSibling!==paragraph || paragraph.nextSibling!==null ||
+                    bold.localName!=='b' || bold.textContent!=='before' ||
+                    paragraph.localName!=='p' || nestedBold.localName!=='b' ||
+                    nestedBold.textContent!=='inside' || paragraph.lastChild.data!=='after' ||
+                    frame.firstChild!==existing || existing.nextSibling!==null || existing.parentNode!==frame)
+                    return false;
+                target.appendChild(fragment);
+                return target.firstChild===bold && target.lastChild===paragraph &&
+                    bold.ownerDocument===document && fragment.firstChild===null &&
+                    frame.firstChild===existing && existing.nextSibling===null;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
+    public void ContextualFragmentFrameScriptsStayInertAfterInsertionAndForeignContextsStayUnsupported()
+    {
+        using var host = new V8ScriptHost(document: new DomDocument());
+        Assert.True(host.Evaluate("""
+            (() => {
+                const frame=document.createElement('frame'), range=document.createRange(),
+                    target=document.createElement('html');
+                document.appendChild(target);
+                range.selectNodeContents(frame);
+                const fragment=range.createContextualFragment(
+                    '<script>globalThis.frameFragmentScriptRan=true</script>' +
+                    '<script src="https://example.invalid/frame-fragment.js"></script>');
+                const inline=fragment.firstChild, external=fragment.lastChild;
+                if(fragment.ownerDocument!==document || fragment.parentNode!==null ||
+                    inline.localName!=='script' || inline.textContent!=='globalThis.frameFragmentScriptRan=true' ||
+                    external.localName!=='script' || external.getAttribute('src')!=='https://example.invalid/frame-fragment.js' ||
+                    typeof globalThis.frameFragmentScriptRan!=='undefined') return false;
+                target.appendChild(fragment);
+                if(target.firstChild!==inline || target.lastChild!==external || fragment.firstChild!==null ||
+                    typeof globalThis.frameFragmentScriptRan!=='undefined') return false;
+                for(const name of ['frameset','svg','math']) {
+                    range.selectNodeContents(document.createElement(name));
+                    try { range.createContextualFragment('<b>unsupported</b>'); return false; }
+                    catch(e) { if(!(e instanceof TypeError)) return false; }
+                }
+                return typeof globalThis.frameFragmentScriptRan==='undefined' &&
+                    frame.firstChild===null;
+            })()
+            """, Cancellation).Boolean);
+    }
+
+    [Fact]
     public void ContextualFragmentChecksBrandConversionAndUnsupportedContext()
     {
         using var host = new V8ScriptHost(document: new DomDocument());

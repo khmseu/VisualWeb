@@ -21418,3 +21418,75 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   warten. Kein neuer Commit/Push in diesem Schritt.
 - Quellen: Direkter finaler Solution-Lauf; KP-753 und
   [Phase-2-Bericht](../plans/frame-fragment-context-phase-2-complete.md).
+
+### KP-755 - Frame-Recovery gepusht, finale Range-Integration gestartet
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Nutzerauftrag: Staged Dateien committen und pushen; bei verbliebenen
+  uncommitted Dateien stoppen, sonst fortsetzen.
+- Belegt: Zehn staged Dateien als e6388617 committed und auf main gepusht.
+  Hook pruefte alle zehn Dateien und meldete keine Issues. Unmittelbarer
+  git status nach Push war leer.
+- Fortsetzung im approved Detailplan: Finale Phase 3 delegiert, wenige
+  explizite Range.createContextualFragment-Regressionsfaelle fuer frame-
+  Kontext, Ownership/Detached-Identity, Kontext-Nichtmutation, inerte
+  Scripts und weiterhin unsupported frameset/foreign-Kontexte.
+- Bestehende Bridge-/Parserlogik wiederverwenden; keine neue Bridgeform,
+  dynamische Script-Scheduling-, Resource-/Rendering-/Browsing-Context-
+  oder Form-/Observer-Semantik. Produktionsfix nur bei gekoppeltem Defekt.
+- Status: Umsetzung/Validation laufen; noch keine abschliessenden
+  Testergebnisse. Danach direktes Review, voller Solution-Lauf und finales
+  Commit-Gate. Kontext-/Statusupdates erst nach sauberem Post-Push-Baum.
+- Quellen: Aktueller Nutzerauftrag; direkter Commit-/Hook-/Push-/Status-
+  Output; KP-754 und [Detailplan](../plans/frame-fragment-context-plan.md).
+
+### KP-756 - Finale Frame-Range-Integration getestet und reviewed
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Implementierungsbericht und direkt gelesener kleiner Diff: Zwei explizite
+  Range.createContextualFragment-Tests fuer frame-Kontext, Formatting-
+  Recovery, Kontext-Nichtmutation, Detached-/Transfer-Identity, Owner-
+  Dokument, inerte inline/externe Scripts nach Connected-DOM-Insertion
+  und weiterhin unsupported frameset/svg/math-Kontexte.
+- Bestehende Phase-1/2-Produktionslogik war bereits gruen; kein neuer
+  Produktionsfix, Parser oder Bridgecode. Testentwurf verwendete zunaechst
+  unexposed childNodes und wurde auf unterstuetzte Navigation korrigiert;
+  kein vorgetaeuschter Red/Green-Produktionsnachweis.
+- Laut Bericht bestanden beide neuen Tests, 607 Script-Tests, Build ohne
+  Warnungen/Fehler und lokale/required-confined V8-Smokes mit trusted Font.
+  HTML/DOM/Web IDL wurden als Fresh gemeldet.
+- Format-Bericht: Changed-File-Pruefung bestanden; initiale volle Pruefung
+  meldete 133 fremde Diagnosen in third_party/Dubzer.WhatwgUrl.
+  Die erforderliche direkte Wiederholung mit --exclude third_party
+  bestand mit Exit 0. Vendored Code nicht geaendert.
+- Direkter kleiner Diff reviewed/approved; Guides/Supportinventory nennen
+  nur den verifizierten bounded Scope. Finale serialisierte Solution-
+  Validation gestartet; erste acht Projekte erfolgreich, Scripting laeuft.
+  Kein fertiger Volltest oder Staging bisher.
+- Quellen: Aktueller Implementierungsbericht, direkter Diff, direkter
+  Format-/Testzwischenstand; KP-755 und
+  [Range-Tests](../tests/Engine.Scripting.Tests/DomRangeBindingTests.cs).
+
+### KP-757 - Frame-Fragmentplan voll validiert und abgeschlossen
+
+- Dokumentiert am: 2026-12-07, Europe/Berlin (UTC+01:00).
+- Direkter finaler serialisierter Solution-Volltest: Exit 0, alle 14
+  Projekte erfolgreich, 18.463 gemeldete Erfolge, darunter 7.923 HTML,
+  607 Scripting und 1.459 Browser. Zwei Browser-Skip-Meldungen bleiben
+  inkonsistent mit null gezaehlten Skips.
+- Build und beide lokalen/required-confined V8-Smokes bestanden laut
+  finalem Implementierungsbericht; erforderliche volle Formatpruefung
+  mit Vendor-Exclusion bestand direkt. Keine Vendorcode-Aenderungen,
+  neue V8-Produktionslogik oder Windows-/arm64-Targetgarantien.
+- Alle drei approved bounded Frame-Fragmentphasen reviewed/validiert,
+  sechs neue fokussierte Testfaelle. Phase 3 brauchte keinen Produktionsfix.
+  Phase-3-/Gesamtbericht, Detail-/Gesamtplan und deferred Status aktualisiert.
+- Grenzen unveraendert: Keine Frameset-/Foreign-Kontexte, Frame-Loading/
+  Rendering/Browsing Contexts oder dynamische Script-Scheduling-/
+  Resource-Logik. Kein kompletter HDF-011-/HTML-/DOM-Konformitaetsnachweis.
+- Staging belegt: Elf scoped Dateien staged; staged diff --check bestanden,
+  keine unstaged/untracked Reste. Am finalen Commit-Gate auf Nutzerauftrag
+  warten. Kein neuer Commit/Push.
+- Quellen: Direkter finaler Solution-Lauf; KP-756,
+  [Phase-3-Bericht](../plans/frame-fragment-context-phase-3-complete.md)
+  und [Gesamtbericht](../plans/frame-fragment-context-complete.md).

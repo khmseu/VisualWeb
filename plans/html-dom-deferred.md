@@ -107,6 +107,13 @@ operations, other unlisted Range operations, and
 full observer conformance and native form-state/input integration remain deferred. No full Range conformance is
 claimed.
 
+**HDF-011 frame-context update:** The bounded
+[frame-fragment plan](frame-fragment-context-complete.md) is complete:
+native Data/InBody context parsing, frame/frameset start recovery, exact
+node/error limits and cancellation, and existing Range fragment ownership/
+identity and inert-script integration. Frameset/foreign contexts and frame
+loading/rendering/browsing contexts remain deferred.
+
 ## Phase 1 audit evidence
 
 - **HDF-001:** The [HTML/DOM guide](../docs/html-dom.md#dom-boundary-and-invariants)

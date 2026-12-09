@@ -1223,13 +1223,19 @@ failures leave the tree and live cursors unchanged.
 
 `createContextualFragment` uses the start Element, or the parent Element of a
 Text or Comment start; other starts and an HTML `html` context use a fresh
-`body` context. It returns a fresh detached fragment from the existing bounded
-HTML fragment parser. Input is limited to 65,536 UTF-16 units, parsed nodes to
-8,192, depth to 512 and parse errors to 10,000, with the existing attribute,
-identity, shared task work/text, cancellation and deadline limits. Unsupported
-parser contexts fail explicitly. Parser limit failures latch even when caught.
-Scripts remain inert on insertion, unlike the standard's script-running
-behavior; Trusted Types and custom-element reactions are not implemented.
+`body` context. An HTML `frame` start Element is accepted through the same
+bounded Data-tokenizer/in-body fragment path; this does not create a browsing
+context or load frame resources. The fresh fragment and parsed nodes belong to
+the bound document, and parsing does not mutate the context. Input is limited
+to 65,536 UTF-16 units, parsed nodes to 8,192, depth to 512 and parse errors to
+10,000, with the existing attribute, identity, shared task work/text,
+cancellation and deadline limits. Unsupported parser contexts, including
+`frameset`, SVG and MathML, fail explicitly. Parser limit failures latch even
+when caught. Scripts parsed into the fragment remain inert when inserted
+through the existing DOM bridge: there is no dynamic script execution or
+scheduling, and no resource loading. This differs from the standard's
+script-running behavior; Trusted Types and custom-element reactions are not
+implemented.
 
 Only this subset is bound. Other Range content operations
 and all other unlisted Range members remain deferred.
