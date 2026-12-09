@@ -2138,6 +2138,120 @@ public sealed class TreeTests
     }
 
     [Fact]
+    public void FosteredElementRemainsDetachedWhenCallbackMovesTableToDocument()
+    {
+        var document = new DomDocument();
+        DomElement? body = null;
+        DomElement? table = null;
+        DomElement? fostered = null;
+        var result = HtmlParser.Parse("<!doctype html><table><script></script>"
+            + "<div id=fostered><span>child</span><script></script></div>"
+            + "<tr><td>after</td></tr></table>",
+            null, TestContext.Current.CancellationToken, document, script =>
+            {
+                if (table is null)
+                {
+                    var root = document.DocumentElement!;
+                    body = document.Body!;
+                    table = Assert.IsType<DomElement>(script.ParentNode);
+                    body.RemoveChild(table);
+                    document.RemoveChild(root);
+                    document.AppendChild(table);
+                }
+                else
+                {
+                    fostered = Assert.IsType<DomElement>(script.ParentNode);
+                }
+            });
+
+        Assert.NotNull(fostered);
+        Assert.Null(fostered.ParentNode);
+        Assert.Equal("div", fostered.LocalName);
+        Assert.Equal("fostered", fostered.GetAttribute("id"));
+        Assert.Collection(fostered.ChildNodes,
+            node =>
+            {
+                var span = Assert.IsType<DomElement>(node);
+                Assert.Equal("span", span.LocalName);
+                Assert.Equal("child", span.TextContent);
+            },
+            node => Assert.Equal("script", Assert.IsType<DomElement>(node).LocalName));
+        Assert.NotNull(body);
+        Assert.Empty(body.ChildNodes);
+        Assert.NotNull(table);
+        Assert.Same(table, document.DocumentElement);
+        Assert.Same(document, table.ParentNode);
+        Assert.Equal("after", table.TextContent);
+        Assert.Null(document.GetElementById("fostered"));
+        Assert.Equal(
+            ["fostered-div-start-in-table", "fostered-span-start-in-table", "unexpected-character-in-table",
+                "fostered-span-end-in-table", "fostered-div-end-in-table"],
+            result.Errors.Select(error => error.Code));
+    }
+
+    [Fact]
+    public void FosteredElementUsesDestinationDocumentWhenCallbackMovesTableAcrossDocuments()
+    {
+        var source = new DomDocument();
+        var destination = new DomDocument();
+        DomElement? body = null;
+        DomElement? table = null;
+        DomElement? fostered = null;
+        var result = HtmlParser.Parse("<!doctype html><table><script></script>"
+            + "<div id=fostered><span>child</span><script></script></div>"
+            + "<tr><td>after</td></tr></table>",
+            null, TestContext.Current.CancellationToken, source, script =>
+            {
+                if (table is null)
+                {
+                    body = source.Body!;
+                    table = Assert.IsType<DomElement>(script.ParentNode);
+                    destination.AppendChild(table);
+                }
+                else
+                {
+                    fostered = Assert.IsType<DomElement>(script.ParentNode);
+                }
+            });
+
+        Assert.NotNull(fostered);
+        Assert.Null(fostered.ParentNode);
+        Assert.Same(destination, fostered.OwnerDocument);
+        Assert.Equal("div", fostered.LocalName);
+        Assert.Equal("fostered", fostered.GetAttribute("id"));
+        Assert.Collection(fostered.ChildNodes,
+            node =>
+            {
+                var span = Assert.IsType<DomElement>(node);
+                Assert.Same(destination, span.OwnerDocument);
+                Assert.Equal("span", span.LocalName);
+                var text = Assert.IsType<DomText>(Assert.Single(span.ChildNodes));
+                Assert.Same(destination, text.OwnerDocument);
+                Assert.Equal("child", text.Data);
+            },
+            node =>
+            {
+                var script = Assert.IsType<DomElement>(node);
+                Assert.Same(destination, script.OwnerDocument);
+                Assert.Equal("script", script.LocalName);
+            });
+        Assert.NotNull(body);
+        Assert.Same(body, source.Body);
+        Assert.Empty(body.ChildNodes);
+        Assert.NotNull(table);
+        Assert.Same(table, destination.DocumentElement);
+        Assert.Same(destination, table.ParentNode);
+        Assert.Same(destination, table.OwnerDocument);
+        Assert.Equal("after", table.TextContent);
+        Assert.Null(source.GetElementById("fostered"));
+        Assert.Null(destination.GetElementById("fostered"));
+        Assert.Equal(
+            ["fostered-div-start-in-table", "fostered-span-start-in-table", "unexpected-character-in-table",
+                "fostered-span-end-in-table", "fostered-div-end-in-table"],
+            result.Errors.Select(error => error.Code));
+    }
+
+    [Fact]
     public void FosteredTableTextReconstructsNestedFormattingBeforeTheTable()
     {
         var result = Parse("<!doctype html><p><b id=bold><i class=kept>x</p>"

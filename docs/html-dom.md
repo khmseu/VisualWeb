@@ -235,8 +235,10 @@ after-after-frameset modes. Supported behavior includes:
   including when there is no open table; adjacent text is merged. If a
   parser-script callback detaches the last open table, non-whitespace table
   text is appended to the preceding open-stack element, merging adjacent text.
-  If moved under a `Document`, the fostered text is discarded; another parent
-  receives the text immediately before the table. A `select`
+  If moved under a `Document`, the fostered text is discarded and a newly
+  created fostered element remains detached while its descendants are parsed
+  normally. Existing-node adoption reparenting is unchanged. Another parent
+  receives fostered content immediately before the table. A `select`
   start uses bounded in-body/select parsing; templates
   started inside select content use in-body/template processing and restore
   the enclosing select's token handling on close, including in select-context

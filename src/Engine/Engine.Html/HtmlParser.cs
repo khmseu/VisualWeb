@@ -38,8 +38,10 @@ namespace VisualWeb.Engine.Html;
 /// apply within template content, including template EOF recovery;
 /// remaining unsupported foster-parent insertion locations, unsupported fragment contexts, full script
 /// preparation, and adoption-agency reparenting requiring table foster parenting are unsupported. If a parser-script callback
-/// reparents the current table directly under the destination document, fostered table text is discarded,
-/// as required by <see href="https://html.spec.whatwg.org/multipage/parsing.html#insert-a-character">insert a character</see>.</remarks>
+/// reparents the current table directly under the destination document, fostered table text is discarded and
+/// newly created fostered elements remain detached, as required by
+/// <see href="https://html.spec.whatwg.org/multipage/parsing.html#insert-a-character">insert a character</see> and
+/// <see href="https://html.spec.whatwg.org/multipage/parsing.html#insert-an-html-element">insert an HTML element</see>.</remarks>
 public static class HtmlParser
 {
     public static HtmlParseResult Parse(string input, HtmlParserOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -1417,7 +1419,8 @@ public static class HtmlParser
 
                 if (fosterParenting && commonAncestor.LocalName is "table" or "tbody" or "tfoot" or "thead" or "tr")
                 {
-                    InsertAtFosterParent(lastNode);
+                    InsertAtFosterParent(lastNode, open.FindLastIndex(candidate => candidate.LocalName is "table" or "template"),
+                        newlyCreated: false);
                 }
                 else
                 {
@@ -2212,10 +2215,15 @@ public static class HtmlParser
             FlushText();
             var depth = open.Count - (fragmentRoot is null ? 0 : 1);
             if (push && depth >= options.MaxDepth) { throw new HtmlLimitException("HTML element depth limit exceeded."); }
-            var element = CreateElementFromToken(token);
-            if (fosterParenting && Current is DomElement { LocalName: "table" or "tbody" or "tfoot" or "thead" or "tr" })
+            var foster = fosterParenting && Current is DomElement { LocalName: "table" or "tbody" or "tfoot" or "thead" or "tr" };
+            var targetIndex = foster ? open.FindLastIndex(candidate => candidate.LocalName is "table" or "template") : -1;
+            // A Document foster target skips insertion, so DOM insertion cannot adopt the new element.
+            var elementDocument = targetIndex >= 0 && open[targetIndex] is { LocalName: "table", ParentNode: DomDocument targetDocument }
+                ? targetDocument : ownerDocument;
+            var element = CreateElementFromToken(token, elementDocument);
+            if (foster)
             {
-                InsertAtFosterParent(element);
+                InsertAtFosterParent(element, targetIndex, newlyCreated: true);
             }
             else
             {
@@ -2231,9 +2239,8 @@ public static class HtmlParser
             return element;
         }
 
-        private void InsertAtFosterParent(DomElement element)
+        private void InsertAtFosterParent(DomElement element, int targetIndex, bool newlyCreated)
         {
-            var targetIndex = open.FindLastIndex(candidate => candidate.LocalName is "table" or "template");
             if (targetIndex < 0)
             {
                 if (open.Count == 0) { throw new InvalidOperationException("The foster-parent insertion stack is empty."); }
@@ -2248,6 +2255,10 @@ public static class HtmlParser
                 return;
             }
 
+            // Inserting a new element into a Document that already has an element is skipped.
+            // Adoption-agency recovery reparents an existing node and retains its separate behavior.
+            if (newlyCreated && target.ParentNode is DomDocument) { return; }
+
             if (target.ParentNode is { } parent && parent is not DomDocument)
             {
                 parent.InsertBefore(element, target);
@@ -2258,10 +2269,10 @@ public static class HtmlParser
             AdjustedInsertionParent(open[targetIndex - 1]).AppendChild(element);
         }
 
-        private DomElement CreateElementFromToken(HtmlTag token)
+        private DomElement CreateElementFromToken(HtmlTag token, DomDocument? document = null)
         {
             CountNode();
-            var element = ownerDocument.CreateElement(token.Name);
+            var element = (document ?? ownerDocument).CreateElement(token.Name);
             if (element is DomTemplateElement) { CountNode(); }
             foreach (var (name, value) in token.Attributes) { element.SetAttributeFromParser(name, value, cancellationToken); }
             return element;

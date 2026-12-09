@@ -163,7 +163,10 @@ table text goes into the template content, merging adjacent text.
 If a parser-script callback detaches an open table, fostered table text appends
 to the preceding open-stack element, merging adjacent text. If the table is
 moved directly under a `Document`, fostered text is discarded; other parented
-tables retain insertion immediately before the table.
+tables retain insertion immediately before the table. A newly created fostered
+element also remains detached when the table is the document's element child;
+it remains on the parser's open-element stack and can receive descendants.
+This does not change adoption-agency reparenting of existing nodes.
 Adoption selects the first special element below the formatting element and uses
 the foster insertion location for reparenting when required. This is not the
 full adoption-agency algorithm or full anchor semantics.
