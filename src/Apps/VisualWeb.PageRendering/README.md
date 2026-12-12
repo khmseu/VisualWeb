@@ -93,7 +93,11 @@ IPC v47 adds the horizontal offset and bounded root scroll width. IPC v48 adds
 unique bounded focus-target IDs to rendered links and eligible controls and
 strictly scoped focus/blur requests; IPC v50 carries inherited about-base input
 and renderer-computed document-base output as bounded URL strings; no DOM
-handles cross the channel. IPC v51 adds a type=button click discriminator.
+handles cross the channel. IPC v51 adds a type=button click discriminator;
+v52 adds retained fragment-reveal requests carrying only document/fragment
+identity and viewport data. `hidden=until-found` reveal is limited to
+same-document fragment navigation and shares the bounded `beforematch` event
+budget with other trusted page events.
 `_blank` opens a new tab; `_self`,
 `_parent`, and `_top` use the current tab, including the first `<base target>`
 fallback. Other ASCII names are preserved as current-window browsing-context
@@ -115,8 +119,9 @@ limits. Each layout pass memoizes fully processed ancestor chains; direct box
 registration alone does not mark a chain complete. Both passes share an
 ancestor-visit cap of twice the sum of the layout node, shaping-call, shaped
 glyph and line limits, the CSS element limit, and one document node. Exceeding
-that independent work cap fails explicitly. Hidden-until-found reveal and
-`beforematch` are not implemented.
+that independent work cap fails explicitly. Same-document fragment reveal
+uses the retained DOM and bounded `beforematch` dispatch; find-in-page and
+scroll-to-text remain unsupported.
 
 `BrowserPage.Forms`/`FormControls` are data-only snapshots of the simple forms
 subset collected after optional script mutations: `form` action/error, and

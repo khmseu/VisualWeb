@@ -302,8 +302,17 @@ their widget offsets.
 The first ID in DOM tree order takes precedence over every named anchor, even
 when that ID is hidden or unrendered; likewise the first matching name wins.
 If the winning element has no rendered geometry, later duplicates do not scroll.
-This does not fetch, reparse or rerun scripts. Unknown IDs and named anchors
-without rendered geometry do not scroll; `hidden=until-found` reveal is not implemented.
+If a same-document fragment target exists in the retained DOM but is not yet
+rendered inside `hidden=until-found` ancestors, the browser dispatches bounded
+trusted `beforematch` events from the target outward, removes each still-present
+until-found state, and rerenders the retained document before scrolling. The
+event path and attributes are rechecked after each synchronous event. This
+works in local and process rendering, including opted-in page scripts; no
+document is fetched, reparsed or script is rerun. Failure leaves the previous
+published frame/history in place, though already completed event-handler DOM
+mutations are not rolled back. Unknown targets and hidden ancestors that do not
+match the exact ASCII keyword do not reveal. Find-in-page and scroll-to-text
+remain unsupported.
 Back/Forward between fragment entries for the
 retained document updates the URL and restores fragment scrolling without a load;
 cross-document traversal still reloads.

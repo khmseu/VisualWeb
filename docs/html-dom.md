@@ -895,10 +895,14 @@ the bounded `HTMLElement.hidden` reflection. Its getter reports hidden state
 as `false`, `true`, or `"until-found"`; its nullable
 `(boolean or unrestricted double or DOMString)` setter follows the cached
 HTML conversion rules and reuses attribute limits.
-This does not add `beforematch`, ancestor reveal, or visible
-`hidden=until-found` layout. Ordered attributes retain replacement position
-and append on removal/readdition; the bridge preserves existing storage
-preflight. See HTML
+The reflection alone does not provide lifecycle behavior. HDF-014 now adds a
+deliberately bounded `content-visibility:hidden` layout subset and same-document
+fragment reveal:
+retained connected targets reveal still-hidden ancestors target-outward, with
+trusted `beforematch` on opted-in pages and native removals in scriptless mode.
+This does not add find-in-page, scroll-to-text, or general content visibility.
+Ordered attributes retain replacement position and append on removal/readdition;
+the bridge preserves existing storage preflight. See HTML
 [`HTMLElement.hidden`](https://html.spec.whatwg.org/multipage/interaction.html#dom-hidden)
 and [hidden attribute states](https://html.spec.whatwg.org/multipage/interaction.html#the-hidden-attribute)
 (local ID `html`).

@@ -75,26 +75,60 @@ public sealed class HiddenLayoutTests
     }
 
     [Theory]
-    [InlineData("<div hidden=until-found>Text</div>")]
     [InlineData("<span hidden=UnTiL-FoUnD>Text</span>")]
     [InlineData("<input hidden=until-found>")]
     [InlineData("<table><tbody hidden=until-found><tr><td>Text</td></tr></tbody></table>")]
     [InlineData("<table><tbody><tr><td hidden=until-found>Text</td></tr></tbody></table>")]
-    [InlineData("<html hidden=until-found><body>Text</body></html>")]
     [InlineData("<button>Shown<span hidden=until-found>Secret</span></button>")]
     [InlineData("<select><option hidden=until-found>Secret</option></select>")]
     [InlineData("<select><optgroup hidden=UnTiL-FoUnD label=group><option>Secret</option></optgroup></select>")]
     public void VisibleUntilFoundIsRejectedAtEveryRenderedBoundary(string html)
     {
         var exception = Assert.Throws<UnsupportedLayoutException>(() => Layout(html));
-        Assert.Contains("until-found", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("content-visibility", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void UntilFoundRejectionUsesAsciiOnlyEvenWithoutUaStyles()
+    public void UntilFoundBlockKeepsItsOwnBoxAndSkipsDescendants()
     {
-        Assert.Throws<UnsupportedLayoutException>(() =>
-            Layout("<div hidden=UNTIL-FOUND>Text</div>", includeUserAgent: false));
+        const string html = """
+            <div id=target hidden=until-found style="padding-top:5px;border-top-width:2px;border-top-style:solid">
+              <span id=secret>Secret</span>
+            </div><p id=shown>AB</p>
+            """;
+        var root = Layout(html).Root!;
+        var target = Assert.IsType<LayoutBox>(Find(root, "target"));
+        var shown = Assert.IsType<LayoutBox>(Find(root, "shown"));
+
+        Assert.Empty(target.Children);
+        Assert.Empty(target.Lines);
+        Assert.Equal(7, target.BorderBox.Height);
+        Assert.Null(Find(root, "secret"));
+        Assert.Equal(7, shown.Content.Y);
+        Assert.Equal("AB", Assert.Single(Assert.Single(shown.Lines).Fragments).Run.Text);
+    }
+
+    [Fact]
+    public void ContentVisibilityAutoIsRejectedRatherThanTreatedAsVisible()
+    {
+        var exception = Assert.Throws<UnsupportedLayoutException>(() =>
+            Layout("<div style='content-visibility:auto'>Text</div>"));
+        Assert.Contains("content-visibility:auto", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AuthorCanOverrideUntilFoundContentVisibility()
+    {
+        var root = Layout("<div id=target hidden=until-found style='content-visibility:visible'><span id=shown>Visible</span></div>").Root!;
+        var target = Assert.IsType<LayoutBox>(Find(root, "target"));
+        Assert.Contains(target.Lines.SelectMany(line => line.Fragments), fragment => fragment.Run.Text == "Visible");
+    }
+
+    [Fact]
+    public void UntilFoundDependsOnTheUaContentVisibilityRuleAndAsciiKeywordMatching()
+    {
+        var withoutUa = Layout("<div id=shown hidden=UNTIL-FOUND>Text</div>", includeUserAgent: false).Root!;
+        Assert.NotNull(Find(withoutUa, "shown"));
         var root = Layout("<div hidden='unt\u0131l-found' id=shown>Text</div>",
             includeUserAgent: false).Root!;
         Assert.NotNull(Find(root, "shown"));

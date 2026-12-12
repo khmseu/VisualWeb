@@ -82,7 +82,7 @@ explicit development opt-outs. Controls and page support are unchanged; see the
 The worker's main thread performs native rendering and font disposal.
 Browser-side chrome remains a separate main-thread native owner.
 
-## Private stream protocol v51
+## Private stream protocol v52
 
 Each tab has its own inherited stdin/stdout pipe pair. There is no public
 socket, shared multiplexed channel or page-selected endpoint. Stdout carries
@@ -111,7 +111,7 @@ UTF-8 JSON metadata follows, then optional raw tightly packed opaque BGRA.
 
 | Bound                                                            |                                                     Value |
 | ---------------------------------------------------------------- | --------------------------------------------------------: |
-| Protocol version                                                 |           51, explicitly present; v1 through v50 rejected |
+| Protocol version                                                 |           52, explicitly present; v1 through v51 rejected |
 | Metadata bytes                                                   |                                                    32 MiB |
 | JSON nesting                                                     |                                                        16 |
 | Decoded HTML UTF-16 characters                                   |                                                      4 Mi |
@@ -204,6 +204,12 @@ Version 51 adds `button-click` as a click request discriminator, requiring a
 bounded nonzero focus-target ID and forbidding link index/URL. The worker
 revalidates that the committed rendered target is connected, enabled, and
 currently a type=button control; only the cancellation flag returns.
+
+Version 52 adds a `reveal` request for a decoded fragment ID in the committed
+retained document, with bounded CSS viewport and scroll coordinates. The worker
+dispatches any supported `beforematch` events and repaints without reparsing or
+rerunning scripts. It carries no HTML, DOM handles, or V8 values; ordinary
+render replies return the resulting frame and bounded fragment metadata.
 
 Forms require `OpenInNewTab` and nullable `TargetError`, separate from other form
 errors so a selected submitter can override the form/base target. Controls require

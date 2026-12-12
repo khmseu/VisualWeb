@@ -194,8 +194,8 @@ public sealed class HiddenRenderingTests
         using var renderer = Renderer(process);
         foreach (var (html, reason) in new[]
         {
-            ("<button>Shown<span hidden=until-found>Secret</span></button>", "until-found"),
-            ("<div style='height:100px'></div><button><span hidden=until-found>Secret</span></button>", "until-found"),
+            ("<button>Shown<span hidden=until-found>Secret</span></button>", "content-visibility:hidden"),
+            ("<div style='height:100px'></div><button><span hidden=until-found>Secret</span></button>", "content-visibility:hidden"),
             ("<select><option hidden selected value=secret>Secret</option></select>", "select"),
             ("<div style='height:100px'></div><select><optgroup hidden label=group><option>Secret</option></optgroup></select>", "select"),
             ("<button>Shown<embed hidden></button>", "<embed>"),
@@ -297,7 +297,7 @@ public sealed class HiddenRenderingTests
         var exception = process
             ? (Exception)await Assert.ThrowsAsync<PageNavigationException>(() => renderer.RenderAsync(page, new(200, 80, 1), Cancellation))
             : await Assert.ThrowsAsync<UnsupportedLayoutException>(() => renderer.RenderAsync(page, new(200, 80, 1), Cancellation));
-        Assert.Contains("until-found", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("content-visibility:hidden", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -353,10 +353,100 @@ public sealed class HiddenRenderingTests
         {
             controller.FocusLink(tab.Id, index);
             Assert.True(controller.ActivateFocusedLink(tab.Id, viewport));
+            var destination = "https://example.test/page#" + fragments[index];
+            PumpUntil(controller, tab, viewport, () => tab.History.Current?.Href == destination);
             Assert.Equal(before, controller.ScrollY(tab.Id));
-            Assert.Equal("https://example.test/page#" + fragments[index], tab.History.Current!.Href);
+            Assert.Equal(destination, tab.History.Current!.Href);
         }
         Assert.Single(source.Requests);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void SameDocumentFragmentNavigationRevealsNestedUntilFoundAncestorsWithoutReloading(bool process, bool scripts)
+    {
+        var page = Document("""
+            <!doctype html><title>loaded</title>
+            <style>*{margin:0}body{font-size:12px;line-height:1}#spacer{height:80px}</style>
+            <a href="#target">Jump</a><div id=spacer></div>
+            <section id=outer hidden=until-found>
+              <div id=inner hidden=until-found><p id=target>Revealed</p></div>
+            </section>
+            """ + (scripts ? """
+            <script>
+            let beforematchCount=0;
+            document.addEventListener('beforematch',e=>{
+              document.title='revealed:'+ (++beforematchCount)+':'+e.target.id;
+            });
+            document.title='script-ready';
+            </script>
+            """ : ""));
+        var viewport = new PageViewport(160, 40, 1);
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, scripts));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.test/page");
+        source.Requests[0].Completion.SetResult(page);
+        PumpUntil(controller, tab, viewport, () => controller.Page(tab.Id) is not null);
+        var initial = controller.Page(tab.Id)!;
+        Assert.Equal(scripts ? "script-ready" : "loaded", initial.Title);
+        Assert.DoesNotContain(initial.FragmentTargets, target => target.Id is "inner" or "target");
+
+        controller.FocusLink(tab.Id, 0);
+        Assert.True(controller.ActivateFocusedLink(tab.Id, viewport));
+        PumpUntil(controller, tab, viewport, () => !tab.IsLoading
+            && tab.History.Current?.Href == "https://example.test/page#target"
+            && controller.Page(tab.Id)?.FragmentTargets.Any(target => target.Id == "target") == true);
+
+        var revealed = controller.Page(tab.Id)!;
+        Assert.Equal("https://example.test/page#target", tab.History.Current!.Href);
+        Assert.Equal(scripts ? "revealed:2:outer" : "loaded", revealed.Title);
+        var target = Assert.Single(revealed.FragmentTargets, item => item.Id == "target");
+        Assert.True(target.Y > 0);
+        Assert.Equal(Math.Min(target.Y, revealed.ScrollHeight - viewport.Height), controller.ScrollY(tab.Id));
+        Assert.Single(source.Requests);
+
+        controller.Back(tab.Id);
+        PumpUntil(controller, tab, viewport, () => !tab.IsLoading
+            && tab.History.Current?.Href == "https://example.test/page"
+            && controller.ScrollY(tab.Id) == 0);
+        controller.Forward(tab.Id);
+        PumpUntil(controller, tab, viewport, () => !tab.IsLoading
+            && tab.History.Current?.Href == "https://example.test/page#target"
+            && controller.ScrollY(tab.Id) == Math.Min(target.Y, revealed.ScrollHeight - viewport.Height));
+        Assert.Single(source.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetainedRendererRevealsScriptedDocumentInLocalAndProcessModes(bool process)
+    {
+        var page = Document("""
+            <!doctype html><title>loaded</title>
+            <section id=outer hidden=until-found><div id=inner hidden=until-found><p id=target>Revealed</p></div></section>
+            <script>
+            let beforematchCount=0;
+            document.addEventListener('beforematch',e=>{
+              document.title='revealed:'+ (++beforematchCount)+':'+e.target.id;
+            });
+            document.title='script-ready';
+            </script>
+            """);
+        using var renderer = Renderer(process, scripts: true);
+        var viewport = new PageViewport(160, 40, 1);
+        var initial = await renderer.RenderAsync(page, viewport, Cancellation);
+        Assert.Equal("script-ready", initial.Title);
+        Assert.DoesNotContain(initial.FragmentTargets, target => target.Id is "inner" or "target");
+        renderer.CommitDocument(page.DocumentId);
+
+        var revealed = await renderer.RevealFragmentAsync(page, "target", viewport, Cancellation);
+
+        Assert.Equal("revealed:2:outer", revealed.Title);
+        Assert.Contains(revealed.FragmentTargets, target => target.Id == "target");
     }
 
     [Theory]

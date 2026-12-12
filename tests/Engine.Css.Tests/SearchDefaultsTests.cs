@@ -12,14 +12,14 @@ public sealed class SearchDefaultsTests
         var cancellation = TestContext.Current.CancellationToken;
         var document = HtmlParser.Parse("<!doctype html><search id=x>text</search>", cancellationToken: cancellation).Document;
         var search = document.GetElementById("x")!;
-        // html, head, body and search each evaluate all 119 top-level selectors,
+        // html, head, body and search each evaluate all 120 top-level selectors,
         // plus 11 :is() subject alternatives; each simple selector takes two steps.
         // The matching search/hr type selectors and unmatched mark selector are included in those checks.
-        const long matches = 4 * (119 + 11) * 2;
+        const long matches = 4 * (120 + 11) * 2;
         // UA mark, link-decoration, phrasing-decoration, dir, caption, column-display and hr defaults
         // are compiled with the other UA declarations. Four-sided shorthands and
-        // the text-decoration thickness/style/color resets bring the total to 98.
-        const int assignments = 98;
+        // the text-decoration thickness/style/color resets and until-found declaration bring the total to 99.
+        const int assignments = 99;
         // One author selector is checked on all four elements and adds one assignment.
         const long authorMatches = matches + 4 * 2;
         CssStyleSource[] author = [new("search{display:inline}")];

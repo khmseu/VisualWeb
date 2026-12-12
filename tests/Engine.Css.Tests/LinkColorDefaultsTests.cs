@@ -132,11 +132,11 @@ public sealed class LinkColorDefaultsTests
         // the hr UA declarations add thirteen, and the text-decoration thickness/style/color resets add nine.
         // The four elements (html, head, body, a) each check 119 top-level selectors and
         // 11 unmatched :is() subject alternatives, at two operations per simple selector.
-        const int assignments = 98;
-        const long matches = 1040; // 4 * (119 + 11) * 2
+        const int assignments = 99;
+        const long matches = 1048; // 4 * (120 + 11) * 2
         // The author rule adds one compiled assignment and one selector evaluation per element.
-        const int authorAssignments = 99;
-        const long authorMatches = 1048;
+        const int authorAssignments = 100;
+        const long authorMatches = 1056;
         CssStyleSource[] author = [new("a{color:red}")];
 
         Assert.Throws<CssLimitException>(() => Calculate(new() { MaxAssignments = assignments - 1 }));

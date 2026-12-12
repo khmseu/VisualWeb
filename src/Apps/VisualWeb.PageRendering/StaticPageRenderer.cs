@@ -108,7 +108,107 @@ public sealed class StaticPageRenderer : IPageRenderer
         Task.FromResult(Render(page, viewport, cancellationToken, scriptLoader: scriptLoader));
     public Task<BrowserPage> RenderRetainedAsync(LoadedPage page, PageViewport viewport, CancellationToken cancellationToken) =>
         Task.FromResult(Render(page, viewport, cancellationToken, reuseDocument: true));
+    public Task<BrowserPage> RevealFragmentAsync(LoadedPage page, string fragment, PageViewport viewport,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(RevealFragment(page.DocumentId, fragment, viewport, cancellationToken));
     public bool HasDocument(Guid documentId) => committed?.Source.DocumentId == documentId || candidate?.Source.DocumentId == documentId;
+    public BrowserPage RevealFragment(Guid documentId, string fragment, PageViewport viewport,
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(fragment);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (fragment.Length is 0 or > RendererProtocol.MaxTextCharacters)
+        { throw new PageNavigationException("Fragment identity is empty or exceeds its character limit."); }
+        var state = committed?.Source.DocumentId == documentId ? committed
+            : throw new PageNavigationException("Fragment reveal requires the committed retained document.");
+        if (state.Failure is { } failure) { throw new PageNavigationException(failure); }
+        var target = FindFragmentElement(state.Parsed.Document, fragment, options.Html.MaxNodes, cancellationToken);
+        if (target is not null)
+        {
+            var ancestors = HiddenUntilFoundAncestors(target, options.Layout.MaxDepth, cancellationToken);
+            if (ancestors.Count != 0)
+            {
+                try
+                {
+                    if (state.Host is { } host)
+                    {
+                        if (ancestors.Count > MaxPageEventsPerDocument - state.PageEvents)
+                        {
+                            const string limit = "Per-document trusted page event limit exceeded; page script host invalidated. Reload explicitly.";
+                            state.Fail(limit);
+                            throw new ScriptLimitException(limit);
+                        }
+                        state.PageEvents += host.RevealHiddenUntilFound(target, ancestors, cancellationToken);
+                    }
+                    else
+                    {
+                        foreach (var ancestor in ancestors)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            if (!target.IsConnected) { break; }
+                            if (ancestor.IsConnected && IsHiddenUntilFound(ancestor))
+                            { ancestor.RemoveAttributeCancellable("hidden", cancellationToken); }
+                        }
+                    }
+                }
+                catch (Exception exception)
+                {
+                    if (state.Host is not null)
+                    { state.Fail("Page script host invalidated by beforematch reveal; reload explicitly. " + exception.Message); }
+                    throw;
+                }
+            }
+        }
+        return Render(state.Source, viewport, cancellationToken, reuseDocument: true);
+    }
+    private static DomElement? FindFragmentElement(DomDocument document, string fragment, int maxNodes,
+        CancellationToken cancellationToken)
+    {
+        var pending = new Stack<DomNode>();
+        pending.Push(document);
+        DomElement? firstNamedAnchor = null;
+        var visited = 0;
+        while (pending.TryPop(out var node))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (++visited > maxNodes)
+            { throw new PageNavigationException("Fragment target DOM scan limit exceeded."); }
+            if (node is DomElement element)
+            {
+                if (element.GetAttribute("id") == fragment) { return element; }
+                if (firstNamedAnchor is null && element.LocalName == "a"
+                    && element.GetAttribute("name") == fragment)
+                { firstNamedAnchor = element; }
+            }
+            for (var index = node.ChildNodes.Count - 1; index >= 0; index--)
+            { pending.Push(node.ChildNodes[index]); }
+        }
+        return firstNamedAnchor;
+    }
+    private static IReadOnlyList<DomElement> HiddenUntilFoundAncestors(DomElement target, int maxDepth,
+        CancellationToken cancellationToken)
+    {
+        var ancestors = new List<DomElement>();
+        var depth = 0;
+        for (DomNode? node = target; node is not null; node = node.ParentNode)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (++depth > maxDepth)
+            { throw new PageNavigationException("Fragment ancestor depth limit exceeded."); }
+            if (node is DomElement element && IsHiddenUntilFound(element)) { ancestors.Add(element); }
+        }
+        return ancestors.AsReadOnly();
+    }
+    private static bool IsHiddenUntilFound(DomElement element)
+    {
+        if (element.GetAttribute("hidden") is not { Length: 11 } value) { return false; }
+        foreach (var character in value)
+        {
+            if (!char.IsAscii(character)) { return false; }
+        }
+        return value.Equals("until-found", StringComparison.OrdinalIgnoreCase);
+    }
     public void CommitDocument(Guid documentId)
     {
         ObjectDisposedException.ThrowIf(disposed, this);

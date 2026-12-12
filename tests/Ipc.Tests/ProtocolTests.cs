@@ -86,7 +86,7 @@ public sealed class ProtocolTests
     [Fact]
     public void ScrollFieldsRoundTripAndRemainScopedToTheirMessageKinds()
     {
-        Assert.Equal(51, RendererProtocol.Version);
+        Assert.Equal(52, RendererProtocol.Version);
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 50 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 47 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(new() { Kind = "hello", Version = 47 }, 0));
@@ -929,7 +929,7 @@ public sealed class ProtocolTests
     public void EffectiveBaseFieldIsRequiredOnlyForFrameReplies()
     {
         var hello = JsonSerializer.Deserialize<RendererMessage>(
-            """{"Version":51,"Kind":"hello","Id":0}""")!;
+            """{"Version":52,"Kind":"hello","Id":0}""")!;
         RendererProtocol.Validate(hello, 0);
 
         var json = JsonNode.Parse(JsonSerializer.Serialize(LinkFrame))!.AsObject();
@@ -941,7 +941,7 @@ public sealed class ProtocolTests
     [Fact]
     public void GroupedLinkRectsAreRequiredBoundedAndDataOnly()
     {
-        Assert.Equal(51, RendererProtocol.Version);
+        Assert.Equal(52, RendererProtocol.Version);
         Assert.Equal(64, RendererProtocol.MaxLinkRects);
         var link = LinkFrame.LinkTargets![0];
         var rect = link.Rects[0];
@@ -1204,6 +1204,31 @@ public sealed class ProtocolTests
         StatusCode = 200,
         Diagnostics = ["UTF-8"],
         Stylesheets = [],
+        Width = 2,
+        Height = 2,
+        Scale = 1
+    };
+
+    [Fact]
+    public void FragmentRevealRequestsRequireCommittedDocumentAndDecodedFragment()
+    {
+        RendererProtocol.Validate(RevealRequest, 0);
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(RevealRequest with
+        { FragmentId = null }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(RevealRequest with
+        { DocumentId = Guid.Empty }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(RevealRequest with
+        { Url = Request.Url }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(RevealRequest with
+        { FragmentId = new string('x', RendererProtocol.MaxTextCharacters + 1) }, 0));
+    }
+
+    private static RendererMessage RevealRequest => new()
+    {
+        Kind = "reveal",
+        Id = 1,
+        DocumentId = Request.DocumentId,
+        FragmentId = "target",
         Width = 2,
         Height = 2,
         Scale = 1

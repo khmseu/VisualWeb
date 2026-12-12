@@ -6,7 +6,8 @@ namespace VisualWeb.Engine.Scripting;
 /// <see href="https://dom.spec.whatwg.org/#concept-event-listener-inner-invoke">listener invocation</see>.
 /// Listener errors deliberately fail the execution task instead of HTML report-and-continue.
 /// The private <c>click</c>/<c>auxclick</c> operations create trusted, bubbling, cancelable, composed plain Events
-/// for browser-owned link activation; focus/blur use their non-bubbling, non-cancelable, composed flags.
+/// for browser-owned link activation; focus/blur use their non-bubbling, non-cancelable, composed flags, and
+/// <c>beforematch</c> uses a trusted bubbling, non-cancelable, non-composed plain Event.
 /// These operations do not construct specialized event interfaces or synthesize general input.</remarks>
 internal static class EventBindings
 {
@@ -230,6 +231,11 @@ internal static class EventBindings
                 }
                 if (operation === 'focus' || operation === 'blur') {
                     const init = create(null); init.bubbles = init.cancelable = false; init.composed = true;
+                    apply(dispatch, receiver, new Event(operation, init), true);
+                    return failure;
+                }
+                if (operation === 'beforematch') {
+                    const init = create(null); init.bubbles = true; init.cancelable = init.composed = false;
                     apply(dispatch, receiver, new Event(operation, init), true);
                     return failure;
                 }

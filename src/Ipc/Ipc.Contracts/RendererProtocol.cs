@@ -541,6 +541,8 @@ public sealed record RendererMessage
     /// <summary>Focus requests only: opaque renderer-local target identity and trusted focus/blur event name.</summary>
     public int FocusTargetId { get; init; }
     public string? FocusEventType { get; init; }
+    /// <summary>Reveal requests only: decoded fragment target for the committed retained document.</summary>
+    public string? FragmentId { get; init; }
     /// <summary>Click-result replies only: whether a page listener canceled the trusted click.</summary>
     public bool? DefaultPrevented { get; init; }
     /// <summary>Parser-pause script exchange only: monotonically increasing request ID within one render.</summary>
@@ -571,12 +573,13 @@ public static class RendererProtocol
     private const string ClickResultKind = "click-result";
     private const string FocusKind = "focus";
     private const string FocusResultKind = "focus-result";
+    private const string RevealKind = "reveal";
     private const string ScriptRequestKind = "script-request";
     private const string ScriptResponseKind = "script-response";
     private const string ClickEventType = "click";
     private const string AuxClickEventType = "auxclick";
 
-    public const int Version = 51;
+    public const int Version = 52;
     public const double MaxScrollHeight = 10_000_000;
     public const int MaxHeaderBytes = 32 * 1024 * 1024;
     public const int MaxPixels = 4_194_304;
@@ -637,14 +640,16 @@ public static class RendererProtocol
         { throw new IpcProtocolException("Effective document base URLs belong only to frame replies."); }
         if (message.Kind != RenderKind && message.ScrollOffsets is not null)
         { throw new IpcProtocolException("Nested scroll offsets belong only to render requests."); }
+        if (message.Kind != RevealKind && message.FragmentId is not null)
+        { throw new IpcProtocolException("Fragment identity belongs only to reveal requests."); }
         if (message.Kind is not (ScriptRequestKind or ScriptResponseKind)
             && (message.ScriptRequestId != 0 || message.ScriptUrl is not null
                 || message.ScriptSource is not null || message.ScriptError is not null))
         { throw new IpcProtocolException("Script exchange fields belong only to script broker messages."); }
-        if ((message.Kind != RenderKind && (message.ScrollY != 0 || message.ScrollX != 0))
+        if ((message.Kind is not (RenderKind or RevealKind) && (message.ScrollY != 0 || message.ScrollX != 0))
             || (message.Kind != FrameKind && (message.ScrollHeight != 0 || message.ScrollWidth != 0)))
-        { throw new IpcProtocolException("Scroll fields belong only to render requests and frame replies respectively."); }
-        if ((message.Kind is not (RenderKind or ClickKind or FocusKind or ScriptRequestKind or ScriptResponseKind)
+        { throw new IpcProtocolException("Scroll fields belong only to render/reveal requests and frame replies respectively."); }
+        if ((message.Kind is not (RenderKind or ClickKind or FocusKind or RevealKind or ScriptRequestKind or ScriptResponseKind)
                 && (message.DocumentId != Guid.Empty || message.ExecuteInlineScripts))
             || (message.Kind != RenderKind && (message.CommittedDocumentId != Guid.Empty || message.ReuseDocument)))
         { throw new IpcProtocolException("Document policy fields belong only to render or click requests."); }
@@ -696,6 +701,21 @@ public static class RendererProtocol
                 { throw new IpcProtocolException("Invalid renderer scroll offset."); }
                 if (!double.IsFinite(message.ScrollX) || message.ScrollX < 0 || message.ScrollX > 1e9)
                 { throw new IpcProtocolException("Invalid renderer horizontal scroll offset."); }
+                break;
+            case RevealKind:
+                if (payloadLength != 0 || message.DocumentId == Guid.Empty
+                    || string.IsNullOrEmpty(message.FragmentId) || message.FragmentId.Length > MaxTextCharacters
+                    || message.Url is not null || message.BaseUrl is not null || message.AboutBaseUrl is not null
+                    || message.Html is not null || message.StatusCode != 0 || message.Diagnostics is not null
+                    || message.Stylesheets is not null || message.ScrollOffsets is not null
+                    || message.Width <= 0 || message.Height <= 0 || message.Scale <= 0
+                    || message.PixelWidth != 0 || message.PixelHeight != 0 || message.Stride != 0
+                    || message.Title is not null || message.Status is not null || message.Error is not null
+                    || message.SandboxProfile is not null || !double.IsFinite(message.ScrollY)
+                    || message.ScrollY < 0 || message.ScrollY > 1e9 || !double.IsFinite(message.ScrollX)
+                    || message.ScrollX < 0 || message.ScrollX > 1e9)
+                { throw new IpcProtocolException("Invalid retained fragment-reveal request fields or limits."); }
+                Dimensions(message.Width, message.Height, message.Scale);
                 break;
             case FrameKind:
                 var dimensions = Dimensions(message.Width, message.Height, message.Scale);

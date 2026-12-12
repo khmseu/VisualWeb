@@ -66,6 +66,32 @@ try
     using var input = Console.OpenStandardInput();
     using var output = Console.OpenStandardOutput();
     var channel = new RendererChannel(input, output);
+    void WriteFrame(long id, PageViewport viewport, BrowserPage rendered)
+    {
+        var frame = rendered.Frame;
+        channel.WriteAsync(new()
+        {
+            Kind = "frame",
+            Id = id,
+            Width = viewport.Width,
+            Height = viewport.Height,
+            Scale = viewport.Scale,
+            PixelWidth = frame.Size.Width,
+            PixelHeight = frame.Size.Height,
+            Stride = frame.Stride,
+            Title = Bounded(rendered.Title),
+            Status = Bounded(rendered.Status),
+            ScrollHeight = rendered.ScrollHeight,
+            ScrollWidth = rendered.ScrollWidth,
+            DocumentBaseUrl = rendered.DocumentBaseUrl?.Href,
+            LinkTargets = rendered.LinkTargets.ToArray(),
+            FragmentTargets = rendered.FragmentTargets.ToArray(),
+            Forms = rendered.Forms.ToArray(),
+            FormControls = rendered.FormControls.ToArray(),
+            TextTargets = rendered.TextTargets.ToArray(),
+            ScrollContainers = rendered.ScrollContainers.ToArray()
+        }, frame.Pixels).GetAwaiter().GetResult();
+    }
     var rendererConstructionStart = startupTimingEnabled ? Stopwatch.GetTimestamp() : 0L;
     using var renderer = new StaticPageRenderer(fontPath, RendererProtocol.MaxPixels,
         boldFontPath: bold, italicFontPath: italic, boldItalicFontPath: boldItalic);
@@ -94,7 +120,7 @@ try
         while (channel.ReadAsync().GetAwaiter().GetResult() is { } packet)
         {
             var request = packet.Message;
-            if (request.Kind is not ("render" or "click" or "focus") || request.Id <= lastId)
+            if (request.Kind is not ("render" or "click" or "focus" or "reveal") || request.Id <= lastId)
             {
                 throw new IpcProtocolException("Expected a new monotonically identified render or click request.");
             }
@@ -102,6 +128,28 @@ try
             { throw new IpcProtocolException("Script opt-in policy cannot change within a tab channel."); }
             scriptPolicy = request.ExecuteInlineScripts;
             lastId = request.Id;
+            if (request.Kind == "reveal")
+            {
+                try
+                {
+                    var active = request.ExecuteInlineScripts ? scriptedRenderer : renderer;
+                    if (active is null || !active.HasDocument(request.DocumentId))
+                    { throw new PageNavigationException("Retained document was lost; reload explicitly rather than rerunning scripts."); }
+                    active.CommitDocument(request.DocumentId);
+                    var viewport = new PageViewport(request.Width, request.Height, request.Scale)
+                    {
+                        ScrollX = request.ScrollX,
+                        ScrollY = request.ScrollY
+                    };
+                    var rendered = active.RevealFragment(request.DocumentId, request.FragmentId!, viewport, CancellationToken.None);
+                    WriteFrame(request.Id, viewport, rendered);
+                }
+                catch (Exception exception) when (StaticPageRenderer.IsRenderFailure(exception))
+                {
+                    channel.WriteAsync(new() { Kind = "error", Id = request.Id, Error = Bounded(exception.Message) }).GetAwaiter().GetResult();
+                }
+                continue;
+            }
             if (request.Kind == "click")
             {
                 // Click dispatch runs on this owning thread in the retained scripted document; only a flag returns.
@@ -200,29 +248,12 @@ try
                         ScrollOffsets = request.ScrollOffsets ?? Array.Empty<PageScrollOffset>()
                     },
                     CancellationToken.None, request.ReuseDocument, scriptLoader);
-                var frame = rendered.Frame;
-                channel.WriteAsync(new()
+                WriteFrame(request.Id, new(request.Width, request.Height, request.Scale)
                 {
-                    Kind = "frame",
-                    Id = request.Id,
-                    Width = request.Width,
-                    Height = request.Height,
-                    Scale = request.Scale,
-                    PixelWidth = frame.Size.Width,
-                    PixelHeight = frame.Size.Height,
-                    Stride = frame.Stride,
-                    Title = Bounded(rendered.Title),
-                    Status = Bounded(rendered.Status),
-                    ScrollHeight = rendered.ScrollHeight,
-                    ScrollWidth = rendered.ScrollWidth,
-                    DocumentBaseUrl = rendered.DocumentBaseUrl?.Href,
-                    LinkTargets = rendered.LinkTargets.ToArray(),
-                    FragmentTargets = rendered.FragmentTargets.ToArray(),
-                    Forms = rendered.Forms.ToArray(),
-                    FormControls = rendered.FormControls.ToArray(),
-                    TextTargets = rendered.TextTargets.ToArray(),
-                    ScrollContainers = rendered.ScrollContainers.ToArray()
-                }, frame.Pixels).GetAwaiter().GetResult();
+                    ScrollX = request.ScrollX,
+                    ScrollY = request.ScrollY,
+                    ScrollOffsets = request.ScrollOffsets ?? Array.Empty<PageScrollOffset>()
+                }, rendered);
             }
             catch (Exception exception) when (StaticPageRenderer.IsRenderFailure(exception) || exception is UrlParseException)
             {

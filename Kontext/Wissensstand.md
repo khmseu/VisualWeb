@@ -207,13 +207,17 @@ keinen klar belegten kleinen Parserfehler. Die riskante pauschale
 Select-/Table-Behandlung aus KP-663 bleibt verworfen; Parserverhalten wurde
 nicht geaendert. Fuer den naechsten Increment ist ein konkreter Fehler oder
 eine passende Fixture-Familie als Grundlage noetig.
-Laut [Deferred-Register](../plans/html-dom-deferred.md) sind HDF-001 bis
-HDF-015 weiterhin offen; HDF-011 ist Phase 1 in Arbeit, die uebrigen Punkte
-sind geparkte HTML/DOM- oder angrenzende Plattform-/Browser-Arbeit. HDF-010,
-HDF-013, HDF-014 und HDF-015 haben einzelne implementierte Teilmengen, aber
-die dort genannten Restumfaenge sind offen. Das Register ist ausdruecklich
-nicht exhaustiv und bezeichnet die Deferred-Punkte nicht als permanent
-ausgeschlossen.
+Laut [Deferred-Register](../plans/html-dom-deferred.md) bleiben HDF-001 bis
+HDF-015 revisit-faehige Arbeitspakete; HDF-011 ist Phase 1 in Arbeit, die
+uebrigen Punkte sind geparkte HTML/DOM- oder angrenzende Plattform-/Browser-
+Arbeit. HDF-010, HDF-013, HDF-014 und HDF-015 haben implementierte Teilmengen,
+aber ihre dokumentierten Restumfaenge bleiben offen. HDF-014 unterstuetzt nun
+ein begrenztes same-document Fragment-Reveal und einen engen pre-reveal
+Layoutumfang. Solution-Build, serielle Volltests, Formatpruefung, Markdownlint
+und lokaler/required-confined V8-Smoke bestanden; CI und der Commitstatus sind
+noch offen. Das Register ist ausdruecklich nicht
+exhaustiv und bezeichnet die Deferred-Punkte nicht als permanent
+ausgeschlossen. Siehe [KP-767](./Kontextprotokoll.md#kp-767---hdf-014-fragment-reveal-implementiert).
 Der nach Implementierungseinfachheit sortierte Umsetzungsplan steht bereits in
 [html-dom-full-completion-plan.md](../plans/html-dom-full-completion-plan.md):
 HDF-011, HDF-015, HDF-002, HDF-014/013, HDF-005, HDF-003/001, HDF-008/010,
@@ -807,20 +811,19 @@ tritt auf dem Basiscommit `b91bd609` auf und ist daher nicht durch diese
 Increments verursacht. Fuer den Dokumentationscommit ist der Dev Environment
 Prebuild noch in Arbeit.
 
-Beschlossene naechste HDF-014-Arbeit (KP-765): ausschliesslich Reveal durch
-same-document Fragmentnavigation, ohne Find-in-page oder scroll-to-text. Der
-CI-Fehler MD056 in `plans/html-dom-deferred.md` war eine fehlende Zelle in der
-HDF-002-Zeile; eine Begruendungszelle wurde ergaenzt und der lokale
-markdownlint-Aufruf bestand. Trunk ist in dieser Umgebung nicht installiert;
-der korrigierte Stand ist noch nicht auf GitHub erneut geprueft.
-
-Vor der Reveal-Implementierung ist die pre-reveal Darstellung zu klaeren:
-HTML ordnet `hidden=until-found` `content-visibility:hidden` zu und bewahrt
-einen generierten Element-Box-Kontext. `Engine.Layout` weist den Zustand
-derzeit explizit ab. Ein `display:none`-Ersatz waere nicht gleichwertig;
-die CSS-Containment-Quelle fehlt im Manifest/Cache. Siehe Q-042: keine
-Layoutnaeherung implementieren, bevor eine begrenzte normative Teilmenge
-feststeht.
+HDF-014-Entscheidungen (KP-765/KP-766): Reveal ausschliesslich bei
+same-document Fragmentnavigation; kein Find-in-page oder scroll-to-text. Der
+Nutzer genehmigte CSS Containment als Quelle und eine eng begrenzte, exakt
+standardsbasierte pre-reveal Layout-Untermenge fuer `content-visibility:hidden`;
+sie ist nun implementiert. Die UA-Regel und Layoutbehandlung ersetzen den
+Zustand nicht durch `display:none`. Aktuelle Implementierung und Testgrenzen
+stehen in KP-767. Die aktuelle Loesung wurde mit 18.478 Tests, V8-Smoke und
+Formatpruefung validiert; native Windows- und ARM64-Validierung steht aus. Der
+CI-Fehler MD056 in
+`plans/html-dom-deferred.md` wurde durch die fehlende HDF-002-Zelle behoben
+und Commit `f382072c` gepusht; ein GitHub-Lauf fuer diesen Commit wurde beim
+letzten Check noch nicht angezeigt. Q-042 ist durch die Cache-/Guide-
+Ergaenzungen und den implementierten Layout-Subset beantwortet.
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.
@@ -4816,7 +4819,7 @@ Scheduling-Arten und vollstaendige HTML-Vorbereitung bleiben offen (KP-333).
 | Q-039 | Soll die Fortsetzung ueber die genehmigte URL-/URLSearchParams-Oberflaeche hinaus in den File-API-Blob-URL-Store oder HTML/DOM-Dokument-URL-Integration gehen? | Teilweise beantwortet: Nutzer waehlt HTML/DOM-bezogene Folgearbeit; Blob-URL-Store bleibt ungewaehlt. Umgesetzt sind begrenzte PageRendering-Bindungen fuer readonly `document.URL`, `document.documentURI`, `Node.baseURI` und die URL-Komponenten von `<a>`/`<area>`. Die Nutzeranweisung vom 2026-11-19 erweitert das Ziel auf breitere HTML/DOM-Folgearbeit, waehlt aber noch kein erstes Inkrement | Keine Vollintegration oder Prozentsteigerung aus den begrenzten Teilumfaengen ableiten; mit Q-040 die Reichweite des neuen Auftrags klaeren | Nutzeranweisung „let's do the html/dom related changes next“ und „complete WHATWH html and dom“; KP-513 bis KP-515, KP-523, [HTML/DOM](../docs/html-dom.md), [HTML HyperlinkElementUtils](../specs/cache/html.html#api-for-hyperlink-elements), [DOM URL attributes](../specs/cache/dom.html#dom-document-url), [Support-Inventar](../docs/standards.md#implemented-subsets) |
 | Q-040 | Was bedeutet der Auftrag, WHATWG HTML und DOM zu „vervollstaendigen“, und welches erste zusammengehoerige HTML-/DOM-Inkrement ist gemeint? | Beantwortet fuer den ersten mehrphasigen Template-Umfang: Nutzer genehmigte bounded Template-Contents, Parser-Subset und Inertheits-/Limitintegration. Ein vollstaendiger HTML/DOM-Abschlussendpunkt ist weiterhin nicht definiert | Phase 1-3 des [Plans](../plans/whatwg-html-dom-completion-plan.md) in separaten, getesteten Phasen ausfuehren; danach den naechsten Inkrementumfang anhand des aktualisierten Trackers waehlen | Ausdrueckliche Nutzerfreigabe 2026-11-19; KP-524; [HTML/DOM guide](../docs/html-dom.md), [approved plan](../plans/whatwg-html-dom-completion-plan.md) |
 | Q-041 | Welchen Umfang soll die naechste HTML/DOM-Arbeit nach dem Template-Plan haben? | Beantwortet: Nutzer waehlt Option 2; bounded Fragment Parsing ist in KP-530/531 umgesetzt und in KP-605 auf `applet`, `marquee` und `object` erweitert | Urspruenglicher Umfang: Kontextdokument-eigenes `DocumentFragment` fuer die dokumentierten In-Body-, Table-, Select-, Template- und Text-Modi; SVG/MathML, frameset/frame, `noscript` sowie nicht unterstuetzte Algorithmen scheitern explizit. KP-609 erweitert `noscript` um den scripting-disabled Data-Zustand. Keine Script-Bindings oder `innerHTML` | Ausdrueckliche Nutzerwahl „2“; [KP-530](./Kontextprotokoll.md#kp-530---fragment-parsing-umfang-beschlossen), [KP-531](./Kontextprotokoll.md#kp-531---fragment-parsing-committed-und-ci-geprueft), [KP-605](./Kontextprotokoll.md#kp-605---embedded-fragmentkontexte), [KP-609](./Kontextprotokoll.md#kp-609---noscript-fragmentkontext), [HTML fragment parsing](../specs/cache/html.html#parsing-html-fragments) |
-| Q-042 | Welche pre-reveal Layoutsemantik ist fuer `hidden=until-found` autorisiert, wenn HTML auf `content-visibility:hidden` verweist, aber CSS Containment nicht im lokalen Standardsbestand liegt? | Offen: Der Nutzer hat Fragmentnavigation als einzigen Trigger gewaehlt; die erforderliche Content-Visibility-/Boxgroessen-Teilmenge ist damit nicht definiert | Vor der Implementierung entweder die einschlaegige CSS-Containment-Quelle aufnehmen und eine exakt begrenzte Layout-Untermenge samt Fehlergrenzen genehmigen, oder HDF-014 bis zu diesem Vorhaben verschieben; `display:none` nicht als Ersatz verwenden | [HTML hidden rendering rule](../specs/cache/html.html#hiddenCSS), [Engine.Layout boundary](../src/Engine/Engine.Layout/StaticLayout.cs), [HTML deferred HDF-014](../plans/html-dom-deferred.md), KP-765 |
+| Q-042 | Welche pre-reveal Layoutsemantik ist fuer `hidden=until-found` autorisiert, wenn HTML auf `content-visibility:hidden` verweist, aber CSS Containment nicht im lokalen Standardsbestand liegt? | Beantwortet (KP-766/KP-767): Nutzer genehmigte CSS Containment; Cache/Manifest, CSS/Layout-Subset und Implementierung sind ergaenzt. Unterstuetzt ist ausschliesslich `content-visibility:hidden` auf `display:block` mit erhaltener eigener Padding-/Border-Box, uebersprungenen Nachkommen und null automatischer Inhaltshoehe | Offen bleibt nur, ob weitere Layoutkombinationen oder Trigger spaeter separat spezifiziert und genehmigt werden; `display:none` bleibt kein Ersatz | [HTML hidden rendering rule](../specs/cache/html.html#hiddenCSS), [CSS Containment](../specs/cache/css-contain-2.html), [Engine.Layout boundary](../src/Engine/Engine.Layout/StaticLayout.cs), [HDF-014](../plans/html-dom-deferred.md), KP-765 bis KP-767 |
 
 Q-035 ist durch die spaetere Nutzerentscheidung Q-036 beantwortet; der zuvor
 festgehaltene Ausschluss von Top-Level-await ist ersetzt.

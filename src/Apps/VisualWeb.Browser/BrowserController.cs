@@ -87,6 +87,7 @@ public sealed class BrowserController : IDisposable
         internal LoadedPage? Document { get; set; }
         internal Task<BrowserPage>? Render { get; set; }
         internal PageViewport? Viewport { get; set; }
+        internal BrowserUrl? FragmentDestination { get; init; }
         /// <summary>The renderer that actually received this operation's document.</summary>
         internal IPageRenderer? Renderer { get; set; }
         /// <summary>An unpromoted origin-isolation candidate owned (and disposed) by this operation.</summary>
@@ -1852,6 +1853,12 @@ public sealed class BrowserController : IDisposable
         if (tab.IsLoading || owner.Document is not { } document || owner.Page is not { } page
             || FragmentBase(document.Url) != FragmentBase(destination)) { return false; }
         var previousScrollY = owner.ScrollY;
+        if (FragmentIdentifier(destination) is { Length: > 0 } fragment
+            && !page.FragmentTargets.Any(target => target.Id == fragment))
+        {
+            StartFragmentReveal(id, destination, traversal: null);
+            return true;
+        }
         ScrollToFragment(id, destination, page);
         if (tab.History.Current?.Href != destination.Href)
         {
@@ -1874,6 +1881,12 @@ public sealed class BrowserController : IDisposable
         if (tab.IsLoading || owner.Page is not { } page || !tab.History.IsSameDocumentAsCurrent(index)) { return false; }
 
         var destination = tab.History.Entries[index];
+        if (FragmentIdentifier(destination) is { Length: > 0 } fragment
+            && !page.FragmentTargets.Any(target => target.Id == fragment))
+        {
+            StartFragmentReveal(id, destination, index);
+            return true;
+        }
         tab.History.Commit(destination, traversalIndex: index);
         tab.AddressText = destination.ToDisplayString();
         tab.Error = null;
@@ -1885,11 +1898,162 @@ public sealed class BrowserController : IDisposable
 
     private void ScrollToFragment(TabId id, BrowserUrl destination, BrowserPage page)
     {
-        var fragmentIndex = destination.Href.IndexOf('#');
-        var fragment = fragmentIndex >= 0 ? Uri.UnescapeDataString(destination.Href[(fragmentIndex + 1)..]) : "";
+        var fragment = FragmentIdentifier(destination);
         if (fragment.Length == 0) { Scroll(id, -content[id].ScrollY); }
         else if (page.FragmentTargets.FirstOrDefault(target => target.Id == fragment) is { } target)
         { Scroll(id, target.Y - content[id].ScrollY); }
+    }
+
+    private static string FragmentIdentifier(BrowserUrl destination)
+    {
+        var fragmentIndex = destination.Href.IndexOf('#');
+        return fragmentIndex >= 0 ? Uri.UnescapeDataString(destination.Href[(fragmentIndex + 1)..]) : "";
+    }
+
+    private void StartFragmentReveal(TabId id, BrowserUrl destination, int? traversal)
+    {
+        Limit();
+        var tab = Session.Tab(id);
+        var owner = content[id];
+        var document = owner.Document ?? throw new InvalidOperationException("Fragment reveal requires a committed document.");
+        Cancel(id);
+        var operation = new Operation(id, checked(++tab.Generation), Task.FromResult(document),
+            new CancellationTokenSource(), traversal, replace: false)
+        { FragmentDestination = destination };
+        operations.Add(operation);
+        tab.IsLoading = true;
+        tab.Status = "Revealing fragment in the retained document.";
+        tab.Error = null;
+        Changed?.Invoke(id);
+        Advance(operation, () => owner.Viewport);
+    }
+
+    private void AdvanceFragment(Operation operation, Func<PageViewport?> viewport)
+    {
+        var finished = true;
+        try
+        {
+            if (!Session.Contains(operation.Tab)) { return; }
+            var tab = Session.Tab(operation.Tab);
+            var owner = content[operation.Tab];
+            var document = owner.Document;
+            if (document is null || owner.Page is null
+                || tab.Generation != operation.Generation || document.DocumentId != operation.Load.Result.DocumentId)
+            {
+                if (operation.Render is { IsFaulted: true } stale) { _ = stale.Exception; }
+                return;
+            }
+            var destination = operation.FragmentDestination!;
+            if (operation.Render is null)
+            {
+                var size = viewport() ?? owner.Viewport;
+                if (size is null) { finished = false; return; }
+                var horizontal = operation.Traversal is { } index
+                    ? tab.History.HorizontalScrollPositionAt(index) : owner.ScrollX;
+                operation.Viewport = size.Value with
+                {
+                    ScrollX = horizontal,
+                    ScrollY = owner.ScrollY,
+                    ScrollOffsets = SnapshotScrollOffsets(owner)
+                };
+                operation.Renderer = owner.Renderer;
+                operation.Render = owner.Renderer.RevealFragmentAsync(document,
+                    FragmentIdentifier(destination), operation.Viewport.Value, operation.Cancellation.Token);
+                if (!operation.Render.IsCompleted) { finished = false; return; }
+            }
+
+            var rendered = operation.Render.GetAwaiter().GetResult();
+            var requested = operation.Viewport!.Value;
+            var targetY = FragmentIdentifier(destination) is { Length: > 0 } fragment
+                ? rendered.FragmentTargets.FirstOrDefault(target => target.Id == fragment)?.Y ?? owner.ScrollY
+                : 0;
+            targetY = Math.Clamp(targetY, 0, Math.Max(0, rendered.ScrollHeight - requested.Height));
+            var targetX = Math.Clamp(requested.ScrollX, 0, Math.Max(0, rendered.ScrollWidth - requested.Width));
+            if (targetY != requested.ScrollY || targetX != requested.ScrollX)
+            {
+                operation.Viewport = requested with { ScrollX = targetX, ScrollY = targetY };
+                operation.Render = operation.Renderer!.RenderRetainedAsync(document, operation.Viewport.Value,
+                    operation.Cancellation.Token);
+                finished = false;
+                return;
+            }
+
+            var latestViewport = viewport();
+            if (latestViewport is null) { finished = false; return; }
+            var geometry = latestViewport.Value with
+            {
+                ScrollX = targetX,
+                ScrollY = targetY,
+                ScrollOffsets = requested.ScrollOffsets
+            };
+            if (geometry.Width != requested.Width || geometry.Height != requested.Height
+                || geometry.Scale != requested.Scale)
+            {
+                operation.Viewport = geometry;
+                operation.Render = operation.Renderer!.RenderRetainedAsync(document, geometry, operation.Cancellation.Token);
+                finished = false;
+                return;
+            }
+
+            operation.Renderer!.CommitDocument(document.DocumentId);
+            if (operation.Traversal is { } traversal)
+            { tab.History.Commit(destination, traversalIndex: traversal); }
+            else if (tab.History.Current?.Href != destination.Href)
+            {
+                tab.History.SetCurrentScrollPosition(owner.ScrollY);
+                tab.History.SetCurrentHorizontalScrollPosition(owner.ScrollX);
+                tab.History.CommitSameDocument(destination);
+            }
+            var sameControls = owner.Page is { } old && SameControls(old, rendered);
+            var previousFocusTarget = ActiveFocusTarget(owner);
+            owner.Page = rendered;
+            owner.ScrollX = targetX;
+            owner.ScrollY = targetY;
+            owner.NestedScrollOffsets.Clear();
+            foreach (var container in rendered.ScrollContainers)
+            { owner.NestedScrollOffsets[container.Index] = container.Offset; }
+            owner.Viewport = geometry with
+            {
+                ScrollX = targetX,
+                ScrollY = targetY,
+                ScrollOffsets = SnapshotScrollOffsets(owner)
+            };
+            if (!sameControls)
+            {
+                owner.Fields.Clear(); owner.Dirty.Clear(); owner.CheckedStates.Clear(); owner.SelectedOptions.Clear();
+                owner.ActiveSelectOptions.Clear(); owner.MultipleSelectedOptions.Clear(); owner.MultipleSelectRangeAnchors.Clear();
+                owner.ListboxFirstOptions.Clear();
+            }
+            RestoreFocusedTarget(owner, rendered);
+            tab.History.SetCurrentScrollPosition(targetY);
+            tab.History.SetCurrentHorizontalScrollPosition(targetX);
+            tab.AddressText = destination.ToDisplayString();
+            tab.Title = rendered.Title;
+            tab.Status = rendered.Status;
+            tab.Error = null;
+            tab.IsLoading = false;
+            QueueFocusTransition(operation.Tab, owner, previousFocusTarget, ActiveFocusTarget(owner));
+            Changed?.Invoke(operation.Tab);
+        }
+        catch (OperationCanceledException)
+        {
+            if (Session.Contains(operation.Tab) && Session.Tab(operation.Tab).Generation == operation.Generation)
+            { Report(operation.Tab, "Fragment reveal canceled."); }
+        }
+        catch (Exception exception) when (IsPageFailure(exception))
+        {
+            if (Session.Contains(operation.Tab) && Session.Tab(operation.Tab).Generation == operation.Generation)
+            { Report(operation.Tab, "Fragment reveal failed: " + exception.Message); }
+        }
+        finally
+        {
+            if (finished)
+            {
+                operations.Remove(operation);
+                operation.Cancellation.Dispose();
+                operation.ReleaseCandidate();
+            }
+        }
     }
 
     private static string FragmentBase(BrowserUrl url)
@@ -2312,6 +2476,11 @@ public sealed class BrowserController : IDisposable
     [SuppressMessage("Sonar", "S3776:Cognitive Complexity of methods should not be too high", Justification = "This bounded navigation state machine keeps cancellation, candidate renderer ownership, render publication, and history commit transactional in one audited sequence.")]
     private void Advance(Operation operation, Func<PageViewport?> viewport)
     {
+        if (operation.FragmentDestination is not null)
+        {
+            AdvanceFragment(operation, viewport);
+            return;
+        }
         if (operation.FocusEvents is not null && operation.ClickFocusTargetId == 0 && operation.ClickLink is null)
         {
             AdvanceFocus(operation, viewport);

@@ -53,6 +53,7 @@ internal static class CssProperties
         var result = new Dictionary<string, CssProperty>(StringComparer.Ordinal)
         {
             ["display"] = new(new CssKeyword("inline"), false),
+            ["content-visibility"] = new(new CssKeyword("visible"), false),
             ["list-style-type"] = new(new CssKeyword("disc"), true),
             ["list-style-position"] = new(new CssKeyword("outside"), true),
             ["list-style-image"] = new(new CssKeyword("none"), true),
@@ -311,6 +312,7 @@ internal static class CssProperties
                 "table", "table-caption", "table-column-group", "table-column", "table-row-group",
                 "table-header-group", "table-footer-group", "table-row", "table-cell");
         }
+        if (name == "content-visibility") { return Keyword(keyword, "visible", "hidden", "auto"); }
         if (name == "table-layout") { return Keyword(keyword, "auto"); }
         if (name == "caption-side") { return Keyword(keyword, "top", "bottom"); }
         if (name == "border-collapse") { return Keyword(keyword, "separate"); }

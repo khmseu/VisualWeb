@@ -115,6 +115,34 @@ public sealed class HiddenDefaultsTests
     }
 
     [Fact]
+    public void UntilFoundUsesContentVisibilityAndHonorsTheCascade()
+    {
+        var document = Parse("<div id=target hidden=until-found><span id=child>text</span></div>");
+        var target = document.GetElementById("target")!;
+        var child = document.GetElementById("child")!;
+        var defaults = Compute(document);
+        var overridden = Compute(document, true, new CssStyleSource("div{content-visibility:visible}"));
+
+        Assert.Equal("block", Display(defaults, target));
+        Assert.Equal("hidden", ContentVisibility(defaults, target));
+        Assert.Equal("visible", ContentVisibility(defaults, child));
+        Assert.Equal("visible", ContentVisibility(overridden, target));
+    }
+
+    [Theory]
+    [InlineData("visible")]
+    [InlineData("hidden")]
+    [InlineData("auto")]
+    public void ContentVisibilityAcceptsItsStandardKeywords(string value)
+    {
+        var document = Parse("<div id=target></div>");
+        var target = document.GetElementById("target")!;
+        var result = Compute(document, true, new CssStyleSource($"div{{content-visibility:{value}}}"));
+
+        Assert.Equal(value, ContentVisibility(result, target));
+    }
+
+    [Fact]
     public void MatchedHiddenRuleSharesExactCssBudgetsAndCancellation()
     {
         var document = Parse("<a id=target hidden href>text</a>");
@@ -123,10 +151,10 @@ public sealed class HiddenDefaultsTests
         // mark adds two assignments; the text-decoration shorthand resets
         // thickness, style and color as well as line, adding nine UA assignments.
         // The hidden selector adds 2 operations on nonmatches and 8 on the target.
-        const int assignments = 98;
-        const long matches = 1046; // 4 * (119 + 11) * 2 + 3 * 2 + 8 - 8
+        const int assignments = 99;
+        const long matches = 1054; // 4 * (119 + 11) * 2 + 3 * 2 + 8 - 8 + 4 * 2
         CssStyleSource[] author = [new("a{display:block}")];
-        const long authorMatches = 1054;
+        const long authorMatches = 1062;
 
         Assert.Throws<CssLimitException>(() => Calculate(new() { MaxAssignments = assignments - 1 }));
         Assert.Throws<CssLimitException>(() => Calculate(new() { MaxMatchOperations = matches - 1 }));
@@ -159,4 +187,6 @@ public sealed class HiddenDefaultsTests
 
     private static string Display(CssStyleResult result, DomElement element) =>
         Assert.IsType<CssKeyword>(result.Styles[element]["display"]).Value;
+    private static string ContentVisibility(CssStyleResult result, DomElement element) =>
+        Assert.IsType<CssKeyword>(result.Styles[element]["content-visibility"]).Value;
 }

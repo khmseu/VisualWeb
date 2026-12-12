@@ -21677,6 +21677,78 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [Trunk configuration](../.trunk/trunk.yaml); direkter markdownlint-/git-output;
   Oracle-Ergebnis aus dieser Sitzung.
 
+### KP-766 - CSS-Containment-Voraussetzung genehmigt
+
+- Dokumentiert am: 2026-12-10, Europe/Berlin (UTC+01:00).
+- Nutzerentscheidung: Auswahl „1“ genehmigt, den offiziellen CSS-Containment-
+  Standardcache aufzunehmen und fuer HDF-014 eine eng begrenzte, exakt
+  standardsbasierte pre-reveal Layout-Untermenge zu implementieren. Der
+  zuvor beschlossene Trigger bleibt same-document Fragmentnavigation allein;
+  Find-in-page und scroll-to-text bleiben ausgeschlossen.
+- Belegt: Die aktuelle CSS-Guide-/Layout-Grenze lehnt gerendertes
+  `hidden=until-found` explizit ab. `specs/manifest.json` enthaelt noch
+  keinen CSS-Containment-Eintrag. Zustimmung ist Umfangsfreigabe, nicht
+  Implementierungs- oder Konformitaetsnachweis.
+- Vorgeschlagener Ablauf: offiziellen Eintrag aufnehmen, SpecCache refreshen,
+  relevante Regeln lesen, aus den Standards und endlichen Layoutgrenzen die
+  genaue Teilmenge ableiten, dann fokussierte Tests und Guide/Support-Inventar
+  aktualisieren. Kein `display:none`-Ersatz und keine stillen Naeherungen.
+- Offen: konkrete zulaessige `content-visibility`-Werte, Box-/Intrinsic-Size-
+  Regeln sowie Grenzen fuer autorenseitige Overrides bis zur Pruefung der
+  aktualisierten Quelle und vorhandenen Computed-Style-/Layoutmodelle.
+- Quellen: aktuelle Nutzerantwort „1“; [Q-042](./Wissensstand.md#q-042);
+  [HTML hiddenCSS](../specs/cache/html.html#hiddenCSS);
+  [CSS guide](../docs/css.md); [text/layout guide](../docs/text-layout.md).
+  Diese Entscheidung ergaenzt KP-765 und behaelt dessen fragment-only scope.
+
+### KP-767 - HDF-014-Fragment-Reveal implementiert
+
+- Dokumentiert am: 2026-12-10 (Europe/Berlin; genaue Uhrzeit nicht erfasst).
+- Belegt: Die CSS-Containment-Quelle wurde in Manifest/Cache aufgenommen.
+  Implementiert ist `content-visibility` mit `visible`, `hidden` und `auto`;
+  Layout behaelt nur den engen `hidden`-Fall fuer `display:block` bei, mit
+  eigener Padding-/Border-Box, uebersprungenen Nachkommen und null automatischer
+  Inhaltshoehe. `auto` und andere Layoutkombinationen fail-closed.
+- Belegt: Reveal wird nur fuer same-document Fragmentnavigation ausgefuehrt.
+  Der Browser sucht einen verbundenen Fragmenttarget im retained DOM, prueft
+  verborgene Vorfahren target-outward und dispatcht auf opted-in Seiten
+  `beforematch` vor der nativen Entfernung; scriptlose Seiten erzeugen keinen
+  V8-Host. Ziel-/Vorfahrverbindung und exakter Attributzustand werden nach
+  Events erneut geprueft. Reveal rendert den retained DOM neu, ohne Dokument
+  oder Scripts erneut zu laden. Find-in-page und scroll-to-text bleiben
+  ausgeschlossen. IPC v52 uebertraegt nur Dokument-/Fragmentidentitaet und
+  begrenzte Viewport-/Scrollwerte.
+- Belegt: Fokus-/Eventtests, IPC-Versionstests und Browserregressionen fuer
+  lokale/Prozessrenderer, mit und ohne Scripts, sowie Back/Forward wurden
+  gezielt ausgefuehrt. Die Browserregression und die vorherigen fokussierten
+  CSS-/Layouttests bestanden. Diese Einzelausgaben belegen nicht Build oder
+  vollstaendige Testvalidierung.
+- Offen: Der vorherige Handover berichtete einen V8-Deadlinefehler in
+  `UrlBindingTests.UrlComponentSettersMatchPinnedControlCharacterWptCases`;
+  Ursache und Baseline sind nicht geklaert. Der Script-Gesamttest dieses Turns
+  wurde nach mehr als sechs Minuten ohne Testergebnis abgebrochen; spaeter
+  bestand die komplette Engine.Scripting-Suite seriell mit 608 Tests. Der erste
+  volle Browserlauf fand fuenf veraltete Erwartungen: vier erwarteten die
+  vorherige Layoutdiagnose, einer pruefte Fragment-History synchron trotz
+  asynchronem Prozess-Reveal. Die Tests wurden an die neue Grenze angepasst;
+  die sechs betroffenen Browserregressionen bestanden im gefilterten Lauf.
+  Der volle Browserlauf bestand mit 1465 Tests und der volle IPC-Lauf mit 203
+  Tests. `dotnet build VisualWeb.slnx` bestand ohne Warnungen/Fehler;
+  `dotnet format` und Markdownlint bestanden. `dotnet test VisualWeb.slnx
+--no-build -m:1` bestand mit 18.478 Tests; beide lokalen und required-
+  confined V8Smoke-Laeufe bestanden. Native Windows-/ARM64-Pruefung und CI
+  wurden nicht ausgefuehrt. Die Arbeitsdateien sind noch uncommitted.
+- Grenzen: Der per-document trusted event count teilt sich 1024 Ereignisse
+  fuer click, auxclick, focus, blur und beforematch; reveal prueft das
+  potentielle Vorfahrenkontingent vor Dispatch. Dies erweitert nicht
+  find-in-page, scroll-to-text, allgemeine Content Visibility, Isolation oder
+  Seitenereignisse.
+- Quellen: Implementierung und Arbeitsdiff; [HDF-014](../plans/html-dom-deferred.md);
+  [HTML/DOM guide](../docs/html-dom.md); [CSS guide](../docs/css.md);
+  [layout guide](../docs/text-layout.md); [browser shell](../docs/browser-shell.md);
+  [scripting guide](../docs/scripting.md); [protocol v52](../docs/renderer-processes.md#private-stream-protocol-v52);
+  fokussierte Testausgaben aus der aktuellen Arbeitssitzung.
+
 ### KP-758 - Frame-Fragment-Increment gepusht, neues Increment auswaehlen
 
 - Dokumentiert am: 2026-12-09, Europe/Berlin (UTC+01:00).

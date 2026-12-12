@@ -70,6 +70,7 @@ public static class CssStyleEngine
         input[type=hidden i] { display: none !important }
         head, title, base, link, meta, style, script { display: none }
         [hidden]:not([hidden=until-found i]):not(embed) { display: none }
+        [hidden=until-found i]:not(embed) { content-visibility: hidden }
         hr { color: gray; border-style: inset; border-width: 1px; margin-top: .5em; margin-bottom: .5em; margin-left: auto; margin-right: auto }
         dir { display: block; padding-left: 40px }
         body { margin: 8px }

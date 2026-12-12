@@ -214,7 +214,7 @@ public static partial class StaticLayout
         {
             cancellation.ThrowIfCancellationRequested();
             if (depth > options.MaxDepth) { throw new LayoutLimitException("Layout nesting limit exceeded."); }
-            CheckHiddenUntilFound(element);
+            CheckContentVisibility(element);
             if (Display(element).StartsWith("table-", StringComparison.Ordinal) && !tableContext)
             { throw new UnsupportedLayoutException("Internal table boxes require the canonical table layout context."); }
             if (Style(element)["vertical-align"] is CssKeyword { Value: not "baseline" }
@@ -263,12 +263,16 @@ public static partial class StaticLayout
             }
         }
 
-        private static void CheckHiddenUntilFound(DomElement element)
+        private void CheckContentVisibility(DomElement element)
         {
-            if (element.LocalName != "embed" && element.GetAttribute("hidden") is { Length: 11 } value
-                && value.All(char.IsAscii) && value.Equals("until-found", StringComparison.OrdinalIgnoreCase))
+            var value = ((CssKeyword)Style(element)["content-visibility"]).Value;
+            if (value == "auto")
             {
-                throw new UnsupportedLayoutException("hidden=until-found requires unsupported content-visibility and reveal layout.");
+                throw new UnsupportedLayoutException("content-visibility:auto requires unsupported relevance and rendering-state behavior.");
+            }
+            if (value == "hidden" && Display(element) != "block")
+            {
+                throw new UnsupportedLayoutException("content-visibility:hidden is supported only for block boxes in the finite layout subset.");
             }
         }
 
@@ -296,7 +300,9 @@ public static partial class StaticLayout
                     if (entry.Depth > options.MaxDepth) { throw new LayoutLimitException("Layout nesting limit exceeded."); }
                     if (element.LocalName == "embed")
                     { throw new UnsupportedLayoutException("<embed> requires unsupported specialized layout."); }
-                    CheckHiddenUntilFound(element);
+                    CheckContentVisibility(element);
+                    if (((CssKeyword)Style(element)["content-visibility"]).Value == "hidden")
+                    { throw new UnsupportedLayoutException("content-visibility:hidden inside an atomic widget requires unsupported nested layout."); }
                     if (element.ChildNodes.Count > 0) { pending.Push((element, 0, entry.Depth + 1)); }
                 }
                 else if (entry.Depth > options.MaxDepth) { throw new LayoutLimitException("Layout nesting limit exceeded."); }
@@ -312,8 +318,9 @@ public static partial class StaticLayout
             Visit();
             if (++boxes > options.MaxBoxes) { throw new LayoutLimitException("Layout box limit exceeded."); }
             var style = Style(element);
-            if (element.LocalName is "ul" or "ol" or "menu" or "dir") { PrepareList(element); }
-            var table = Display(element) == "table" ? PlanTable(element, containingWidth, depth) : null;
+            var skipsContents = ((CssKeyword)style["content-visibility"]).Value == "hidden";
+            if (!skipsContents && element.LocalName is ("ul" or "ol" or "menu" or "dir")) { PrepareList(element); }
+            var table = !skipsContents && Display(element) == "table" ? PlanTable(element, containingWidth, depth) : null;
             var padding = Edges(style, "padding", containingWidth);
             var border = Edges(style, "border", containingWidth, "-width");
             var margin = Edges(style, "margin", containingWidth);
@@ -345,9 +352,9 @@ public static partial class StaticLayout
                 maxHeight = double.IsPositiveInfinity(maxHeight) ? maxHeight : Math.Max(0, maxHeight - vertical);
             }
             if (definiteHeight is { } definite) { definiteHeight = Math.Max(minHeight, Math.Min(definite, maxHeight)); }
-            var collapseTopChild = !isRoot && cellWidth is null && padding.Top == 0 && border.Top == 0
+            var collapseTopChild = !skipsContents && !isRoot && cellWidth is null && padding.Top == 0 && border.Top == 0
                 ? EdgeBlockChild(element, first: true) : null;
-            var collapseBottomChild = cellWidth is null && padding.Bottom == 0 && border.Bottom == 0
+            var collapseBottomChild = !skipsContents && cellWidth is null && padding.Bottom == 0 && border.Bottom == 0
                 && definiteHeight is null && minHeight == 0 ? EdgeBlockChild(element, first: false) : null;
             if (suppressTopMargin) { margin = margin with { Top = 0 }; }
             else if (collapseTopChild is not null)
@@ -371,7 +378,7 @@ public static partial class StaticLayout
             IReadOnlyList<LayoutTableBackground> tableColumnBackgrounds = Array.Empty<LayoutTableBackground>();
             var cursor = contentY;
             double? previousBlockBottomMargin = null;
-            if (element.LocalName == "input")
+            if (!skipsContents && element.LocalName == "input")
             {
                 var (ascent, descent) = Extents(Shape("", style), style);
                 cursor += ascent + descent;
@@ -392,7 +399,7 @@ public static partial class StaticLayout
                 }
                 else { cursor += arranged.Height; }
             }
-            foreach (var child in table is not null || element.LocalName is "input" or "textarea" or "select" ? [] : element.ChildNodes)
+            foreach (var child in skipsContents || table is not null || element.LocalName is "input" or "textarea" or "select" ? [] : element.ChildNodes)
             {
                 cancellation.ThrowIfCancellationRequested();
                 if (child is DomElement e && Display(e) == "none") { continue; }
@@ -417,7 +424,7 @@ public static partial class StaticLayout
             LayoutRect? circleMarker = null;
             LayoutRect? squareMarker = null;
             LayoutTextMarker? textMarker = null;
-            if (Display(element) == "list-item" && style["list-style-type"] is CssKeyword { Value: not "none" } markerType)
+            if (!skipsContents && Display(element) == "list-item" && style["list-style-type"] is CssKeyword { Value: not "none" } markerType)
             {
                 var size = ((CssLength)style["font-size"]).Value;
                 var isTextMarker = markerType.Value is "decimal" or "decimal-leading-zero" or "lower-alpha" or "upper-alpha"
@@ -601,6 +608,7 @@ public static partial class StaticLayout
                 if (node is DomComment || node is DomText text && IsCollapsibleWhitespace(text.Data)) { continue; }
                 if (node is not DomElement element) { return null; }
                 if (Display(element) == "none") { continue; }
+                if (((CssKeyword)Style(element)["content-visibility"]).Value == "hidden") { return null; }
                 return IsBlock(element) ? element : null;
             }
             return null;
@@ -617,6 +625,7 @@ public static partial class StaticLayout
                 if (depth >= options.MaxDepth) { throw new LayoutLimitException("Top margin collapse depth limit exceeded."); }
                 var style = Style(current);
                 margins.Add(Edges(style, "margin", currentWidth).Top);
+                if (((CssKeyword)style["content-visibility"]).Value == "hidden") { break; }
                 var padding = Edges(style, "padding", currentWidth);
                 var border = Edges(style, "border", currentWidth, "-width");
                 if (padding.Top != 0 || border.Top != 0 || EdgeBlockChild(current, first: true) is not { } child) { break; }
@@ -637,6 +646,7 @@ public static partial class StaticLayout
                 if (depth >= options.MaxDepth) { throw new LayoutLimitException("Bottom margin collapse depth limit exceeded."); }
                 var style = Style(current);
                 margins.Add(Edges(style, "margin", currentWidth).Bottom);
+                if (((CssKeyword)style["content-visibility"]).Value == "hidden") { break; }
                 if (style["height"] is not CssKeyword { Value: "auto" }
                     || style["min-height"] is not CssLength { Value: 0, Unit: "px" }) { break; }
                 var padding = Edges(style, "padding", currentWidth);

@@ -367,32 +367,65 @@ public sealed class ProcessPageRenderer : IPageRenderer
         };
         RendererProtocol.Validate(request, 0);
         var expected = RendererProtocol.Dimensions(viewport.Width, viewport.Height, viewport.Scale);
-        return await ExchangeAsync(request, drain: reuseDocument, cancellationToken, packet =>
+        return await ExchangeAsync(request, drain: reuseDocument, cancellationToken,
+            packet => ReadFrame(packet, viewport, expected.Width, expected.Height), scriptLoader, page.DocumentId).ConfigureAwait(false);
+    }
+    public async Task<BrowserPage> RevealFragmentAsync(LoadedPage page, string fragment, PageViewport viewport,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(fragment);
+        lock (sync)
         {
-            if (packet.Message.Kind != "frame" || packet.Message.PixelWidth != expected.Width || packet.Message.PixelHeight != expected.Height
-                || packet.Message.Width != viewport.Width || packet.Message.Height != viewport.Height || packet.Message.Scale != viewport.Scale)
-            {
-                throw new IpcProtocolException("Renderer frame does not match the requested physical viewport.");
-            }
-            if (packet.Message.ScrollHeight < viewport.Height)
-            { throw new IpcProtocolException("Renderer scroll height is smaller than its CSS viewport."); }
-            if (packet.Message.ScrollWidth < viewport.Width)
-            { throw new IpcProtocolException("Renderer scroll width is smaller than its CSS viewport."); }
-            var frame = RasterFrame.CopyFrom(packet.Pixels,
-                new(packet.Message.PixelWidth, packet.Message.PixelHeight), packet.Message.Stride);
-            return new BrowserPage(frame, packet.Message.Title!, packet.Message.Status!)
-            {
-                DocumentBaseUrl = BrowserUrl.Parse(packet.Message.DocumentBaseUrl!),
-                ScrollHeight = packet.Message.ScrollHeight,
-                ScrollWidth = packet.Message.ScrollWidth,
-                LinkTargets = Array.AsReadOnly(packet.Message.LinkTargets!),
-                FragmentTargets = Array.AsReadOnly(packet.Message.FragmentTargets!),
-                Forms = Array.AsReadOnly(packet.Message.Forms!),
-                FormControls = Array.AsReadOnly(packet.Message.FormControls!),
-                TextTargets = Array.AsReadOnly(packet.Message.TextTargets!),
-                ScrollContainers = Array.AsReadOnly(packet.Message.ScrollContainers ?? Array.Empty<PageScrollContainer>())
-            };
-        }, scriptLoader, page.DocumentId).ConfigureAwait(false);
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (page.DocumentId == Guid.Empty || page.DocumentId != committedDocumentId)
+            { throw new PageNavigationException("Fragment reveal requires the committed retained document."); }
+        }
+        var request = new RendererMessage
+        {
+            Kind = "reveal",
+            Id = 1,
+            DocumentId = page.DocumentId,
+            ExecuteInlineScripts = executeInlineScripts,
+            FragmentId = fragment,
+            Width = viewport.Width,
+            Height = viewport.Height,
+            Scale = viewport.Scale,
+            ScrollX = viewport.ScrollX,
+            ScrollY = viewport.ScrollY
+        };
+        try { RendererProtocol.Validate(request, 0); }
+        catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
+        var expected = RendererProtocol.Dimensions(viewport.Width, viewport.Height, viewport.Scale);
+        return await ExchangeAsync(request, drain: true, cancellationToken, packet =>
+            ReadFrame(packet, viewport, expected.Width, expected.Height)).ConfigureAwait(false);
+    }
+
+    private static BrowserPage ReadFrame(RendererPacket packet, PageViewport viewport, int expectedWidth, int expectedHeight)
+    {
+        if (packet.Message.Kind != "frame" || packet.Message.PixelWidth != expectedWidth || packet.Message.PixelHeight != expectedHeight
+            || packet.Message.Width != viewport.Width || packet.Message.Height != viewport.Height || packet.Message.Scale != viewport.Scale)
+        {
+            throw new IpcProtocolException("Renderer frame does not match the requested physical viewport.");
+        }
+        if (packet.Message.ScrollHeight < viewport.Height)
+        { throw new IpcProtocolException("Renderer scroll height is smaller than its CSS viewport."); }
+        if (packet.Message.ScrollWidth < viewport.Width)
+        { throw new IpcProtocolException("Renderer scroll width is smaller than its CSS viewport."); }
+        var frame = RasterFrame.CopyFrom(packet.Pixels,
+            new(packet.Message.PixelWidth, packet.Message.PixelHeight), packet.Message.Stride);
+        return new BrowserPage(frame, packet.Message.Title!, packet.Message.Status!)
+        {
+            DocumentBaseUrl = BrowserUrl.Parse(packet.Message.DocumentBaseUrl!),
+            ScrollHeight = packet.Message.ScrollHeight,
+            ScrollWidth = packet.Message.ScrollWidth,
+            LinkTargets = Array.AsReadOnly(packet.Message.LinkTargets!),
+            FragmentTargets = Array.AsReadOnly(packet.Message.FragmentTargets!),
+            Forms = Array.AsReadOnly(packet.Message.Forms!),
+            FormControls = Array.AsReadOnly(packet.Message.FormControls!),
+            TextTargets = Array.AsReadOnly(packet.Message.TextTargets!),
+            ScrollContainers = Array.AsReadOnly(packet.Message.ScrollContainers ?? Array.Empty<PageScrollContainer>())
+        };
     }
     public bool DispatchesLinkClicks => executeInlineScripts;
     public bool DispatchesPageFocusEvents => executeInlineScripts;

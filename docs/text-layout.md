@@ -102,13 +102,18 @@ The normal UA `hidden` rule uses existing `display:none` suppression, including
 for roots, lists, tables and controls. An author/user override may
 make the element visible; descendants cannot escape an ancestor whose computed
 display is none. Computed styles are still needed for the entire DOM. The exact
-ASCII-case-insensitive `hidden=until-found` keyword on a rendered non-`embed`
-element fails at layout validation, including in atomic button/select content.
-Content-visibility, `beforematch`, find/fragment reveal and ancestor revealing
-are not implemented. Already `display:none` subtrees are skipped before that
-check; a rendered `<embed hidden>` instead retains the separate specialized
-layout failure. Non-ASCII lookalikes and whitespace-padded values are not the
-`until-found` keyword.
+ASCII-case-insensitive `hidden=until-found` keyword uses the HTML UA rule's
+`content-visibility:hidden` state. The bounded layout subset supports that
+state only on `display:block`: the element's own padding/border box remains,
+its descendants are skipped, and auto content height is zero. `content-visibility:auto`
+and other display/layout combinations fail explicitly, including in atomic
+button/select content; they are not approximated. Same-document fragment
+navigation can reveal the target's connected hidden-until-found ancestors and
+then rerender the retained document. Already `display:none` subtrees are
+skipped before this check; a rendered `<embed hidden>` retains the separate
+specialized layout failure. Non-ASCII lookalikes and whitespace-padded values
+are not the `until-found` keyword. Find-in-page and scroll-to-text are outside
+this increment.
 
 Inline buttons and selects are atomic, so validation also scans their DOM
 descendants with the existing node, depth and cancellation limits, independent

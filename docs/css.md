@@ -695,12 +695,20 @@ keyword selects the separate state. The declaration is normal UA CSS, not
 `!important`: user, author and inline declarations, importance and `revert`
 follow the existing cascade, and disabling the UA sheet disables the rule.
 `input[type=hidden i]` retains its separate important UA rule. `<embed>` is
-excluded because its specialized HTML layout is not implemented. Visible
-`hidden=until-found` also fails explicitly in layout rather than approximating
-content visibility or reveal; see [layout](text-layout.md#layout-entry-point).
-Style snapshots must be recomputed after attribute mutations. The rule only
-affects rendering, not discovery or processing of styles/scripts or successful
-form controls.
+excluded because its specialized HTML layout is not implemented. The separate
+`content-visibility` property accepts `visible`, `hidden` and `auto` (initial
+`visible`, non-inherited), following CSS Containment Level 2
+([property](https://drafts.csswg.org/css-contain-2/#propdef-content-visibility),
+local ID `css-contain-2`). Layout supports only `content-visibility:hidden` on
+`display:block`: it retains the element's own padding/border box, skips its
+descendants and gives auto height zero. `auto` and other display/layout
+combinations fail explicitly; this is not general containment support. The
+HTML `hidden=until-found` UA rule selects this state, and same-document
+fragment navigation may reveal its ancestors; see [layout](text-layout.md#layout-entry-point)
+and [browser navigation](browser-shell.md#navigation-and-page-policy).
+Author styles can override the normal UA declaration through the existing
+cascade. Recompute style snapshots after attribute mutations. The rule does not
+affect style/script discovery or successful form-control processing.
 
 The [HTML phrasing-content rendering rules](https://html.spec.whatwg.org/multipage/rendering.html#phrasing-content-3)
 (local ID `html`) include `:link { color: #0000EE; text-decoration: underline }`

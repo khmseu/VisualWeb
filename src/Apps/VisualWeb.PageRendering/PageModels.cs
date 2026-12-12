@@ -182,6 +182,12 @@ public interface IPageRenderer : IDisposable
     /// <summary>Repaint a committed document without repeating script execution.</summary>
     Task<BrowserPage> RenderRetainedAsync(LoadedPage page, PageViewport viewport, CancellationToken cancellationToken) =>
         RenderAsync(page, viewport, cancellationToken);
+    /// <summary>Reveal hidden-until-found ancestors of a fragment in the committed retained document and repaint it.</summary>
+    /// <remarks>Spec: html; <see href="https://html.spec.whatwg.org/multipage/interaction.html#ancestor-revealing">ancestor revealing</see>.
+    /// The browser supplies a decoded fragment identifier; no document is reparsed and no scripts are rerun.</remarks>
+    Task<BrowserPage> RevealFragmentAsync(LoadedPage page, string fragment, PageViewport viewport,
+        CancellationToken cancellationToken) =>
+        Task.FromException<BrowserPage>(new PageNavigationException("Fragment reveal is unavailable for this renderer."));
     /// <summary>Pin a successfully published document; unpublished candidates cannot evict it.</summary>
     void CommitDocument(Guid documentId) { }
     /// <summary>Whether committed documents retain an opted-in script host that receives trusted link events.</summary>

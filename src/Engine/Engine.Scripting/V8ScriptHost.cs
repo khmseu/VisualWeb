@@ -162,10 +162,16 @@ public sealed class V8ScriptHost : IDisposable
     /// The action must not enter JavaScript; direct DOM library writes
     /// outside this API retain their unscoped compatibility behavior. Native side effects are not rolled back.</remarks>
     public void ExecuteTrustedNativeMutation(Action<CancellationToken> action, CancellationToken cancellationToken = default)
+        => ExecuteTrustedNativeMutation(action, cancellationToken, checkpoint: true);
+
+    private void ExecuteTrustedNativeMutation(Action<CancellationToken> action, CancellationToken cancellationToken,
+        bool checkpoint)
     {
         CheckUsable();
         ArgumentNullException.ThrowIfNull(action);
         if (dom is null) { throw new InvalidOperationException("Native mutation requires a bound document."); }
+        if (!checkpoint && !taskActive)
+        { throw new InvalidOperationException("Deferred native mutation checkpoints require an active host task."); }
         void Mutate(CancellationToken token)
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, cancellationToken);
@@ -201,8 +207,11 @@ public sealed class V8ScriptHost : IDisposable
                 using var interrupt = linked.Token.Register(engine.Interrupt);
                 nativeMutation.InvokeAsFunction("commit", dirty);
                 linked.Token.ThrowIfCancellationRequested();
-                CheckEvents("checkpoint");
-                CheckMicrotasks("checkpoint");
+                if (checkpoint)
+                {
+                    CheckEvents("checkpoint");
+                    CheckMicrotasks("checkpoint");
+                }
                 linked.Token.ThrowIfCancellationRequested();
                 CheckExecutionDeadline();
             }
@@ -220,6 +229,72 @@ public sealed class V8ScriptHost : IDisposable
             if (cancellationToken.IsCancellationRequested)
             { throw new OperationCanceledException("Native mutation canceled; isolate invalidated.", exception, cancellationToken); }
             throw;
+        }
+    }
+
+    /// <summary>Dispatch bounded trusted beforematch events and remove still-present until-found states.</summary>
+    /// <remarks>Specs: html, dom;
+    /// <see href="https://html.spec.whatwg.org/multipage/interaction.html#ancestor-revealing">ancestor revealing</see> and
+    /// <see href="https://dom.spec.whatwg.org/#concept-event-dispatch">event dispatch</see>.
+    /// The inclusive ancestor snapshot is supplied target-outward. Connectivity and the exact ASCII keyword are
+    /// rechecked after each synchronous event; all resulting mutation-observer/microtask work shares one task.
+    /// This is a browser-owned fragment-reveal hook, not general event scheduling.</remarks>
+    public int RevealHiddenUntilFound(DomElement target, IReadOnlyList<DomElement> ancestors,
+        CancellationToken cancellationToken = default)
+    {
+        CheckUsable();
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(ancestors);
+        if (!documentLifecycle || !initialDocumentExecuted)
+        { throw new InvalidOperationException("beforematch requires a completed initial document lifecycle."); }
+        dom!.CheckTarget(target);
+        var identities = new string[ancestors.Count];
+        for (var index = 0; index < ancestors.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var ancestor = ancestors[index];
+            dom.CheckTarget(ancestor);
+            identities[index] = dom.TargetIdentity(ancestor);
+        }
+        try
+        {
+            return Run(token =>
+            {
+                var dispatched = 0;
+                for (var index = 0; index < ancestors.Count; index++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var ancestor = ancestors[index];
+                    if (!target.IsConnected) { break; }
+                    if (!ancestor.IsConnected || !IsHiddenUntilFound(ancestor)) { continue; }
+                    using var receiver = wrapNode!.InvokeAsFunction(identities[index]) as ScriptObject
+                        ?? throw new InvalidOperationException("Private DOM wrapper lookup failed.");
+                    var status = events!.InvokeAsFunction("beforematch", receiver);
+                    CheckEvents("checkpoint");
+                    if (status is not int code || code != 0)
+                    { throw new InvalidOperationException("Private beforematch dispatch returned an invalid status."); }
+                    dispatched++;
+                    if (!target.IsConnected) { break; }
+                    if (ancestor.IsConnected && IsHiddenUntilFound(ancestor))
+                    {
+                        ExecuteTrustedNativeMutation(
+                            cancellation => ancestor.RemoveAttributeCancellable("hidden", cancellation),
+                            token, checkpoint: false);
+                    }
+                }
+                return dispatched;
+            }, cancellationToken);
+        }
+        catch { poisoned = true; throw; }
+
+        static bool IsHiddenUntilFound(DomElement element)
+        {
+            if (element.GetAttribute("hidden") is not { Length: 11 } value) { return false; }
+            foreach (var character in value)
+            {
+                if (!char.IsAscii(character)) { return false; }
+            }
+            return value.Equals("until-found", StringComparison.OrdinalIgnoreCase);
         }
     }
 

@@ -295,7 +295,8 @@ PageRendering identifies a clicked link by its stable bounded per-document
 target identity (the legacy direct renderer API still validates index plus URL);
 a mismatch or disconnected anchor reports an explicit error without dispatching
 or invalidating. Each document allows at most `StaticPageRenderer.MaxPageEventsPerDocument`
-(1024 combined click, auxclick, focus and blur events). Listener errors, quota/deadline
+(1024 combined click, auxclick, focus, blur and `beforematch` events). Reveal
+preflights the potential ancestor-event count before dispatch. Listener errors, quota/deadline
 failures, and the event bound invalidate the document's host: the browser keeps
 the previous frame and does not navigate, and later link-event dispatches/retained
 repaints of that document fail until explicit reload. After a successful dispatch
@@ -309,6 +310,27 @@ They use `bubbles:false`, `cancelable:false`, and `composed:true`. This browser
 hook does not construct `FocusEvent`, set DOM `activeElement`, provide
 `relatedTarget`, or implement automatic focus management; OS-window focus is
 outside its scope.
+
+## Fragment reveal `beforematch` hook (HDF-014)
+
+Same-document fragment navigation can ask the retained renderer to reveal
+connected `hidden=until-found` ancestors of an existing DOM target. On opted-in
+scripted pages, the renderer dispatches one trusted plain `beforematch` Event
+per still-hidden ancestor, target outward, before removing that ancestor's
+attribute. The event bubbles, is not cancelable, and is not composed. After
+each synchronous dispatch the renderer rechecks target/ancestor connectivity
+and the exact ASCII-case-insensitive keyword; a listener may remove the
+attribute itself or detach the target. Native removals use the trusted mutation
+bridge, so observer and microtask work shares the host task's deadline,
+cancellation and quotas before the retained repaint. Scriptless pages perform
+the bounded native removals without constructing V8. The source is not
+reparsed and page scripts do not rerun.
+
+Only fragment navigation is a reveal trigger. Find-in-page, scroll-to-text,
+general `content-visibility:auto`, automatic load/input events and a persistent
+event loop are not provided. Listener failures invalidate the page host; the
+browser does not publish the candidate frame/history, but synchronous listener
+side effects are not rolled back.
 
 Hosts are disposed when a candidate is replaced or fails, the previous committed
 document is replaced by navigation promotion, and on renderer/tab disposal or
@@ -963,9 +985,9 @@ the empty string; an ASCII-case-insensitive `"until-found"` string stores the
 canonical keyword; other values set an empty attribute. String conversion
 happens after the receiver brand check, and Symbol conversion errors propagate.
 Writes use the same attribute-storage, callback, cancellation and ownership
-limits as other reflected attributes. This does not implement `beforematch`,
-ancestor reveal, or `hidden=until-found` layout; visible until-found content
-still fails explicitly under the existing layout boundary.
+limits as other reflected attributes. HDF-014 adds trusted `beforematch` and
+same-document fragment ancestor reveal on the retained page; the separate
+layout guide documents the narrow `hidden=until-found` layout subset.
 
 The C# DOM also exposes checked `DomElement.ToggleAttribute`. Attribute
 storage now uses an ordered dictionary: replacement preserves position,

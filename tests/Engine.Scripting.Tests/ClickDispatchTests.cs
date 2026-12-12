@@ -73,6 +73,32 @@ public sealed class ClickDispatchTests
     }
 
     [Fact]
+    public void FragmentRevealDispatchesTrustedBeforematchTargetOutwardAndRemovesHiddenStates()
+    {
+        var document = new DomDocument();
+        var html = document.CreateElement("html"); document.AppendChild(html);
+        html.AppendChild(document.CreateElement("head"));
+        var body = document.CreateElement("body"); html.AppendChild(body);
+        var outer = document.CreateElement("div"); outer.SetAttribute("hidden", "until-found"); body.AppendChild(outer);
+        var inner = document.CreateElement("section"); inner.SetAttribute("hidden", "UNTIL-FOUND"); outer.AppendChild(inner);
+        var target = document.CreateElement("p"); inner.AppendChild(target);
+
+        using var host = Host(document);
+        host.ExecuteInitialDocumentBatch(["""
+            let events=[];
+            document.addEventListener('beforematch',e=>events.push(
+                e.target.tagName+':'+e.isTrusted+':'+e.bubbles+':'+e.cancelable+':'+e.composed
+            ));
+            """], Cancellation);
+
+        Assert.Equal(2, host.RevealHiddenUntilFound(target, [inner, outer], Cancellation));
+        Assert.Equal("SECTION:true:true:false:false,DIV:true:true:false:false",
+            host.Evaluate("events.join(',')", Cancellation).Text);
+        Assert.Null(outer.GetAttribute("hidden"));
+        Assert.Null(inner.GetAttribute("hidden"));
+    }
+
+    [Fact]
     public void ListenerFailureAndBudgetsInvalidateTheHost()
     {
         var (document, anchor) = Document();
