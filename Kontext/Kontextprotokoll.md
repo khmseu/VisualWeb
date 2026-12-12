@@ -21994,10 +21994,26 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
   und Formatverifikation bestanden. Direkter Review bestaetigte, dass
   Optionsindizes nur bei identischem geordnetem Optionssnapshot kopiert
   werden; `git diff --check` bestand.
-- Status: Code und Browser-Dokumentation uncommitted. Fuer die Kontextdateien
-  bestehen bereits gestagte KP-775-Aenderungen; KP-776/KP-777 sind zusaetzliche
-  unstaged Updates und muessen getrennt erhalten bleiben.
+- Status bei Dokumentation: Code, Browser-Guide und Kontextupdates wurden im
+  Commit `c4796fd1` zusammen committed und nach `origin/main` gepusht. Danach
+  war der Worktree sauber, Branch divergence 0/0; kein CI wurde geprueft.
 - Quellen: Implementierungsdiff/Testbericht dieser Sitzung;
   [BrowserController.cs](../src/Apps/VisualWeb.Browser/BrowserController.cs);
   [Browser-Shell-Guide](../docs/browser-shell.md);
   [KP-776](#kp-776---select-abgleichsregel-genehmigt).
+
+### KP-778 - Select-Abgleich gepusht; HDF-013-Events offen
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Belegt: Nutzer wies an, staged Dateien zu committen und zu pushen. Commit
+  `c4796fd1` enthaelt Select-Abgleich, Browser-Guide und die Kontextupdates
+  KP-775 bis KP-777; Push nach `origin/main` war erfolgreich. Direkte
+  Folgepruefung: Worktree sauber, Ahead/behind 0/0.
+- Offen: Der naechste HDF-013-Bereich ist script-sichtbarer Live-Control-State
+  und Aktivierungsereignisse/Defaults. Konkrete Reihenfolge fuer click,
+  submit/reset, input/change, preventDefault, Mutationen, Fehler und
+  transactional publication ist nicht vollstaendig spezifiziert. High-level
+  HDF-013-Reihenfolge ist genehmigt; das ist keine Freigabe beliebiger Details.
+- Quelle: aktuelle Nutzeranweisung und direkte Git-Push-/Statusausgabe;
+  [HDF-013](../plans/html-dom-deferred.md);
+  [Browser-Shell-Guide](../docs/browser-shell.md).

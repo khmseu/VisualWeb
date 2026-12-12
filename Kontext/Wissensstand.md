@@ -847,9 +847,14 @@ Der genehmigte Select-Schritt uebernimmt Zustand nur bei unveraenderter
 vollstaendiger Optionsliste, kompatiblen Control-Metadaten/Owner und gleicher
 Multiple-/SelectRows-Konfiguration. Optionsaenderungen setzen den gesamten
 Select-Zustand zurueck; Rect-Aenderungen allein nicht. Dieser Schritt ist
-implementiert und getestet, aber noch nicht committed. Siehe [KP-775](./Kontextprotokoll.md#kp-775---checkable-abgleich-gepusht-select-regel-vorgeschlagen),
+implementiert, getestet und committed. Siehe [KP-775](./Kontextprotokoll.md#kp-775---checkable-abgleich-gepusht-select-regel-vorgeschlagen),
 [KP-776](./Kontextprotokoll.md#kp-776---select-abgleichsregel-genehmigt) und
 [KP-777](./Kontextprotokoll.md#kp-777---select-zustand-konservativ-abgeglichen).
+Select-Abgleich wurde als `c4796fd1` committed/gepusht; Branch war danach
+sauber und synchron (0/0). Fuer diesen Commit wurde kein CI-Ergebnis geprueft.
+Der naechste HDF-013-Bereich ist die Spezifikation und anschliessende
+Umsetzung von script-sichtbarem Control-State sowie Aktivierungsereignissen/
+Defaults; Event-Reihenfolge und Cancellation-Details sind noch offen.
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.
