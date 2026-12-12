@@ -33,6 +33,7 @@ public sealed class StaticPageRenderer : IPageRenderer
         public Dictionary<DomElement, int> FocusTargetIds { get; } =
             new((IEqualityComparer<DomElement>)ReferenceEqualityComparer.Instance);
         public Dictionary<int, DomElement> FocusTargets { get; } = [];
+        public FormControlIdentities ControlIds { get; } = new();
         public int PageEvents { get; set; }
         public string? Failure { get; private set; }
         public int FocusTargetId(DomElement element)
@@ -242,6 +243,8 @@ public sealed class StaticPageRenderer : IPageRenderer
         }
         else
         {
+            if (HasDocument(page.DocumentId))
+            { throw new PageNavigationException("Document identity is already retained; repaint the retained document instead."); }
             if (executeInlineScripts)
             {
                 var (parsed, host, scripts) = InlinePageScripts.ParseAndExecute(page.Html, page.Url,
@@ -448,7 +451,7 @@ public sealed class StaticPageRenderer : IPageRenderer
         var nestedScrollContainers = CollectScrollContainers(layout.Root, scrollContainers, viewport.Width, viewport.Height,
             clampedRootScrollX, clampedRootScroll);
         var (forms, controls) = PageForms.Collect(parsed.Document, styles, page.Url, controlGeometry, labelGeometry, links.Count,
-            layout.ViewportWidth, layout.ViewportHeight, cancellationToken, state.FocusTargetId, effectiveBaseUrl);
+            layout.ViewportWidth, layout.ViewportHeight, cancellationToken, state.FocusTargetId, state.ControlIds.Get, effectiveBaseUrl);
         var title = executeInlineScripts ? parsed.Document.Title
             : parsed.Document.Descendants().OfType<DomElement>().FirstOrDefault(e => e.LocalName == "title")?.TextContent;
         var status = $"Response {page.StatusCode}; HTML diagnostics: {parsed.Errors.Count}. " + string.Join(" ", page.Diagnostics);

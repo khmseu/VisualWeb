@@ -4,6 +4,7 @@
     <AssemblyName>VisualWeb.PageRendering</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="VisualWeb.Browser.Tests" />
     <ProjectReference Include="../../Engine/Engine.Content/Engine.Content.csproj" />
     <ProjectReference Include="../../Engine/Engine.Scripting/Engine.Scripting.csproj" />
     <ProjectReference Include="../../Core/Core.Url/Core.Url.csproj" />

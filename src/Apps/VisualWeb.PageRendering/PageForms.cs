@@ -29,9 +29,11 @@ internal static class PageForms
         CssStyleResult styles, BrowserUrl url, IReadOnlyDictionary<DomElement, (PageLinkRect Rect, int BeforeLink)> geometry,
         IReadOnlyDictionary<DomElement, IReadOnlyList<PageLinkRect>> labelGeometry, int linkCount,
         double width, double height, CancellationToken cancellationToken, Func<DomElement, int> focusTargetId,
+        Func<DomElement, int> controlId,
         BrowserUrl? baseUrlOverride = null)
     {
         ArgumentNullException.ThrowIfNull(focusTargetId);
+        ArgumentNullException.ThrowIfNull(controlId);
         var formIndex = new Dictionary<DomElement, int>();
         var errors = new List<string?>();
         var actions = new List<string>();
@@ -192,6 +194,7 @@ internal static class PageForms
             controls.Add(control with
             {
                 Dirname = dirname,
+                ControlId = controlId(element),
                 TabIndex = PageTabIndex.Parse(element.GetAttribute("tabindex")),
                 FocusTargetId = control.Rect is not null && control.Kind != "hidden" && !control.Disabled
                     ? focusTargetId(element) : 0,

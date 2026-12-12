@@ -21746,7 +21746,7 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Quellen: Implementierung und Arbeitsdiff; [HDF-014](../plans/html-dom-deferred.md);
   [HTML/DOM guide](../docs/html-dom.md); [CSS guide](../docs/css.md);
   [layout guide](../docs/text-layout.md); [browser shell](../docs/browser-shell.md);
-  [scripting guide](../docs/scripting.md); [protocol v52](../docs/renderer-processes.md#private-stream-protocol-v52);
+  [scripting guide](../docs/scripting.md); [aktueller Protocol-Guide](../docs/renderer-processes.md#private-stream-protocol-v53);
   fokussierte Testausgaben aus der aktuellen Arbeitssitzung.
 
 ### KP-758 - Frame-Fragment-Increment gepusht, neues Increment auswaehlen
@@ -21797,3 +21797,41 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [BrowserController.cs](../src/Apps/VisualWeb.Browser/BrowserController.cs);
   [PageForms.cs](../src/Apps/VisualWeb.PageRendering/PageForms.cs);
   [RendererProtocol.cs](../src/Ipc/Ipc.Contracts/RendererProtocol.cs).
+
+### KP-769 - HDF-013-Sequenz genehmigt
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Nutzerentscheidung: „approved“ genehmigt die zuvor vorgeschlagene
+  Reihenfolge: stabile Identitaeten fuer alle Formularcontrols, browserseitiger
+  Wertabgleich nach DOM-Aenderungen, anschliessend script-sichtbarer Zustand
+  und Aktivierungsereignisse. Diese Zustimmung ersetzt den offenen
+  Genehmigungsstatus in KP-768.
+- Status: Phase 1 wird begonnen. Der genaue Abgleich bei Typ-, Options- und
+  Ownerwechsel sowie die Semantik der spaeteren Events bleiben zu spezifizieren;
+  Zustimmung zur Reihenfolge ist kein Implementierungs- oder Testnachweis.
+- Quellen: aktuelle Nutzerantwort; [KP-768](#kp-768---hdf-014-gepusht-und-hdf-013-fortsetzung-vorgeschlagen);
+  [HDF-013](../plans/html-dom-deferred.md).
+
+### KP-770 - HDF-013 Kontrollidentitaeten implementiert
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Belegt: Phase 1 fuegt begrenzte, dokumentlokale und nicht recycelte
+  Kontrollidentitaeten fuer ausgegebene Form Controls hinzu, unabhaengig von
+  Fokusierbarkeit. Retained Repaint, Umordnung und Wiedereinfuegen behalten
+  die Identitaet; IPC v53 prueft Pflichtfeld, Bereich und Eindeutigkeit.
+  Schwache Schluessel verhindern, dass allein die Identitaetstabelle entfernte
+  Teilbaeume festhaelt. Wertabgleich und neue Form Events sind nicht enthalten.
+- Review: Eine zunaechst starke Identitaetstabelle wurde wegen moeglicher
+  Speicherbindung entfernter Teilbaeume durch eine schwache Tabelle mit
+  monotonem Lifetime-Zaehler ersetzt; ein GC-Regressionstest deckt dies ab.
+- Validierung: Build und Formatpruefung bestanden; Browser- und IPC-Tests
+  bestanden laut Implementierungsbericht. Ein erster kompletter Testlauf hatte
+  einen Fokuslistener-Timeout, dessen isolierte Wiederholung bestand; der
+  anschliessende komplette `dotnet test VisualWeb.slnx --no-build` bestand.
+  Seine Ausgabe meldete zwei uebersprungene CPU-Pressure-Faelle.
+- Status: noch uncommitted; vor Phase 2 sind die Abgleichsregeln fuer Typ-,
+  Options- und Ownerwechsel zu spezifizieren.
+- Quellen: Arbeitsdiff; Testausgaben dieser Sitzung;
+  [FormControlIdentities.cs](../src/Apps/VisualWeb.PageRendering/FormControlIdentities.cs);
+  [RendererProtocol.cs](../src/Ipc/Ipc.Contracts/RendererProtocol.cs);
+  [KP-769](#kp-769---hdf-013-sequenz-genehmigt).

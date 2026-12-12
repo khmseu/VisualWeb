@@ -337,6 +337,11 @@ links, CSS link decoration and general page mouse/keyboard events remain deferre
 [following hyperlinks](https://html.spec.whatwg.org/multipage/links.html#following-hyperlinks)
 (cached standard ID `html`), not a full DOM event/default-action implementation.
 
+Supported form snapshots carry stable, bounded document-scoped control identities
+independently of focusability, including hidden, disabled and offscreen controls.
+These identities do not yet preserve browser-owned edits across retained DOM
+mutations or implement additional form events.
+
 Before the development shell sends a page-initiated link/form request or a
 typed HTTP(S) address-bar request to an origin different from the committed
 document, it displays a confirmation. If no document is committed, every typed

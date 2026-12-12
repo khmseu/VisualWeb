@@ -155,6 +155,10 @@ public sealed record PageFormControl(
     [property: JsonRequired] double? Step,
     [property: JsonRequired] bool StepAny)
 {
+    /// <summary>Opaque, non-recycled identity within the owning document, independent of focusability.</summary>
+    [JsonRequired]
+    public int ControlId { get; init; }
+
     /// <summary>Opaque per-document identity for an eligible renderer-local focus target; zero means not focusable.</summary>
     [JsonRequired]
     public int FocusTargetId { get; init; }
@@ -579,7 +583,7 @@ public static class RendererProtocol
     private const string ClickEventType = "click";
     private const string AuxClickEventType = "auxclick";
 
-    public const int Version = 52;
+    public const int Version = 53;
     public const double MaxScrollHeight = 10_000_000;
     public const int MaxHeaderBytes = 32 * 1024 * 1024;
     public const int MaxPixels = 4_194_304;
@@ -595,6 +599,8 @@ public static class RendererProtocol
     public const int MaxLinkMetadataBytes = 1024 * 1024;
     public const int MaxForms = 256;
     public const int MaxFormControls = 1024;
+    /// <summary>Maximum distinct form-control identities allocated over one retained document's lifetime.</summary>
+    public const int MaxFormControlIdsPerDocument = 4096;
     public const int MaxFocusTargetIdsPerDocument = MaxLinkTargets + MaxFormControls;
     public const int MaxFormLabelTargets = 4096;
     public const int MaxFormLabelRects = 4096;
@@ -915,6 +921,13 @@ public static class RendererProtocol
     {
         if (forms is null || controls is null || forms.Count > MaxForms || controls.Count > MaxFormControls)
         { throw new IpcProtocolException("Invalid renderer form metadata collection or count."); }
+        var controlIds = new HashSet<int>();
+        foreach (var control in controls)
+        {
+            if (control is null || control.ControlId is < 1 or > MaxFormControlIdsPerDocument
+                || !controlIds.Add(control.ControlId))
+            { throw new IpcProtocolException("Invalid or duplicate renderer form-control identity."); }
+        }
         foreach (var form in forms)
         {
             if (form is null || form.Action is null || form.Action.Length > MaxTextCharacters

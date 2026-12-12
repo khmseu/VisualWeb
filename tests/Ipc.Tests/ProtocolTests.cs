@@ -86,7 +86,8 @@ public sealed class ProtocolTests
     [Fact]
     public void ScrollFieldsRoundTripAndRemainScopedToTheirMessageKinds()
     {
-        Assert.Equal(52, RendererProtocol.Version);
+        Assert.Equal(53, RendererProtocol.Version);
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 52 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 50 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 47 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(new() { Kind = "hello", Version = 47 }, 0));
@@ -190,11 +191,11 @@ public sealed class ProtocolTests
         Forms = [new("https://example.com/search?old#frag", null), new("", "Unsupported form method: post.")],
         FormControls =
         [
-            new(0, "text", "q", "café", "", null, false, false, true, 2, 10, 0, new(0, 0, 2, 1), false, null, null, null, false) { FocusTargetId = 2 },
-            new(0, "hidden", "h", "v", "", null, false, false, false, -1, -1, 0, null, false, null, null, null, false),
-            new(0, "submit", "go", "", "Submit", null, false, false, false, -1, -1, 1, new(0, 1, 2, 1), false, null, null, null, false) { FocusTargetId = 3 },
-            new(1, "button", "", "", "", null, true, false, false, -1, -1, 1, null, false, null, null, null, false),
-            new(-1, "search", "", "", "", null, false, true, false, -1, -1, 1, null, false, null, null, null, false)
+            new(0, "text", "q", "café", "", null, false, false, true, 2, 10, 0, new(0, 0, 2, 1), false, null, null, null, false) { FocusTargetId = 2, ControlId = 1 },
+            new(0, "hidden", "h", "v", "", null, false, false, false, -1, -1, 0, null, false, null, null, null, false) { ControlId = 2 },
+            new(0, "submit", "go", "", "Submit", null, false, false, false, -1, -1, 1, new(0, 1, 2, 1), false, null, null, null, false) { FocusTargetId = 3, ControlId = 3 },
+            new(1, "button", "", "", "", null, true, false, false, -1, -1, 1, null, false, null, null, null, false) { ControlId = 4 },
+            new(-1, "search", "", "", "", null, false, true, false, -1, -1, 1, null, false, null, null, null, false) { ControlId = 5 }
         ]
     };
 
@@ -328,9 +329,9 @@ public sealed class ProtocolTests
             Dirname = new string('d', RendererProtocol.MaxTextCharacters)
         };
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.ValidateForms(FormFrame.Forms,
-            Enumerable.Repeat(control, 128).ToArray(), 1, 2, 2));
+            Enumerable.Range(1, 128).Select(id => control with { ControlId = id }).ToArray(), 1, 2, 2));
         RendererProtocol.ValidateForms(FormFrame.Forms,
-            Enumerable.Repeat(control with { Dirname = null }, 128).ToArray(), 1, 2, 2);
+            Enumerable.Range(1, 128).Select(id => control with { Dirname = null, ControlId = id }).ToArray(), 1, 2, 2);
     }
 
     [Fact]
@@ -752,11 +753,11 @@ public sealed class ProtocolTests
         var control = FormFrame.FormControls![0] with
         { Rect = null, FocusTargetId = 0, Name = new string('n', 8192), Value = "" };
         RendererProtocol.Validate(FormFrame with { Forms = Enumerable.Repeat(form, 256).ToArray() }, 16);
-        RendererProtocol.Validate(FormFrame with { FormControls = Enumerable.Repeat(control, 100).ToArray() }, 16);
+        RendererProtocol.Validate(FormFrame with { FormControls = Enumerable.Range(1, 100).Select(id => control with { ControlId = id }).ToArray() }, 16);
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(FormFrame with
-        { FormControls = Enumerable.Repeat(control with { Value = new string('v', 8192) }, 70).ToArray() }, 16));
+        { FormControls = Enumerable.Range(1, 70).Select(id => control with { ControlId = id, Value = new string('v', 8192) }).ToArray() }, 16));
         RendererProtocol.Validate(FormFrame with
-        { FormControls = Enumerable.Repeat(FormFrame.FormControls[1] with { Name = "" }, 1024).ToArray() }, 16);
+        { FormControls = Enumerable.Range(1, 1024).Select(id => FormFrame.FormControls[1] with { Name = "", ControlId = id }).ToArray() }, 16);
     }
 
     [Theory]
@@ -929,7 +930,7 @@ public sealed class ProtocolTests
     public void EffectiveBaseFieldIsRequiredOnlyForFrameReplies()
     {
         var hello = JsonSerializer.Deserialize<RendererMessage>(
-            """{"Version":52,"Kind":"hello","Id":0}""")!;
+            """{"Version":53,"Kind":"hello","Id":0}""")!;
         RendererProtocol.Validate(hello, 0);
 
         var json = JsonNode.Parse(JsonSerializer.Serialize(LinkFrame))!.AsObject();
@@ -941,7 +942,7 @@ public sealed class ProtocolTests
     [Fact]
     public void GroupedLinkRectsAreRequiredBoundedAndDataOnly()
     {
-        Assert.Equal(52, RendererProtocol.Version);
+        Assert.Equal(53, RendererProtocol.Version);
         Assert.Equal(64, RendererProtocol.MaxLinkRects);
         var link = LinkFrame.LinkTargets![0];
         var rect = link.Rects[0];
@@ -1193,6 +1194,23 @@ public sealed class ProtocolTests
         { FormControls = [FormFrame.FormControls![0] with { Rect = null }] }, 16));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(LinkFrame with
         { LinkTargets = [link with { FocusTargetId = 0 }] }, 16));
+    }
+
+    [Fact]
+    public void FormControlIdentitiesAreRequiredBoundedAndUnique()
+    {
+        var control = FormFrame.FormControls![0];
+        var json = JsonNode.Parse(JsonSerializer.Serialize(control))!.AsObject();
+        Assert.True(json.ContainsKey(nameof(PageFormControl.ControlId)));
+        json.Remove(nameof(PageFormControl.ControlId));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<PageFormControl>(json.ToJsonString()));
+        foreach (var id in new[] { -1, 0, RendererProtocol.MaxFormControlIdsPerDocument + 1 })
+        {
+            Assert.Throws<IpcProtocolException>(() => RendererProtocol.ValidateForms(
+                FormFrame.Forms, [control with { ControlId = id }], 1, 2, 2));
+        }
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.ValidateForms(
+            FormFrame.Forms, [control, control with { Rect = null, FocusTargetId = 0 }], 1, 2, 2));
     }
     private static RendererMessage Request => new()
     {

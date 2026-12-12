@@ -95,7 +95,13 @@ strictly scoped focus/blur requests; IPC v50 carries inherited about-base input
 and renderer-computed document-base output as bounded URL strings; no DOM
 handles cross the channel. IPC v51 adds a type=button click discriminator;
 v52 adds retained fragment-reveal requests carrying only document/fragment
-identity and viewport data. `hidden=until-found` reveal is limited to
+identity and viewport data. IPC v53 adds a distinct stable, bounded per-document
+identity for every emitted form control, including hidden, disabled and offscreen
+controls. Identities survive retained reordering and removal/reinsertion, are not
+recycled, and fail explicitly at 4,096 distinct controls per document. Weak keys
+do not retain otherwise unreachable detached controls or their subtrees; garbage
+collection does not restore identity capacity. They do
+not reconcile browser values or add form events. `hidden=until-found` reveal is limited to
 same-document fragment navigation and shares the bounded `beforematch` event
 budget with other trusted page events.
 `_blank` opens a new tab; `_self`,

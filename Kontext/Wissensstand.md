@@ -826,10 +826,13 @@ CI-Fehler MD056 in
 `plans/html-dom-deferred.md` wurde durch die fehlende HDF-002-Zelle behoben
 und Commit `f382072c` gepusht; dessen Linux-Workflow bestand. Q-042 ist durch die Cache-/Guide-
 Ergaenzungen und den implementierten Layout-Subset beantwortet.
-Naechster Vorschlag: HDF-013 zuerst mit einer begrenzten, renderer-lokalen
-Kontrollidentitaet und anschliessendem sicherem Abgleich shell-eigener Werte
-beginnen; Event- und Default-Pipeline folgt danach. Die Detailphasen und
-Konfliktregeln sind noch nicht genehmigt; keine Implementierung daraus ableiten.
+HDF-013-Folge ist grundsaetzlich genehmigt: zuerst begrenzte, renderer-lokale
+Kontrollidentitaeten, danach sicherer Abgleich shell-eigener Werte, zuletzt
+Script-State und Aktivierungsereignisse. Konkrete
+Konfliktregeln fuer Typ-, Options- und Ownerwechsel bleiben fuer Phase 2 zu
+spezifizieren. Phase 1 ist implementiert und geprueft, aber noch nicht
+committed oder gepusht; Einzelheiten und Testgrenzen stehen in
+[KP-770](./Kontextprotokoll.md#kp-770---hdf-013-kontrollidentitaeten-implementiert).
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.

@@ -1,4 +1,7 @@
+using System.Runtime.CompilerServices;
 using VisualWeb.Core.Url;
+using VisualWeb.Engine.Dom;
+using VisualWeb.Ipc.Contracts;
 using Xunit;
 
 namespace VisualWeb.Browser.Tests;
@@ -13,6 +16,116 @@ public sealed class ButtonClickEventTests
         ? new ProcessPageRenderer(RendererPath, FontPath, executeInlineScripts: scripts)
         : new StaticPageRenderer(FontPath, 100000, scripts);
     private static LoadedPage Document(string html) => new(BrowserUrl.Parse("https://example.com/start"), html, 200, []);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ControlIdentitiesSurviveReorderRemovalAndFocusabilityChanges(bool process)
+    {
+        using var renderer = Renderer(process, true);
+        var document = Document("""
+            <!doctype html><style>*{margin:0} input,button{display:block}</style>
+            <form id=f><input id=a name=a><input id=b name=b type=hidden>
+            <input id=c name=c disabled><input id=d name=d style="display:none">
+            <button id=go type=button>Go</button><div style="height:400px"></div><input name=z></form>
+            <script>
+            const f=document.getElementById('f'), a=document.getElementById('a'),
+                  b=document.getElementById('b'), c=document.getElementById('c');
+            let n=0;
+            document.getElementById('go').addEventListener('click',()=>{
+                if(n++===0){f.appendChild(a); b.setAttribute('type','text'); c.removeAttribute('disabled');}
+                else if(n===2){a.remove(); const e=document.createElement('input'); e.setAttribute('name','e'); f.appendChild(e);}
+                else {f.appendChild(a);}
+            });
+            </script>
+            """);
+        var first = await renderer.RenderAsync(document, Viewport, Cancellation);
+        renderer.CommitDocument(document.DocumentId);
+        await Assert.ThrowsAsync<PageNavigationException>(async () =>
+            await renderer.RenderAsync(document, Viewport, Cancellation));
+        var ids = first.FormControls.ToDictionary(c => c.Name, c => c.ControlId);
+        Assert.All(ids.Values, id => Assert.InRange(id, 1, int.MaxValue));
+        Assert.Equal(ids.Count, ids.Values.Distinct().Count());
+        Assert.All(first.FormControls.Where(c => c.Name is "b" or "c" or "d" or "z"), c => Assert.Equal(0, c.FocusTargetId));
+        var scrolled = await renderer.RenderRetainedAsync(document, Viewport with { ScrollY = 400 }, Cancellation);
+        Assert.Equal(ids["z"], scrolled.FormControls.Single(c => c.Name == "z").ControlId);
+        Assert.True(scrolled.FormControls.Single(c => c.Name == "z").FocusTargetId > 0);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await renderer.RenderRetainedAsync(document, Viewport, cancelled.Token));
+        first = await renderer.RenderRetainedAsync(document, Viewport, Cancellation);
+        var button = first.FormControls.Single(c => c.Kind == "inert").FocusTargetId;
+        await renderer.DispatchButtonClickAsync(document.DocumentId, button, Cancellation);
+        var second = await renderer.RenderRetainedAsync(document, Viewport, Cancellation);
+        foreach (var control in second.FormControls) { Assert.Equal(ids[control.Name], control.ControlId); }
+        await renderer.DispatchButtonClickAsync(document.DocumentId, button, Cancellation);
+        var third = await renderer.RenderRetainedAsync(document, Viewport, Cancellation);
+        Assert.DoesNotContain(third.FormControls, c => c.Name == "a");
+        Assert.DoesNotContain(third.FormControls.Single(c => c.Name == "e").ControlId, ids.Values);
+        await renderer.DispatchButtonClickAsync(document.DocumentId, button, Cancellation);
+        var fourth = await renderer.RenderRetainedAsync(document, Viewport, Cancellation);
+        Assert.Equal(ids["a"], fourth.FormControls.Single(c => c.Name == "a").ControlId);
+        var newDocument = Document("<!doctype html><input name=new>");
+        var fresh = await renderer.RenderAsync(newDocument, Viewport, Cancellation);
+        Assert.Equal(1, Assert.Single(fresh.FormControls).ControlId);
+    }
+
+    [Fact]
+    public void ControlIdentityLifetimeLimitFailsWithoutRecycling()
+    {
+        var ids = new FormControlIdentities();
+        var document = new DomDocument();
+        var first = document.CreateElement("input");
+        Assert.Equal(1, ids.Get(first));
+        for (var i = 2; i <= RendererProtocol.MaxFormControlIdsPerDocument; i++)
+        {
+            Assert.Equal(i, ids.Get(document.CreateElement("input")));
+        }
+        Assert.Equal(1, ids.Get(first));
+        var exception = Assert.Throws<PageNavigationException>(() => ids.Get(document.CreateElement("input")));
+        Assert.Contains("identity limit", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ControlIdentitiesDoNotRetainDetachedSubtreesOrRecycleCollectedIds()
+    {
+        var ids = new FormControlIdentities();
+        var document = new DomDocument();
+        var retained = document.CreateElement("input");
+        Assert.Equal(1, ids.Get(retained));
+        var (control, descendant) = AbandonControlSubtree(ids, document);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(control.TryGetTarget(out _));
+        Assert.False(descendant.TryGetTarget(out _));
+        Assert.Equal(1, ids.Get(retained));
+        Assert.Equal(3, ids.Get(document.CreateElement("input")));
+        for (var id = 4; id <= RendererProtocol.MaxFormControlIdsPerDocument; id++)
+        {
+            Assert.Equal(id, ids.Get(document.CreateElement("input")));
+        }
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.Equal(1, ids.Get(retained));
+        Assert.Throws<PageNavigationException>(() => ids.Get(document.CreateElement("input")));
+        GC.KeepAlive(retained);
+        GC.KeepAlive(ids);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference<DomElement> Control, WeakReference<DomElement> Descendant) AbandonControlSubtree(
+        FormControlIdentities ids, DomDocument document)
+    {
+        var control = document.CreateElement("textarea");
+        var descendant = document.CreateElement("span");
+        control.AppendChild(descendant);
+        Assert.Equal(2, ids.Get(control));
+        return (new(control), new(descendant));
+    }
 
     [Theory]
     [InlineData(false, false)]

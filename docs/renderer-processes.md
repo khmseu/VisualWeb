@@ -82,7 +82,7 @@ explicit development opt-outs. Controls and page support are unchanged; see the
 The worker's main thread performs native rendering and font disposal.
 Browser-side chrome remains a separate main-thread native owner.
 
-## Private stream protocol v52
+## Private stream protocol v53
 
 Each tab has its own inherited stdin/stdout pipe pair. There is no public
 socket, shared multiplexed channel or page-selected endpoint. Stdout carries
@@ -111,7 +111,7 @@ UTF-8 JSON metadata follows, then optional raw tightly packed opaque BGRA.
 
 | Bound                                                            |                                                     Value |
 | ---------------------------------------------------------------- | --------------------------------------------------------: |
-| Protocol version                                                 |           52, explicitly present; v1 through v51 rejected |
+| Protocol version                                                 |           53, explicitly present; v1 through v52 rejected |
 | Metadata bytes                                                   |                                                    32 MiB |
 | JSON nesting                                                     |                                                        16 |
 | Decoded HTML UTF-16 characters                                   |                                                      4 Mi |
@@ -127,6 +127,7 @@ UTF-8 JSON metadata follows, then optional raw tightly packed opaque BGRA.
 | Absolute destination URL                                         |                               8192 UTF-16 characters each |
 | Serialized link metadata                                         |                                    1 MiB UTF-8 JSON total |
 | Unique focus-target identities per frame                         |                                              at most 5120 |
+| Distinct form-control identities per document lifetime           |                                                      4096 |
 | Forms / form controls / select options / label targets per frame |                                  256 / 1024 / 1024 / 4096 |
 | Associated-label rectangles per control / frame                  |                                                 64 / 4096 |
 | Form action, control name/value/label and option value/label     |                               8192 UTF-16 characters each |
@@ -211,6 +212,15 @@ dispatches any supported `beforematch` events and repaints without reparsing or
 rerunning scripts. It carries no HTML, DOM handles, or V8 values; ordinary
 render replies return the resulting frame and bounded fragment metadata.
 
+Version 53 adds required, positive `ControlId` values for every emitted supported
+form control. IDs are unique per frame, scoped to the owning document, stable
+across retained repaint and reorder, and never recycled during that document's
+lifetime. Hidden, disabled and offscreen controls also have IDs. Exhausting the
+4,096-identity lifetime limit fails rendering explicitly. The IDs are separate
+from focus targets and do not enable browser-value reconciliation. A fresh parse
+cannot reuse a currently retained document GUID; retained repaints must reuse the
+existing document.
+
 Forms require `OpenInNewTab` and nullable `TargetError`, separate from other form
 errors so a selected submitter can override the form/base target. Controls require
 nullable `FormTargetOpenInNewTab` (null inherits, false selects current tab, true
@@ -258,7 +268,7 @@ either an absolute serialized `http`/`https`/`file`/`data` action with a null
 error, or an empty action plus a nonempty renderer diagnostic for an
 unsupported form (method/enctype/target/accept-charset/base/control
 cases). A control is `{Form, Kind, Name, Value, Label, Pattern, Disabled, ReadOnly,
-Required, MinLength, MaxLength, BeforeLink, Rect, FocusTargetId, Checked, Minimum, Maximum, Step,
+Required, MinLength, MaxLength, BeforeLink, Rect, ControlId, FocusTargetId, Checked, Minimum, Maximum, Step,
 StepAny}` with kind `text`/`search`/`email`/`tel`/`url`/`date`/`time`/`month`/`week`/`number`/`range`/`checkbox`/`radio`/`textarea`/`hidden`/`submit`/`reset`/`button`/`inert`, a form index or -1, a label for submit/reset/inert controls and button text, `Pattern` null when absent, `Checked` true only for a checked checkbox or radio; finite number/range-only `Minimum` and `Maximum` (null for number unless specified; required for range), positive `Step` (default 1, or null when `StepAny`); `StepAny` disables grid validation; range values are serialized finite, clamped and step-aligned. A `date` value, when nonempty, must use bounded `YYYY-MM-DD` Gregorian syntax for years 0001–9999; a `time` value, when nonempty, must use strict `HH:mm`, `HH:mm:ss` or `HH:mm:ss.fraction` syntax (one to three fractional digits, no leap second); a `month` value, when nonempty, must use a positive year with at least four ASCII digits and a month from `01` through `12`; a `week` value, when nonempty, must use a positive year with at least four ASCII digits, `-W`, and a valid ISO week number (including 53 only in 53-week years). A `select` control also carries a required `Options` array of `{Value, Label, Disabled, Selected}` records; only one option can be selected, its value must match the control value, and aggregate option count is bounded. `MinLength` and `MaxLength` -1
 when absent, and `BeforeLink` in `[0, LinkTargets.Count]` giving merged
 tree-order traversal against link groups. Visible controls carry one

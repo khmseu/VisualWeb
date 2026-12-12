@@ -1,6 +1,6 @@
 # Ipc.Contracts
 
-Version-52 data-only hello/render/frame/error messages, confirmed sandbox
+Version-53 data-only hello/render/frame/error messages, confirmed sandbox
 profile handshake and exact
 viewport/text/frame budgets. No DOM, V8, native handles or broker capabilities.
 Each private channel serves one tab with monotonically increasing request IDs.
@@ -29,7 +29,7 @@ and error are mutually exclusive and restricted to submit buttons. Target errors
 remain separate from other form errors.
 
 These are internal contracts, not a web standard. See the
-[private stream protocol and wire-format limits](../../../docs/renderer-processes.md#private-stream-protocol-v52).
+[private stream protocol and wire-format limits](../../../docs/renderer-processes.md#private-stream-protocol-v53).
 Every control requires nullable `Dirname` metadata. Non-null names must be
 nonempty, at most 8192 UTF-16 code units, and restricted to text/search/email/tel/url/password
 or textarea; their JSON counts toward the aggregate form budget. The renderer
@@ -66,4 +66,8 @@ The browser and worker validate identity uniqueness and the aggregate target
 limit. Version 51 adds a button-click discriminator requiring a nonzero target ID,
 without link URL or index. Version 52 adds a data-only retained `reveal` request
 with a committed document ID, decoded fragment ID, and bounded viewport/scroll
-values. See the [protocol limits](../../../docs/renderer-processes.md#private-stream-protocol-v52).
+values. Version 53 requires a unique positive document-scoped `ControlId` for
+each emitted form control, independent of focusability. IDs remain stable over
+retained repaints and are never recycled within the bounded document lifetime.
+They do not reconcile browser-owned edits. See the
+[protocol limits](../../../docs/renderer-processes.md#private-stream-protocol-v53).
