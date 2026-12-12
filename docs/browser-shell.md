@@ -344,7 +344,15 @@ and textarea editors and dirty flags follow surviving control identities when
 their non-geometric metadata and form-owner index are unchanged. Owned controls
 also require unchanged form snapshots. Textarea selection follows its editor;
 cached visual lines and scroll position survive only unchanged visible dimensions.
-Dropped or incompatible controls reset, as do all controls on a new document.
+Checkbox checked and explicit unchecked overrides also follow identity only when
+kind, all non-geometric metadata and defaults, owner index, and (for owned
+controls) the full form snapshots remain unchanged. Radio overrides migrate
+only as a whole group: its complete old and new identity sets must match and
+every member must satisfy the same compatibility and owner-snapshot checks.
+Changes to membership, name, owner, default, kind or other metadata reset the
+affected group, rather than transferring a partial selection. Unnamed radios
+are independent groups. Dropped, new or incompatible controls reset, as do all
+controls on a new document; failed or canceled repaints publish no migration.
 Form-owner identities are not exposed, so identical owner snapshots cannot
 distinguish every form replacement or reorder. Other control types keep the
 existing conservative reset behavior on changed snapshots. This does not add

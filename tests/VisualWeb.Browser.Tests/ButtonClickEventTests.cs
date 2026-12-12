@@ -20,6 +20,258 @@ public sealed class ButtonClickEventTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ReorderedCheckablesKeepCheckedAndUncheckedOverrides(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input id=a name=a type=checkbox><input id=b name=b type=checkbox checked>
+            <input id=r1 name=group type=radio checked><input id=r2 name=group type=radio>
+            <button id=go type=button>Go</button></form>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                const f=document.getElementById('f');
+                for(const id of ['r2','b','r1','a']) f.appendChild(document.getElementById(id));
+                document.title='changed';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var initial = controller.Page(tab.Id)!.FormControls;
+        var originalIds = new Dictionary<string, int>
+        {
+            ["a"] = initial[0].ControlId,
+            ["b"] = initial[1].ControlId,
+            ["r1"] = initial[2].ControlId,
+            ["r2"] = initial[3].ControlId
+        };
+        foreach (var index in new[] { 0, 1, 3 })
+        {
+            Assert.True(controller.FocusControl(tab.Id, index));
+            Assert.True(controller.ToggleFocusedCheckable(tab.Id));
+        }
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "changed" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        var controls = controller.Page(tab.Id)!.FormControls;
+        bool Checked(string id) => controller.FormControlChecked(tab.Id,
+            controls.ToList().FindIndex(c => c.ControlId == originalIds[id]));
+        Assert.True(Checked("a"));
+        Assert.False(Checked("b"));
+        Assert.False(Checked("r1"));
+        Assert.True(Checked("r2"));
+    }
+
+    [Theory]
+    [InlineData(false, "add")]
+    [InlineData(true, "add")]
+    [InlineData(false, "remove")]
+    [InlineData(true, "remove")]
+    [InlineData(false, "rename")]
+    [InlineData(true, "rename")]
+    [InlineData(false, "default")]
+    [InlineData(true, "default")]
+    [InlineData(false, "type")]
+    [InlineData(true, "type")]
+    [InlineData(false, "owner")]
+    [InlineData(true, "owner")]
+    [InlineData(false, "form")]
+    [InlineData(true, "form")]
+    [InlineData(false, "replace")]
+    [InlineData(true, "replace")]
+    public void ChangedRadioGroupsResetWithoutTransferringOverrides(bool process, string mutation)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document($$"""
+            <!doctype html><title>Start</title><style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input id=a name=g type=radio checked><input id=b name=g type=radio>
+            <button id=go type=button>Go</button></form><form id=other></form>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                const a=document.getElementById('a'), b=document.getElementById('b'), f=document.getElementById('f');
+                const change='{{mutation}}';
+                if(change==='add') { const c=document.createElement('input'); c.setAttribute('type','radio'); c.setAttribute('name','g'); f.appendChild(c); }
+                if(change==='remove') b.remove();
+                if(change==='rename') b.setAttribute('name','other');
+                if(change==='default') b.setAttribute('checked','');
+                if(change==='type') b.setAttribute('type','checkbox');
+                if(change==='owner') document.getElementById('other').appendChild(b);
+                if(change==='form') f.setAttribute('action','/changed');
+                if(change==='replace') { b.remove(); const c=document.createElement('input'); c.setAttribute('type','radio'); c.setAttribute('name','g'); f.appendChild(c); }
+                document.title='changed';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 1));
+        Assert.True(controller.ToggleFocusedCheckable(tab.Id));
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "changed" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        var controls = controller.Page(tab.Id)!.FormControls;
+        for (var index = 0; index < controls.Count; index++)
+        {
+            if (controls[index].Kind is "radio" or "checkbox")
+            { Assert.Equal(controls[index].Checked, controller.FormControlChecked(tab.Id, index)); }
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "default")]
+    [InlineData(true, "default")]
+    [InlineData(false, "type")]
+    [InlineData(true, "type")]
+    [InlineData(false, "value")]
+    [InlineData(true, "value")]
+    [InlineData(false, "owner")]
+    [InlineData(true, "owner")]
+    [InlineData(false, "form")]
+    [InlineData(true, "form")]
+    [InlineData(false, "replace")]
+    [InlineData(true, "replace")]
+    public void IncompatibleCheckboxResetsWithoutLeakingToReplacement(bool process, string mutation)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document($$"""
+            <!doctype html><title>Start</title><style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input id=a name=a type=checkbox><button id=go type=button>Go</button></form><form id=other></form>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                const a=document.getElementById('a'), f=document.getElementById('f'), change='{{mutation}}';
+                if(change==='default') a.setAttribute('checked','');
+                if(change==='type') a.setAttribute('type','radio');
+                if(change==='value') a.setAttribute('value','changed');
+                if(change==='owner') document.getElementById('other').appendChild(a);
+                if(change==='form') f.setAttribute('action','/changed');
+                if(change==='replace') { a.remove(); const c=document.createElement('input'); c.setAttribute('type','checkbox'); c.setAttribute('name','a'); f.appendChild(c); }
+                document.title='changed';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        Assert.True(controller.ToggleFocusedCheckable(tab.Id));
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "changed" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        var controls = controller.Page(tab.Id)!.FormControls;
+        var index = controls.ToList().FindIndex(c => c.Name == "a");
+        Assert.True(index >= 0);
+        Assert.Equal(controls[index].Checked, controller.FormControlChecked(tab.Id, index));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void FocusAndFragmentRepaintsReconcileCheckables(bool process, bool fragment)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input{display:block;height:20px}</style>
+            <a href="#target">Jump</a><div id=box><input id=a name=a type=checkbox><input name=b type=checkbox></div>
+            <input id=trigger name=trigger><section hidden=until-found><span id=target>Target</span></section>
+            <script>
+            function move(){ document.getElementById('box').appendChild(document.getElementById('a')); document.title='changed'; }
+            document.getElementById('trigger').addEventListener('focus',move);
+            document.addEventListener('beforematch',move);
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        Assert.True(controller.ToggleFocusedCheckable(tab.Id));
+        if (fragment)
+        {
+            controller.FocusLink(tab.Id, 0);
+            Assert.True(controller.ActivateFocusedLink(tab.Id, Viewport));
+        }
+        else
+        {
+            controller.FocusPage(tab.Id);
+            Assert.True(controller.FocusControl(tab.Id, 2));
+        }
+        PumpUntil(controller, () => tab.Title == "changed" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal("a", controller.Page(tab.Id)!.FormControls[1].Name);
+        Assert.True(controller.FormControlChecked(tab.Id, 1));
+        Assert.False(controller.FormControlChecked(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedClickAndNewDocumentDoNotPublishCheckableOverrides(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><style>*{margin:0} input,button{display:block;height:20px}</style>
+            <div id=box><input id=a name=a type=checkbox><input name=b type=checkbox>
+            <button id=fail type=button>Fail</button></div>
+            <script>document.getElementById('fail').addEventListener('click',()=>{
+                document.getElementById('box').appendChild(document.getElementById('a')); throw Error('failed');
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var beforeFocus = controller.Page(tab.Id)!;
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        Assert.True(controller.ToggleFocusedCheckable(tab.Id));
+        PumpUntil(controller, () => !ReferenceEquals(beforeFocus, controller.Page(tab.Id)) || tab.Error is not null);
+        Assert.Null(tab.Error);
+        var page = controller.Page(tab.Id)!;
+        var button = page.FormControls.Single(c => c.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Error is not null);
+        Assert.Same(page, controller.Page(tab.Id));
+        Assert.True(controller.FormControlChecked(tab.Id, 0));
+        controller.Navigate(tab.Id, "https://example.com/new");
+        source.Requests[1].Completion.SetResult(Document("<!doctype html><input name=a type=checkbox>"));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) != page);
+        Assert.False(controller.FormControlChecked(tab.Id, 0));
+    }
+
+    [Fact]
+    public void SupersededRetainedRepaintCannotRemapCheckables()
+    {
+        var source = new ControllerTests.Source();
+        using var renderer = new DelayedRetainedRenderer();
+        using var controller = new BrowserController(() => source, () => renderer);
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document(
+            "<!doctype html><style>*{margin:0} input{display:block;height:20px}</style><input name=a type=checkbox><input name=b type=checkbox>"));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        Assert.True(controller.ToggleFocusedCheckable(tab.Id));
+        var initial = controller.Page(tab.Id)!;
+        var reversed = initial with { FormControls = initial.FormControls.Reverse().ToArray() };
+        controller.Resize(tab.Id, new(210, 200, 1));
+        controller.Resize(tab.Id, new(220, 200, 1));
+        Assert.True(renderer.Tokens[0].IsCancellationRequested);
+        renderer.Tasks[1].SetResult(initial);
+        controller.Pump(_ => new(220, 200, 1));
+        renderer.Tasks[0].SetResult(reversed);
+        controller.Pump(_ => new(220, 200, 1));
+        Assert.Same(initial, controller.Page(tab.Id));
+        Assert.True(controller.FormControlChecked(tab.Id, 0));
+        Assert.False(controller.FormControlChecked(tab.Id, 1));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ReorderedEditorsFollowControlIdentityAndKeepDirtyAndSelection(bool process)
     {
         var source = new ControllerTests.Source();

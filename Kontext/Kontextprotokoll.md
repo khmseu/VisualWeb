@@ -21901,3 +21901,35 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [BrowserController.cs](../src/Apps/VisualWeb.Browser/BrowserController.cs);
   [Browser-Shell-Guide](../docs/browser-shell.md);
   [KP-772](#kp-772---inkrementelle-abgleichsreihenfolge-genehmigt).
+
+### KP-774 - Checkable-Abgleich implementiert und geprueft
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Belegt: Checkbox-Overrides (auch explizit unchecked) folgen bei erfolgreichem
+  retained Repaint nur gleicher ControlId, gleichem Typ, identischer
+  Nicht-Geometrie-Metadaten/Defaults und unveraendertem Owner-Snapshot.
+  Radio-Overrides werden nur fuer vollstaendige Gruppen mit exakt gleicher
+  ControlId-Menge und kompatiblen Mitgliedern uebernommen; sonst wird die
+  betroffene Gruppe komplett auf Renderer-Defaults zurueckgesetzt.
+  Unbenannte Radios gelten entsprechend bestehendem Shell-Verhalten als
+  unabhaengige Einzelgruppen. Selects und neue Events bleiben ausgenommen.
+- Belegt: Dokumentation nennt die konservative Konfliktpolitik und die Grenze,
+  dass gleiche Form-Snapshots nicht jeden Owner-Austausch beweisen.
+  Regressionen decken lokalen/Prozessmodus, reorder, explizite false-Overrides,
+  Gruppenmitgliedschaft, Name/Owner/Default/Typ, Ersetzung, Fokus-/Fragment-
+  Retained-Repaints, Fehler/Abbruch, neue Dokumente und ueberholte Repaints ab.
+- Validierung: Solution build und Formatpruefung bestanden. Fokussierte
+  Checkable-Tests: 37 bestanden. `DOTNET_PROCESSOR_COUNT=2 dotnet test
+VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
+  1.517 erfolgreich, keine Fehler. Die Ausgabe enthielt ausserdem zwei
+  CPU-Pressure-Uebersprungen-Meldungen, obwohl der abschliessende Projektsummen-
+  Bericht 0 uebersprungene Tests auswies. Ein frueher paralleler Lauf traf auf
+  unvollstaendige Renderer-Testausgabe waehrend Build-Kollision; nach
+  seriellem Testprojekt-Build bestanden die fokussierten Tests.
+- Status: noch uncommitted. Der naechste genehmigte Schritt ist Select-
+  Zustandsabgleich; Regeln fuer Optionsidentitaet und Aenderungen bleiben
+  gesondert zu definieren.
+- Quellen: Arbeitsdiff und direkte Build-/Format-/Testausgaben dieser Sitzung;
+  [BrowserController.cs](../src/Apps/VisualWeb.Browser/BrowserController.cs);
+  [Browser-Shell-Guide](../docs/browser-shell.md);
+  [KP-772](#kp-772---inkrementelle-abgleichsreihenfolge-genehmigt).

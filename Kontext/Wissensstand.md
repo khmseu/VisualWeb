@@ -838,9 +838,11 @@ Ein begrenzter Folgeansatz und dessen offene Fragen stehen in
 Die inkrementelle Reihenfolge fuer Phase 2 ist genehmigt; Detailregeln fuer
 Konfliktfaelle sind dadurch nicht entschieden. Siehe
 [KP-772](./Kontextprotokoll.md#kp-772---inkrementelle-abgleichsreihenfolge-genehmigt).
-Der erste begrenzte Text-/Textarea-Abgleich ist implementiert und geprueft,
-aber noch uncommitted; Details, Grenzen und Validierung siehe
-[KP-773](./Kontextprotokoll.md#kp-773---text-editoren-bei-repaint-abgeglichen).
+Text-/Textarea-Edits sind bei retained Repaints nach Identitaet abgleichbar
+(Commit `f60e2848`, gepusht); Checkable-Zustaende wurden anschliessend
+konservativ erweitert, sind geprueft, aber noch uncommitted. Details und
+Grenzen stehen in [KP-773](./Kontextprotokoll.md#kp-773---text-editoren-bei-repaint-abgeglichen)
+und [KP-774](./Kontextprotokoll.md#kp-774---checkable-abgleich-implementiert-und-geprueft).
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.

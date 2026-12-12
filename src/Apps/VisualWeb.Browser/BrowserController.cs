@@ -2706,8 +2706,8 @@ public sealed class BrowserController : IDisposable
 
     private static void ReconcileControls(Content owner, BrowserPage? old, BrowserPage rendered)
     {
-        // Preserve the existing all-control fast path. On any metadata change only the
-        // bounded text-editor subset is reconciled; all other overrides still reset.
+        // Preserve the existing all-control fast path. On changes, reconcile only
+        // compatible editors and checkables; other overrides still reset.
         var same = old is not null && SameControls(old, rendered);
         if (same)
         {
@@ -2723,18 +2723,37 @@ public sealed class BrowserController : IDisposable
         HashSet<int> dirty = [];
         Dictionary<int, int> firstLines = [];
         Dictionary<int, IReadOnlyList<TextareaVisualLine>> lines = [];
+        Dictionary<int, bool> checkedStates = [];
         if (old is not null)
         {
             var oldIndices = old.FormControls.Select((control, index) => (control.ControlId, index))
                 .ToDictionary(item => item.ControlId, item => item.index);
+            var newControls = rendered.FormControls.ToDictionary(control => control.ControlId);
             var sameForms = old.Forms.SequenceEqual(rendered.Forms);
+            var oldRadioGroups = RadioGroups(old.FormControls);
+            var newRadioGroups = RadioGroups(rendered.FormControls);
+            var compatibleRadioGroups = newRadioGroups.Where(group =>
+                oldRadioGroups.TryGetValue(group.Key, out var previousMembers)
+                && previousMembers.SetEquals(group.Value)
+                && group.Value.All(id =>
+                {
+                    var previous = old.FormControls[oldIndices[id]];
+                    var next = newControls[id];
+                    return (next.Form < 0 || sameForms) && CompatibleEditor(previous, next);
+                })).Select(group => group.Key).ToHashSet();
             for (var index = 0; index < rendered.FormControls.Count; index++)
             {
                 var next = rendered.FormControls[index];
-                if (next.Kind is not ("text" or "search" or "email" or "tel" or "url" or "password" or "textarea")
-                    || !oldIndices.TryGetValue(next.ControlId, out var previousIndex)) { continue; }
+                if (!oldIndices.TryGetValue(next.ControlId, out var previousIndex)) { continue; }
                 var previous = old.FormControls[previousIndex];
                 if ((next.Form >= 0 && !sameForms) || !CompatibleEditor(previous, next)) { continue; }
+                if (next.Kind == "checkbox" || (next.Kind == "radio" && compatibleRadioGroups.Contains(RadioGroupKey(next))))
+                {
+                    if (owner.CheckedStates.TryGetValue(previousIndex, out var value)) { checkedStates.Add(index, value); }
+                    continue;
+                }
+                if (next.Kind is not ("text" or "search" or "email" or "tel" or "url" or "password" or "textarea"))
+                { continue; }
                 if (owner.Fields.TryGetValue(previousIndex, out var field)) { fields.Add(index, field); }
                 if (owner.Dirty.Contains(previousIndex)) { dirty.Add(index); }
                 if (next.Kind == "textarea" && SameTextareaGeometry(previous, next))
@@ -2747,10 +2766,29 @@ public sealed class BrowserController : IDisposable
         owner.Fields.Clear(); owner.Dirty.Clear(); owner.TextareaFirstLines.Clear(); owner.TextareaLines.Clear();
         owner.CheckedStates.Clear(); owner.SelectedOptions.Clear(); owner.ActiveSelectOptions.Clear();
         owner.MultipleSelectedOptions.Clear(); owner.MultipleSelectRangeAnchors.Clear(); owner.ListboxFirstOptions.Clear();
+        foreach (var (index, value) in checkedStates) { owner.CheckedStates.Add(index, value); }
         foreach (var (index, field) in fields) { owner.Fields.Add(index, field); }
         foreach (var index in dirty) { owner.Dirty.Add(index); }
         foreach (var (index, first) in firstLines) { owner.TextareaFirstLines.Add(index, first); }
         foreach (var (index, visualLines) in lines) { owner.TextareaLines.Add(index, visualLines); }
+    }
+
+    // Unnamed radios are independent, matching SelectRadio's group semantics.
+    private static (int Form, string Name, int Singleton) RadioGroupKey(PageFormControl control) =>
+        (control.Form, control.Name, control.Name.Length == 0 ? control.ControlId : 0);
+
+    private static Dictionary<(int Form, string Name, int Singleton), HashSet<int>> RadioGroups(
+        IReadOnlyList<PageFormControl> controls)
+    {
+        Dictionary<(int Form, string Name, int Singleton), HashSet<int>> groups = [];
+        foreach (var control in controls)
+        {
+            if (control.Kind != "radio") { continue; }
+            var key = RadioGroupKey(control);
+            if (!groups.TryGetValue(key, out var members)) { groups.Add(key, members = []); }
+            members.Add(control.ControlId);
+        }
+        return groups;
     }
 
     private static bool CompatibleEditor(PageFormControl previous, PageFormControl next) =>
