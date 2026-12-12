@@ -214,8 +214,10 @@ Arbeit. HDF-010, HDF-013, HDF-014 und HDF-015 haben implementierte Teilmengen,
 aber ihre dokumentierten Restumfaenge bleiben offen. HDF-014 unterstuetzt nun
 ein begrenztes same-document Fragment-Reveal und einen engen pre-reveal
 Layoutumfang. Solution-Build, serielle Volltests, Formatpruefung, Markdownlint
-und lokaler/required-confined V8-Smoke bestanden; CI und der Commitstatus sind
-noch offen. Das Register ist ausdruecklich nicht
+und lokaler/required-confined V8-Smoke bestanden. Commit `7f00cdf8` ist auf
+`origin/main`; Linux-, Windows-, CodeQL- und Prebuild-Workflows bestanden.
+Siehe [KP-768](./Kontextprotokoll.md#kp-768---hdf-014-gepusht-und-hdf-013-fortsetzung-vorgeschlagen).
+Das Register ist ausdruecklich nicht
 exhaustiv und bezeichnet die Deferred-Punkte nicht als permanent
 ausgeschlossen. Siehe [KP-767](./Kontextprotokoll.md#kp-767---hdf-014-fragment-reveal-implementiert).
 Der nach Implementierungseinfachheit sortierte Umsetzungsplan steht bereits in
@@ -817,13 +819,17 @@ Nutzer genehmigte CSS Containment als Quelle und eine eng begrenzte, exakt
 standardsbasierte pre-reveal Layout-Untermenge fuer `content-visibility:hidden`;
 sie ist nun implementiert. Die UA-Regel und Layoutbehandlung ersetzen den
 Zustand nicht durch `display:none`. Aktuelle Implementierung und Testgrenzen
-stehen in KP-767. Die aktuelle Loesung wurde mit 18.478 Tests, V8-Smoke und
-Formatpruefung validiert; native Windows- und ARM64-Validierung steht aus. Der
+stehen in KP-767/KP-768. Die Loesung wurde mit 18.478 Tests, V8-Smoke und
+Formatpruefung validiert. Linux-x64/arm64- und Windows-x64/arm64-CI-Workflows
+fuer `7f00cdf8` bestanden; dies ist keine allgemeine Plattformgarantie. Der
 CI-Fehler MD056 in
 `plans/html-dom-deferred.md` wurde durch die fehlende HDF-002-Zelle behoben
-und Commit `f382072c` gepusht; ein GitHub-Lauf fuer diesen Commit wurde beim
-letzten Check noch nicht angezeigt. Q-042 ist durch die Cache-/Guide-
+und Commit `f382072c` gepusht; dessen Linux-Workflow bestand. Q-042 ist durch die Cache-/Guide-
 Ergaenzungen und den implementierten Layout-Subset beantwortet.
+Naechster Vorschlag: HDF-013 zuerst mit einer begrenzten, renderer-lokalen
+Kontrollidentitaet und anschliessendem sicherem Abgleich shell-eigener Werte
+beginnen; Event- und Default-Pipeline folgt danach. Die Detailphasen und
+Konfliktregeln sind noch nicht genehmigt; keine Implementierung daraus ableiten.
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.

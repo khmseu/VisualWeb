@@ -21765,3 +21765,35 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
 - Keine weitere Implementierung vor neuer Scope-Klaerung/Approval.
 - Quellen: Nutzerauftrag, direkter Commit-/Hook-/Push-/Status-Output,
   KP-757 und [Abschlussbericht](../plans/frame-fragment-context-complete.md).
+
+### KP-768 - HDF-014 gepusht und HDF-013-Fortsetzung vorgeschlagen
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Belegt: Der zuvor in KP-767 als uncommitted beschriebene HDF-014-Increment
+  wurde als `7f00cdf8` committed und nach `origin/main` gepusht. Der Hook
+  formatierte vier Dateien und bestand anschliessend. Linux-x64/arm64 und
+  Trunk Checks, Windows-x64/arm64, CodeQL und Dev-Environment-Prebuild
+  bestanden fuer diesen Commit. Der Folgeauftrag fand keine staged oder
+  uncommitted Dateien; `git push origin main` meldete aktuell.
+- Belegt: Der [genehmigte Gesamtplan](../plans/html-dom-full-completion-plan.md)
+  nennt nach Reveal fuer HDF-013 stabile Kontrollidentitaeten und
+  Wertabgleich vor den eigentlichen Formularereignissen. Der Browser speichert
+  Editier-/Checked-/Select-Zustaende indexbasiert; `SameControls` verwirft
+  diese bei nicht identischen Snapshots. Die bestehenden Fokusidentitaeten
+  stehen nur fuer geeignete sichtbare, aktivierte Controls zur Verfuegung und
+  reichen somit nicht fuer alle Formularcontrols.
+- Vorschlag, nicht beschlossen: Erstens begrenzte dokumentlokale,
+  nicht-fokusabhaengige Kontrollidentitaeten samt IPC-/Lifetime-Grenzen;
+  zweitens transaktionaler browserseitiger Wertabgleich bei retained Repaint
+  fuer kompatible ueberlebende Controls; drittens getrennte, spezifizierte
+  Script-State-/Event-/Default-Integration. Jede Stufe mit fokussierten
+  lokalen/Prozess-Regressionen, Grenztests und ihren einschlaegigen Guides.
+  Die Wahl der Regeln fuer Typ-, Options- und Ownerwechsel ist Teil der
+  vor Implementierung zu klaerenden Spezifikation.
+- Offen: Detailumfang und Freigabe fuer diese neue HDF-013-Arbeit; keine
+  Script-State-/Form-Event-Unterstuetzung wird durch die erste Stufe behauptet.
+- Quellen: aktuelle Nutzeranweisung; direkte Git- und GitHub-CI-Ausgaben;
+  [HDF-013](../plans/html-dom-deferred.md);
+  [BrowserController.cs](../src/Apps/VisualWeb.Browser/BrowserController.cs);
+  [PageForms.cs](../src/Apps/VisualWeb.PageRendering/PageForms.cs);
+  [RendererProtocol.cs](../src/Ipc/Ipc.Contracts/RendererProtocol.cs).
