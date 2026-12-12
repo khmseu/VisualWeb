@@ -855,6 +855,13 @@ sauber und synchron (0/0). Fuer diesen Commit wurde kein CI-Ergebnis geprueft.
 Der naechste HDF-013-Bereich ist die Spezifikation und anschliessende
 Umsetzung von script-sichtbarem Control-State sowie Aktivierungsereignissen/
 Defaults; Event-Reihenfolge und Cancellation-Details sind noch offen.
+Naechster Vorschlag nach Aufwand: (1) begrenzter data-only State-Bridge-Vertrag
+fuer `value`, `checked` und Select-Auswahl samt validierten Deltas; (2) Reset-
+Aktivierung/Default; (3) `input`/`change` bei Shell-Edits; (4) Submit-
+Aktivierung/Default vor der bestehenden GET-Navigation. Setter-/Dirty-
+Semantik, Commit-Punkte, stale-control- und Validierungsregeln sind noch
+offen und muessen bestaetigt werden. Siehe
+[KP-779](./Kontextprotokoll.md#kp-779---hdf-013-live-state-und-event-folge-vorgeschlagen).
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.

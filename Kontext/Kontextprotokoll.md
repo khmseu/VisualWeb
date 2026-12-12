@@ -22017,3 +22017,61 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
 - Quelle: aktuelle Nutzeranweisung und direkte Git-Push-/Statusausgabe;
   [HDF-013](../plans/html-dom-deferred.md);
   [Browser-Shell-Guide](../docs/browser-shell.md).
+
+### KP-779 - HDF-013 Live-State- und Event-Folge vorgeschlagen
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Belegt: HDF-013 fordert eine Definition stabiler Control-Identitaeten und
+  Wertabgleiche, transaktionaler Event-/Default-Reihenfolge, Limits und
+  Local-/Prozess-Tests. Das implementierte Script-EventTarget ist ein
+  endlicher synchroner renderer-lokaler Ausschnitt: Es unterstuetzt
+  Cancellation und Failure-Latching, aber keine HTML-Form-Defaults oder
+  automatischen Input-Events. Browserseitige Editierwerte, Checked-/Select-
+  und Reset-Zustaende bleiben Shell-Snapshots; sie erzeugen keine DOM-
+  Attribute oder MutationRecords. Vorhandene begrenzte retained Click-/Focus-
+  Dispatch-Operationen in IPC tragen noch keinen Formularzustand.
+- Belegt: Die Spec-Cache-Eintraege `html` und `dom` wurden am 2026-12-09
+  geprueft und liegen innerhalb der repositoryseitigen 30-Tage-Frist.
+  Relevante lokale Anker umfassen HTML input value/checked IDL, Form-Submit
+  (`#concept-form-submit`), Entry-List-Erstellung
+  (`#constructing-form-data-set`), Reset (`#resetting-a-form`) sowie DOM-
+  Event-Dispatch und `preventDefault`. Fuer diesen Vorschlag ist kein
+  Netzwerk-Refresh erforderlich.
+- Vorschlag, nicht beschlossen: Die noch offene Arbeit nach Implementierung
+  der stabilen Identitaeten und Browser-State-Reconciliation in vier nach
+  Aufwand geordneten Inkrementen abschliessen: (1) einen begrenzten
+  data-only State-Bridge-Vertrag definieren und implementieren. Vor einem
+  bestehenden vertrauenswuerdigen Control-Event werden Browserwerte nach
+  ControlId in renderer-lokale Facades geladen; nach erfolgreichem Dispatch
+  werden nur begrenzte, validierte Zustandsdeltas atomar zurueckgegeben.
+  Vorgeschlagene Properties: `value`, `checked` und die bestehende
+  Select-Auswahldarstellung, jeweils mit HTML-gemaessen Dirty-/Default-
+  Regeln; kein CLR-Objekt und keine synthetische Attributmutation ueber IPC.
+  (2) Reset-Aktivierung: erst `click`, dann abbrechbares `reset`-Event,
+  anschliessend bei nicht erfolgter Cancellation die vorhandenen
+  Browser-Defaults wiederherstellen. (3) Shell-Edit-Ereignisse: `input`
+  nach tatsaechlicher Aenderung und `change` an einem pro Control-Art
+  festgelegten Commit-Punkt; Handler-Ausgaben gehen durch denselben
+  begrenzten Bridge-/Repaint-Pfad. (4) Submit-Aktivierung: erst `click`,
+  dann die bestehende begrenzte GET-Validierungs-/Serialisierungsstrecke
+  und abbrechbares `submit`-Event vor dem Navigations-Default. `requestSubmit`,
+  Script-Submission, POST und FormData bleiben zurueckgestellt. Jeder Schritt
+  ergaenzt lokale und Prozess-Tests fuer Reihenfolge, Cancellation,
+  stale/entfernte Controls, Limits und fehlgeschlagene Listener.
+- Offen: Ob der vorgeschlagene State-Bridge-Property-Umfang sowie seine
+  Setter-/Dirty-/Default-Semantik akzeptiert werden; genaue Commit-Punkte
+  je Control-Art; Validierungsposition im Submit-Pfad; ob stale Deltas
+  verworfen oder als Transaktionsfehler behandelt werden. Fehlerverhalten
+  muss die bestehende Regel erhalten: fehlgeschlagener Script-Host wird
+  invalidiert, vorheriger Frame/History bleibt publiziert. Kein Code und
+  keine detaillierte Verhaltensspezifikation sind durch diesen Vorschlag
+  beschlossen.
+- Quellen: Nutzeranweisung, nach erfolgreichem Push fortzufahren; direkte
+  Sichtung von Repository-Dokumentation und Spec-Cache, aktueller Code-Status
+  gemaess Wissensstand;
+  [HDF-013](../plans/html-dom-deferred.md);
+  [browser shell guide](../docs/browser-shell.md);
+  [scripting guide](../docs/scripting.md);
+  [HTML/DOM cache registry](../specs/manifest.json);
+  [HTML cache](../specs/cache/html.html);
+  [DOM cache](../specs/cache/dom.html).
