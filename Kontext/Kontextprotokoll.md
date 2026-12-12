@@ -21933,3 +21933,71 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
   [BrowserController.cs](../src/Apps/VisualWeb.Browser/BrowserController.cs);
   [Browser-Shell-Guide](../docs/browser-shell.md);
   [KP-772](#kp-772---inkrementelle-abgleichsreihenfolge-genehmigt).
+
+### KP-775 - Checkable-Abgleich gepusht; Select-Regel vorgeschlagen
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Belegt: Checkable-Abgleich wurde nach Nutzeranweisung als `9d4725b1`
+  committed und nach `origin/main` gepusht. Worktree sauber, Branch 0/0;
+  fuer diesen Commit wurde hier kein CI-Resultat geprueft.
+- Belegt: Select-State (single/multiple selection, active option, range
+  anchor und listbox first row) liegt im Browser in option-indexbasierten
+  Maps/Sets. IPC liefert Optionsdaten, aber keine stabile Option-Identitaet.
+- Vorschlag, spaeter genehmigt in KP-776: Select-Zustand ueber retained Repaint nur
+  nach stabiler ControlId uebernehmen, wenn Select-Typ, alle nicht-
+  geometrischen Control-Metadaten, Owner/Form-Snapshot, Multiple/SelectRows
+  und die vollstaendige geordnete Optionsliste exakt gleich bleiben. So sind
+  Optionsindizes weiterhin dieselben. Jede Optionsaenderung, Umordnung,
+  Ersetzung, Default-/Owner-/Typ-Aenderung setzt die gesamte Auswahl und
+  Listenansicht auf Renderer-Ausgangszustand zurueck; keine heuristische
+  Zuordnung nach Wert, Label oder gleichem Index. Reine Rect-Aenderungen
+  wuerden den Zustand nicht verwerfen, da die sichtbare Zeilenzahl aus dem
+  unveraenderten SelectRows-Metadatum stammt.
+- Status: die konservative Regel ist genehmigt; Umsetzung und Validierung sind
+  dadurch nicht belegt. Ohne separate Optionsidentitaeten wird keine Erhaltung
+  bei Optionsmutationen vorgeschlagen.
+- Quelle: Nutzeranweisung; Git-Push- und Statusausgabe;
+  [BrowserController.cs](../src/Apps/VisualWeb.Browser/BrowserController.cs);
+  [HDF-013](../plans/html-dom-deferred.md).
+
+### KP-776 - Select-Abgleichsregel genehmigt
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Nutzerentscheidung: „approved“ genehmigt den in KP-775 vorgeschlagenen
+  konservativen Select-Abgleich.
+- Beschlossen: retained Repaint uebernimmt Select-Zustand nur bei gleicher
+  stabiler ControlId, kompatiblen nicht-geometrischen Metadaten und Owner/
+  Form-Snapshot sowie identischem Multiple-/SelectRows-Wert und vollstaendiger,
+  geordneter Optionsliste. Jede Optionsmutation oder Umordnung setzt den
+  gesamten Select-Zustand zurueck; es gibt keine heuristische Zuordnung.
+  Reine Rect-Aenderungen erhalten den Zustand, da SelectRows die sichtbare
+  Zeilenzahl bestimmt.
+- Quellen: aktuelle Nutzerantwort; [KP-775](#kp-775---checkable-abgleich-gepusht-select-regel-vorgeschlagen);
+  [BrowserController.cs](../src/Apps/VisualWeb.Browser/BrowserController.cs).
+
+### KP-777 - Select-Zustand konservativ abgeglichen
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Belegt: Retained Repaint remappt Select-Zustand anhand stabiler ControlId,
+  wenn kompatible nicht-geometrische Metadaten/Owner und die vollstaendige
+  geordnete Optionsliste gleich sind. Single- und Multiple-Auswahl, aktiver
+  Option-Cursor, Shift-Range-Anker und Listbox-Startzeile folgen gemeinsam
+  dem neuen Control-Index. Optionsaenderungen/-umordnung, inkompatibler Owner
+  oder geaenderte Select-Metadaten setzen diese Zustandsmaps zurueck; es gibt
+  keine heuristische Optionenzuordnung. Rect-only Resize bewahrt die Zustands-
+  und Indexwerte.
+- Belegt: Tests decken local/process Control-Reorder, Single-/Multi-Auswahl,
+  Cursor/Range/Listbox-Offset, Optionsinhalt/Order/Ersatz, Owner/Form- und
+  Multiple-/SelectRows-Metadaten sowie geometry-only Repaints ab.
+- Validierung laut Implementierungsbericht: 18 fokussierte Select-Faelle,
+  1.535 Browser-Tests und 18.549 Solution-Tests bestanden. Solution build
+  und Formatverifikation bestanden. Direkter Review bestaetigte, dass
+  Optionsindizes nur bei identischem geordnetem Optionssnapshot kopiert
+  werden; `git diff --check` bestand.
+- Status: Code und Browser-Dokumentation uncommitted. Fuer die Kontextdateien
+  bestehen bereits gestagte KP-775-Aenderungen; KP-776/KP-777 sind zusaetzliche
+  unstaged Updates und muessen getrennt erhalten bleiben.
+- Quellen: Implementierungsdiff/Testbericht dieser Sitzung;
+  [BrowserController.cs](../src/Apps/VisualWeb.Browser/BrowserController.cs);
+  [Browser-Shell-Guide](../docs/browser-shell.md);
+  [KP-776](#kp-776---select-abgleichsregel-genehmigt).

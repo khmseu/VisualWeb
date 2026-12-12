@@ -866,12 +866,269 @@ public sealed class ButtonClickEventTests
         Assert.Equal("https://example.com/save?q=a&go=yes", source.Requests[^1].Url.Href);
     }
 
-    private static void PumpUntil(BrowserController controller, Func<bool> condition)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReorderedSelectsKeepAllBrowserOwnedState(bool process)
+    {
+        var (controller, tab, source) = StartSelectReconciliation(process, "none");
+        using (controller)
+        {
+            var initial = controller.Page(tab.Id)!;
+            var singleId = initial.FormControls[0].ControlId;
+            var multipleId = initial.FormControls[1].ControlId;
+            Assert.True(controller.FocusControl(tab.Id, 0));
+            Assert.True(controller.SelectOptionFromPointer(tab.Id, 0, 3));
+            Assert.Equal(2, controller.ListboxFirstOption(tab.Id, 0));
+            Assert.True(controller.FocusControl(tab.Id, 1));
+            Assert.True(controller.SelectFocusedOptionByPrefix(tab.Id, "Echo"));
+            Assert.True(controller.ExtendFocusedMultipleSelectRange(tab.Id, 1));
+            Assert.Equal([4, 5], controller.SelectedOptionIndices(tab.Id, 1));
+            Assert.Equal(5, controller.ActiveSelectOptionIndex(tab.Id, 1));
+            Assert.Equal(4, controller.ListboxFirstOption(tab.Id, 1));
+
+            var link = initial.LinkTargets.Single();
+            Assert.True(controller.ActivateLink(tab.Id, link.X + 1, link.Y + 1, Viewport, dispatchClickEvent: true));
+            PumpUntil(controller, () => tab.Title == "changed" || tab.Error is not null);
+            Assert.Null(tab.Error);
+
+            var reordered = controller.Page(tab.Id)!;
+            Assert.Equal([multipleId, singleId],
+                reordered.FormControls.Select(control => control.ControlId));
+            Assert.Equal(3, controller.SelectedOptionIndex(tab.Id, 1));
+            Assert.Equal(2, controller.ListboxFirstOption(tab.Id, 1));
+            Assert.Equal([4, 5], controller.SelectedOptionIndices(tab.Id, 0));
+            Assert.Equal(5, controller.ActiveSelectOptionIndex(tab.Id, 0));
+            Assert.Equal(4, controller.ListboxFirstOption(tab.Id, 0));
+
+            Assert.Single(source.Requests);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "change")]
+    [InlineData(true, "change")]
+    [InlineData(false, "reorder-options")]
+    [InlineData(true, "reorder-options")]
+    [InlineData(false, "replace-option")]
+    [InlineData(true, "replace-option")]
+    [InlineData(false, "form-snapshot")]
+    [InlineData(true, "form-snapshot")]
+    [InlineData(false, "multiple-metadata")]
+    [InlineData(true, "multiple-metadata")]
+    [InlineData(false, "rows-metadata")]
+    [InlineData(true, "rows-metadata")]
+    public void ChangedOrReorderedSelectOptionsResetThatControlsState(bool process, string mutation)
+    {
+        var (controller, tab, _) = StartSelectReconciliation(process, mutation);
+        using (controller)
+        {
+            var initial = controller.Page(tab.Id)!;
+            var singleId = initial.FormControls[0].ControlId;
+            var multipleId = initial.FormControls[1].ControlId;
+            Assert.True(controller.FocusControl(tab.Id, 0));
+            Assert.True(controller.SelectOptionFromPointer(tab.Id, 0, 3));
+            Assert.True(controller.FocusControl(tab.Id, 1));
+            Assert.True(controller.SelectFocusedOptionByPrefix(tab.Id, "Echo"));
+            Assert.True(controller.ExtendFocusedMultipleSelectRange(tab.Id, 1));
+
+            var link = initial.LinkTargets.Single();
+            Assert.True(controller.ActivateLink(tab.Id, link.X + 1, link.Y + 1, Viewport, dispatchClickEvent: true));
+            PumpUntil(controller, () => tab.Title == "changed" || tab.Error is not null);
+            Assert.Null(tab.Error);
+
+            var page = controller.Page(tab.Id)!;
+            Assert.Equal([multipleId, singleId], page.FormControls.Select(control => control.ControlId));
+            var defaultSingleSelection = page.FormControls[1].Options
+                .Select((option, index) => (option, index))
+                .Where(pair => pair.option.Selected && !pair.option.Disabled)
+                .Select(pair => pair.index)
+                .DefaultIfEmpty(0)
+                .First();
+            Assert.Equal(mutation == "form-snapshot" ? defaultSingleSelection : 3,
+                controller.SelectedOptionIndex(tab.Id, 1));
+            Assert.Equal(mutation == "form-snapshot" ? 0 : 2, controller.ListboxFirstOption(tab.Id, 1));
+
+            var defaultSelection = page.FormControls[0].Options
+                .Select((option, index) => (option, index))
+                .Where(pair => pair.option.Selected && !pair.option.Disabled)
+                .Select(pair => pair.index)
+                .ToArray();
+            Assert.Equal(defaultSelection, controller.SelectedOptionIndices(tab.Id, 0));
+            Assert.Equal(defaultSelection.First(), controller.ActiveSelectOptionIndex(tab.Id, 0));
+            Assert.Equal(0, controller.ListboxFirstOption(tab.Id, 0));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SelectStateSurvivesResizeGeometryChanges(bool process)
+    {
+        var (controller, tab, _) = StartSelectReconciliation(process, "none",
+            customRenderer: new RetainedSelectRenderer(reorderControls: false));
+        using (controller)
+        {
+            var initial = controller.Page(tab.Id)!;
+            Assert.True(controller.FocusControl(tab.Id, 0));
+            Assert.True(controller.SelectOptionFromPointer(tab.Id, 0, 3));
+            Assert.True(controller.FocusControl(tab.Id, 1));
+            Assert.True(controller.SelectFocusedOptionByPrefix(tab.Id, "Echo"));
+            Assert.True(controller.ExtendFocusedMultipleSelectRange(tab.Id, 1));
+
+            var expandedViewport = new PageViewport(220, 200, 1);
+            controller.Resize(tab.Id, expandedViewport);
+            PumpUntil(controller, () => tab.Error is not null
+                || controller.Page(tab.Id) is { } current && !ReferenceEquals(initial, current), expandedViewport);
+            Assert.Null(tab.Error);
+            var resized = controller.Page(tab.Id)!;
+
+            Assert.NotEqual(initial.FormControls[0].Rect, resized.FormControls[0].Rect);
+            Assert.Equal(3, controller.SelectedOptionIndex(tab.Id, 0));
+            Assert.Equal(2, controller.ListboxFirstOption(tab.Id, 0));
+            Assert.Equal([4, 5], controller.SelectedOptionIndices(tab.Id, 1));
+            Assert.Equal(5, controller.ActiveSelectOptionIndex(tab.Id, 1));
+            Assert.Equal(4, controller.ListboxFirstOption(tab.Id, 1));
+            Assert.True(controller.ExtendFocusedMultipleSelectRange(tab.Id, -1));
+            Assert.Equal([4], controller.SelectedOptionIndices(tab.Id, 1));
+        }
+    }
+
+    [Fact]
+    public void ReorderedSelectResizeKeepsShiftAnchorAtNewControlIndex()
+    {
+        var (controller, tab, _) = StartSelectReconciliation(false, "none",
+            customRenderer: new RetainedSelectRenderer(reorderControls: true));
+        using (controller)
+        {
+            var initial = controller.Page(tab.Id)!;
+            var multipleId = initial.FormControls[1].ControlId;
+            Assert.True(controller.FocusControl(tab.Id, 1));
+            Assert.True(controller.SelectFocusedOptionByPrefix(tab.Id, "Echo"));
+            Assert.True(controller.ExtendFocusedMultipleSelectRange(tab.Id, 1));
+
+            var expandedViewport = new PageViewport(220, 200, 1);
+            controller.Resize(tab.Id, expandedViewport);
+            PumpUntil(controller, () => tab.Error is not null
+                || controller.Page(tab.Id) is { } current && !ReferenceEquals(initial, current), expandedViewport);
+            Assert.Null(tab.Error);
+
+            Assert.Equal(multipleId, controller.Page(tab.Id)!.FormControls[0].ControlId);
+            Assert.Equal(5, controller.ActiveSelectOptionIndex(tab.Id, 0));
+            Assert.Equal([4, 5], controller.SelectedOptionIndices(tab.Id, 0));
+            Assert.True(controller.ExtendFocusedMultipleSelectRange(tab.Id, -1));
+            Assert.Equal([4], controller.SelectedOptionIndices(tab.Id, 0));
+        }
+    }
+
+    [Fact]
+    public void ChangedOptionsOnResizeResetTheSelectRangeAnchorAndOtherIndexedState()
+    {
+        var (controller, tab, _) = StartSelectReconciliation(false, "none",
+            customRenderer: new RetainedSelectRenderer(reorderControls: false, changeOptions: true));
+        using (controller)
+        {
+            var initial = controller.Page(tab.Id)!;
+            Assert.True(controller.FocusControl(tab.Id, 1));
+            Assert.True(controller.SelectFocusedOptionByPrefix(tab.Id, "Echo"));
+            Assert.True(controller.ExtendFocusedMultipleSelectRange(tab.Id, 1));
+
+            var expandedViewport = new PageViewport(220, 200, 1);
+            controller.Resize(tab.Id, expandedViewport);
+            PumpUntil(controller, () => tab.Error is not null
+                || controller.Page(tab.Id) is { } current && !ReferenceEquals(initial, current), expandedViewport);
+            Assert.Null(tab.Error);
+
+            Assert.Equal([1], controller.SelectedOptionIndices(tab.Id, 1));
+            Assert.Equal(1, controller.ActiveSelectOptionIndex(tab.Id, 1));
+            Assert.Equal(0, controller.ListboxFirstOption(tab.Id, 1));
+            Assert.True(controller.ExtendFocusedMultipleSelectRange(tab.Id, -1));
+            Assert.Equal([0, 1], controller.SelectedOptionIndices(tab.Id, 1));
+        }
+    }
+
+    private static (BrowserController Controller, BrowserTab Tab, ControllerTests.Source Source)
+        StartSelectReconciliation(bool process, string mutation, IPageRenderer? customRenderer = null)
+    {
+        var source = new ControllerTests.Source();
+        var controller = new BrowserController(() => source, () => customRenderer ?? Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document($$"""
+            <!doctype html><title>Start</title><style>*{margin:0} #box{width:100%}</style>
+            <form id=owner><div id=box>
+              <select id=single name=s size=2>
+                <option>One</option><option>Two</option><option>Three</option>
+                <option>Four</option><option>Five</option><option>Six</option>
+              </select>
+              <select id=multi name=m multiple size=2>
+                <option id=alpha>Alpha</option><option selected>Bravo</option><option>Charlie</option>
+                <option>Delta</option><option id=echo>Echo</option><option>Foxtrot</option>
+              </select>
+            </div>
+            <a id=move href="#stay">Move</a></form><form id=other></form>
+            <script>document.getElementById('move').addEventListener('click', event => {
+              event.preventDefault();
+              const multi = document.getElementById('multi');
+              const box = document.getElementById('box');
+              const mutation = '{{mutation}}';
+              if (mutation === 'change') document.getElementById('alpha').textContent = 'Changed';
+              if (mutation === 'reorder-options') multi.appendChild(document.getElementById('alpha'));
+              if (mutation === 'replace-option') {
+                multi.removeChild(document.getElementById('echo'));
+                const replacement = document.createElement('option');
+                replacement.textContent = 'Replacement';
+                multi.appendChild(replacement);
+              }
+              if (mutation === 'form-snapshot') document.getElementById('owner').setAttribute('action', '/changed');
+              if (mutation === 'multiple-metadata') multi.removeAttribute('multiple');
+              if (mutation === 'rows-metadata') multi.setAttribute('size', '3');
+              box.appendChild(multi);
+              box.appendChild(document.getElementById('single'));
+              document.title = 'changed';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.Null(tab.Error);
+        return (controller, tab, source);
+    }
+
+    private sealed class RetainedSelectRenderer(bool reorderControls, bool changeOptions = false) : IPageRenderer
+    {
+        private readonly StaticPageRenderer inner = new(FontPath, 100000);
+
+        public Task<BrowserPage> RenderAsync(LoadedPage page, PageViewport viewport, CancellationToken cancellationToken) =>
+            inner.RenderAsync(page, viewport, cancellationToken);
+
+        public async Task<BrowserPage> RenderRetainedAsync(LoadedPage page, PageViewport viewport,
+            CancellationToken cancellationToken)
+        {
+            var rendered = await inner.RenderRetainedAsync(page, viewport, cancellationToken);
+            var controls = rendered.FormControls
+                .Select((control, index) => control with
+                {
+                    Rect = new PageLinkRect(viewport.Width / 4 + index, index, 100, 40),
+                    Options = changeOptions && control.Multiple
+                        ? control.Options.Select((option, optionIndex) => optionIndex == 0
+                            ? option with { Label = "Changed" }
+                            : option).ToArray()
+                        : control.Options
+                })
+                .ToArray();
+            if (reorderControls) { Array.Reverse(controls); }
+            return rendered with { FormControls = controls };
+        }
+
+        public void CommitDocument(Guid documentId) => inner.CommitDocument(documentId);
+        public void Dispose() => inner.Dispose();
+    }
+
+    private static void PumpUntil(BrowserController controller, Func<bool> condition, PageViewport? viewport = null)
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);
         do
         {
-            controller.Pump(_ => Viewport);
+            controller.Pump(_ => viewport ?? Viewport);
             if (condition()) { return; }
             Thread.Sleep(5);
         } while (DateTime.UtcNow < deadline);

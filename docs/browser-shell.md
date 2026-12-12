@@ -502,15 +502,25 @@ or a non-retained document. Bounded nested vertical wheel scrolling is supported
 Multiple selects preserve bounded initially selected options and use the same browser-owned popup for
 pointer toggles: selected rows are highlighted, an enabled toggle keeps the popup open, and the closed
 control shows the selected count. Enabled selections submit in option order and reset restores their
-initial state. Multiple-select keyboard interaction is browser-owned: an independent enabled-option cursor
-starts at the first enabled selected option, or the first enabled option when none are selected.
-Unmodified Up/Down, Home/End and Page Up/Down move that cursor without changing selection, with no wrapping;
-page keys use the visible popup row count (one option when closed), skip disabled options, and leave the
-cursor unchanged if a full step would run beyond the list. Opening and keyboard movement keep the cursor
-visible and highlighted. Space or Enter opens the focused control's closed popup; while open, non-repeated
-Space toggles the cursor option and retains the popup, while Enter dismisses without changing selection.
-Escape, Tab and outside clicks dismiss without reverting toggles. Pointer toggles also move the cursor.
-Reset restores both initial selections and the initial cursor; retained repaints preserve them.
+initial state. Retained reconciliation preserves select state only for the same
+stable control identity when non-geometric control metadata, safe form ownership,
+and the complete ordered option snapshots are unchanged. Reordering controls and
+rect-only changes (including resize) keep option-index state; changed, reordered
+or replaced option entries that alter the ordered option snapshot reset that
+control's selections, cursor, range anchor and listbox offset. A new document
+or incompatible control/owner also resets the state. Multiple-select keyboard
+interaction is browser-owned: an independent enabled-option cursor starts at
+the first enabled selected option, or the first enabled option when none are
+selected. Unmodified Up/Down, Home/End and Page Up/Down move that cursor
+without changing selection, with no wrapping; page keys use the visible popup
+row count (one option when closed), skip disabled options, and leave the cursor
+unchanged if a full step would run beyond the list. Opening and keyboard
+movement keep the cursor visible and highlighted. Space or Enter opens the
+focused control's closed popup; while open, non-repeated Space toggles the
+cursor option and retains the popup, while Enter dismisses without changing
+selection. Escape, Tab and outside clicks dismiss without reverting toggles.
+Pointer toggles also move the cursor. Reset restores both initial selections
+and the initial cursor; retained repaints preserve them.
 Committed text applies the same bounded, expiring prefix search as single selects to the independent cursor,
 skipping disabled options and cycling repeated single-character matches without changing selections.
 Ctrl+A selects every enabled option without moving the independent cursor; empty

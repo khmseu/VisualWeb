@@ -2724,6 +2724,11 @@ public sealed class BrowserController : IDisposable
         Dictionary<int, int> firstLines = [];
         Dictionary<int, IReadOnlyList<TextareaVisualLine>> lines = [];
         Dictionary<int, bool> checkedStates = [];
+        Dictionary<int, int> selectedOptions = [];
+        Dictionary<int, int> activeSelectOptions = [];
+        Dictionary<int, HashSet<int>> multipleSelectedOptions = [];
+        Dictionary<int, int> multipleSelectRangeAnchors = [];
+        Dictionary<int, int> listboxFirstOptions = [];
         if (old is not null)
         {
             var oldIndices = old.FormControls.Select((control, index) => (control.ControlId, index))
@@ -2747,6 +2752,21 @@ public sealed class BrowserController : IDisposable
                 if (!oldIndices.TryGetValue(next.ControlId, out var previousIndex)) { continue; }
                 var previous = old.FormControls[previousIndex];
                 if ((next.Form >= 0 && !sameForms) || !CompatibleEditor(previous, next)) { continue; }
+                if (next.Kind == "select")
+                {
+                    if (!previous.Options.SequenceEqual(next.Options)) { continue; }
+                    if (owner.SelectedOptions.TryGetValue(previousIndex, out var selected))
+                    { selectedOptions.Add(index, selected); }
+                    if (owner.ActiveSelectOptions.TryGetValue(previousIndex, out var active))
+                    { activeSelectOptions.Add(index, active); }
+                    if (owner.MultipleSelectedOptions.TryGetValue(previousIndex, out var multiple))
+                    { multipleSelectedOptions.Add(index, multiple); }
+                    if (owner.MultipleSelectRangeAnchors.TryGetValue(previousIndex, out var anchor))
+                    { multipleSelectRangeAnchors.Add(index, anchor); }
+                    if (owner.ListboxFirstOptions.TryGetValue(previousIndex, out var first))
+                    { listboxFirstOptions.Add(index, first); }
+                    continue;
+                }
                 if (next.Kind == "checkbox" || (next.Kind == "radio" && compatibleRadioGroups.Contains(RadioGroupKey(next))))
                 {
                     if (owner.CheckedStates.TryGetValue(previousIndex, out var value)) { checkedStates.Add(index, value); }
@@ -2767,6 +2787,11 @@ public sealed class BrowserController : IDisposable
         owner.CheckedStates.Clear(); owner.SelectedOptions.Clear(); owner.ActiveSelectOptions.Clear();
         owner.MultipleSelectedOptions.Clear(); owner.MultipleSelectRangeAnchors.Clear(); owner.ListboxFirstOptions.Clear();
         foreach (var (index, value) in checkedStates) { owner.CheckedStates.Add(index, value); }
+        foreach (var (index, value) in selectedOptions) { owner.SelectedOptions.Add(index, value); }
+        foreach (var (index, value) in activeSelectOptions) { owner.ActiveSelectOptions.Add(index, value); }
+        foreach (var (index, value) in multipleSelectedOptions) { owner.MultipleSelectedOptions.Add(index, value); }
+        foreach (var (index, value) in multipleSelectRangeAnchors) { owner.MultipleSelectRangeAnchors.Add(index, value); }
+        foreach (var (index, value) in listboxFirstOptions) { owner.ListboxFirstOptions.Add(index, value); }
         foreach (var (index, field) in fields) { owner.Fields.Add(index, field); }
         foreach (var index in dirty) { owner.Dirty.Add(index); }
         foreach (var (index, first) in firstLines) { owner.TextareaFirstLines.Add(index, first); }

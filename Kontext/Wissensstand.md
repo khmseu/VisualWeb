@@ -840,9 +840,16 @@ Konfliktfaelle sind dadurch nicht entschieden. Siehe
 [KP-772](./Kontextprotokoll.md#kp-772---inkrementelle-abgleichsreihenfolge-genehmigt).
 Text-/Textarea-Edits sind bei retained Repaints nach Identitaet abgleichbar
 (Commit `f60e2848`, gepusht); Checkable-Zustaende wurden anschliessend
-konservativ erweitert, sind geprueft, aber noch uncommitted. Details und
+konservativ erweitert, geprueft und als `9d4725b1` gepusht. Details und
 Grenzen stehen in [KP-773](./Kontextprotokoll.md#kp-773---text-editoren-bei-repaint-abgeglichen)
 und [KP-774](./Kontextprotokoll.md#kp-774---checkable-abgleich-implementiert-und-geprueft).
+Der genehmigte Select-Schritt uebernimmt Zustand nur bei unveraenderter
+vollstaendiger Optionsliste, kompatiblen Control-Metadaten/Owner und gleicher
+Multiple-/SelectRows-Konfiguration. Optionsaenderungen setzen den gesamten
+Select-Zustand zurueck; Rect-Aenderungen allein nicht. Dieser Schritt ist
+implementiert und getestet, aber noch nicht committed. Siehe [KP-775](./Kontextprotokoll.md#kp-775---checkable-abgleich-gepusht-select-regel-vorgeschlagen),
+[KP-776](./Kontextprotokoll.md#kp-776---select-abgleichsregel-genehmigt) und
+[KP-777](./Kontextprotokoll.md#kp-777---select-zustand-konservativ-abgeglichen).
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.
