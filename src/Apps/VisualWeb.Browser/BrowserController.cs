@@ -2004,8 +2004,8 @@ public sealed class BrowserController : IDisposable
                 tab.History.SetCurrentHorizontalScrollPosition(owner.ScrollX);
                 tab.History.CommitSameDocument(destination);
             }
-            var sameControls = owner.Page is { } old && SameControls(old, rendered);
             var previousFocusTarget = ActiveFocusTarget(owner);
+            ReconcileControls(owner, owner.Page, rendered);
             owner.Page = rendered;
             owner.ScrollX = targetX;
             owner.ScrollY = targetY;
@@ -2018,12 +2018,6 @@ public sealed class BrowserController : IDisposable
                 ScrollY = targetY,
                 ScrollOffsets = SnapshotScrollOffsets(owner)
             };
-            if (!sameControls)
-            {
-                owner.Fields.Clear(); owner.Dirty.Clear(); owner.CheckedStates.Clear(); owner.SelectedOptions.Clear();
-                owner.ActiveSelectOptions.Clear(); owner.MultipleSelectedOptions.Clear(); owner.MultipleSelectRangeAnchors.Clear();
-                owner.ListboxFirstOptions.Clear();
-            }
             RestoreFocusedTarget(owner, rendered);
             tab.History.SetCurrentScrollPosition(targetY);
             tab.History.SetCurrentHorizontalScrollPosition(targetX);
@@ -2426,19 +2420,13 @@ public sealed class BrowserController : IDisposable
                 return;
             }
             owner.Renderer.CommitDocument(document.DocumentId);
-            var sameControls = owner.Page is { } old && SameControls(old, rendered);
+            ReconcileControls(owner, owner.Page, rendered);
             owner.Page = rendered;
             owner.ScrollX = clampedX;
             owner.ScrollY = clampedY;
             owner.NestedScrollOffsets.Clear();
             foreach (var container in rendered.ScrollContainers)
             { owner.NestedScrollOffsets[container.Index] = container.Offset; }
-            if (!sameControls)
-            {
-                owner.Fields.Clear(); owner.Dirty.Clear(); owner.CheckedStates.Clear(); owner.SelectedOptions.Clear();
-                owner.ActiveSelectOptions.Clear(); owner.MultipleSelectedOptions.Clear(); owner.MultipleSelectRangeAnchors.Clear();
-                owner.ListboxFirstOptions.Clear();
-            }
             RestoreFocusedTarget(owner, rendered);
             owner.Viewport = geometry with
             {
@@ -2616,8 +2604,7 @@ public sealed class BrowserController : IDisposable
             tab.History.SetCurrentScrollPosition(owner.ScrollY);
             var previousFocusTarget = ActiveFocusTarget(owner);
             var sameDocument = owner.Document?.DocumentId == document.DocumentId;
-            var sameControls = operation.Resize && sameDocument
-                && owner.Page is { } old && SameControls(old, rendered);
+            ReconcileControls(owner, operation.Resize && sameDocument ? owner.Page : null, rendered);
             owner.Document = document; owner.Page = rendered;
             owner.NestedScrollOffsets.Clear();
             foreach (var container in rendered.ScrollContainers)
@@ -2628,11 +2615,6 @@ public sealed class BrowserController : IDisposable
             if (operation.Resize && !operation.Scroll && operation.Click is null && owner.FocusedLink >= 0)
             { owner.FocusedLink = -1; owner.FocusedTargetId = 0; }
             ClearTextSelection(owner);
-            // Controls of a retained (script-free repaint) document keep tree-order identity; anything else resets field state.
-            if (!sameControls)
-            { owner.Fields.Clear(); owner.Dirty.Clear(); owner.CheckedStates.Clear(); owner.SelectedOptions.Clear(); owner.ActiveSelectOptions.Clear(); owner.MultipleSelectedOptions.Clear(); owner.MultipleSelectRangeAnchors.Clear(); owner.ListboxFirstOptions.Clear(); owner.FocusedControl = -1; }
-            else if (owner.FocusedControl >= 0 && (owner.FocusedControl >= rendered.FormControls.Count
-                || !Focusable(rendered.FormControls[owner.FocusedControl]))) { owner.FocusedControl = -1; }
             if (sameDocument) { RestoreFocusedTarget(owner, rendered); }
             else { owner.FocusedLink = -1; owner.FocusedControl = -1; owner.FocusedTargetId = 0; }
             owner.Viewport = operation.Viewport.Value with
@@ -2721,6 +2703,64 @@ public sealed class BrowserController : IDisposable
             pair.First with { Rect = null, BeforeLink = 0, Options = Array.Empty<PageFormOption>() }
                 == pair.Second with { Rect = null, BeforeLink = 0, Options = Array.Empty<PageFormOption>() }
                 && pair.First.Options.SequenceEqual(pair.Second.Options));
+
+    private static void ReconcileControls(Content owner, BrowserPage? old, BrowserPage rendered)
+    {
+        // Preserve the existing all-control fast path. On any metadata change only the
+        // bounded text-editor subset is reconciled; all other overrides still reset.
+        var same = old is not null && SameControls(old, rendered);
+        if (same)
+        {
+            for (var i = 0; i < rendered.FormControls.Count; i++)
+            {
+                if (!SameTextareaGeometry(old!.FormControls[i], rendered.FormControls[i]))
+                { owner.TextareaFirstLines.Remove(i); owner.TextareaLines.Remove(i); }
+            }
+            return;
+        }
+
+        Dictionary<int, AddressEditor> fields = [];
+        HashSet<int> dirty = [];
+        Dictionary<int, int> firstLines = [];
+        Dictionary<int, IReadOnlyList<TextareaVisualLine>> lines = [];
+        if (old is not null)
+        {
+            var oldIndices = old.FormControls.Select((control, index) => (control.ControlId, index))
+                .ToDictionary(item => item.ControlId, item => item.index);
+            var sameForms = old.Forms.SequenceEqual(rendered.Forms);
+            for (var index = 0; index < rendered.FormControls.Count; index++)
+            {
+                var next = rendered.FormControls[index];
+                if (next.Kind is not ("text" or "search" or "email" or "tel" or "url" or "password" or "textarea")
+                    || !oldIndices.TryGetValue(next.ControlId, out var previousIndex)) { continue; }
+                var previous = old.FormControls[previousIndex];
+                if ((next.Form >= 0 && !sameForms) || !CompatibleEditor(previous, next)) { continue; }
+                if (owner.Fields.TryGetValue(previousIndex, out var field)) { fields.Add(index, field); }
+                if (owner.Dirty.Contains(previousIndex)) { dirty.Add(index); }
+                if (next.Kind == "textarea" && SameTextareaGeometry(previous, next))
+                {
+                    if (owner.TextareaFirstLines.TryGetValue(previousIndex, out var first)) { firstLines.Add(index, first); }
+                    if (owner.TextareaLines.TryGetValue(previousIndex, out var visualLines)) { lines.Add(index, visualLines); }
+                }
+            }
+        }
+        owner.Fields.Clear(); owner.Dirty.Clear(); owner.TextareaFirstLines.Clear(); owner.TextareaLines.Clear();
+        owner.CheckedStates.Clear(); owner.SelectedOptions.Clear(); owner.ActiveSelectOptions.Clear();
+        owner.MultipleSelectedOptions.Clear(); owner.MultipleSelectRangeAnchors.Clear(); owner.ListboxFirstOptions.Clear();
+        foreach (var (index, field) in fields) { owner.Fields.Add(index, field); }
+        foreach (var index in dirty) { owner.Dirty.Add(index); }
+        foreach (var (index, first) in firstLines) { owner.TextareaFirstLines.Add(index, first); }
+        foreach (var (index, visualLines) in lines) { owner.TextareaLines.Add(index, visualLines); }
+    }
+
+    private static bool CompatibleEditor(PageFormControl previous, PageFormControl next) =>
+        previous with { Rect = null, BeforeLink = 0, FocusTargetId = 0, LabelRects = Array.Empty<PageLinkRect>(), Options = Array.Empty<PageFormOption>() }
+            == next with { Rect = null, BeforeLink = 0, FocusTargetId = 0, LabelRects = Array.Empty<PageLinkRect>(), Options = Array.Empty<PageFormOption>() }
+            && previous.Options.SequenceEqual(next.Options);
+
+    private static bool SameTextareaGeometry(PageFormControl previous, PageFormControl next) =>
+        previous.Kind == "textarea" && next.Kind == "textarea"
+        && previous.Rect is { } a && next.Rect is { } b && a.Width == b.Width && a.Height == b.Height;
     /// <summary>Choose the renderer for a loaded document: the committed one or a fresh origin-isolation candidate.</summary>
     private IPageRenderer Select(Content owner, Operation operation, LoadedPage document)
     {

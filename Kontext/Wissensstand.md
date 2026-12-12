@@ -830,9 +830,17 @@ HDF-013-Folge ist grundsaetzlich genehmigt: zuerst begrenzte, renderer-lokale
 Kontrollidentitaeten, danach sicherer Abgleich shell-eigener Werte, zuletzt
 Script-State und Aktivierungsereignisse. Konkrete
 Konfliktregeln fuer Typ-, Options- und Ownerwechsel bleiben fuer Phase 2 zu
-spezifizieren. Phase 1 ist implementiert und geprueft, aber noch nicht
-committed oder gepusht; Einzelheiten und Testgrenzen stehen in
+spezifizieren. Phase 1 ist implementiert, geprueft und als `d499963f` gepusht;
+Einzelheiten und Testgrenzen stehen in
 [KP-770](./Kontextprotokoll.md#kp-770---hdf-013-kontrollidentitaeten-implementiert).
+Ein begrenzter Folgeansatz und dessen offene Fragen stehen in
+[KP-771](./Kontextprotokoll.md#kp-771---hdf-013-identitaeten-gepusht-und-abgleich-vorgeschlagen).
+Die inkrementelle Reihenfolge fuer Phase 2 ist genehmigt; Detailregeln fuer
+Konfliktfaelle sind dadurch nicht entschieden. Siehe
+[KP-772](./Kontextprotokoll.md#kp-772---inkrementelle-abgleichsreihenfolge-genehmigt).
+Der erste begrenzte Text-/Textarea-Abgleich ist implementiert und geprueft,
+aber noch uncommitted; Details, Grenzen und Validierung siehe
+[KP-773](./Kontextprotokoll.md#kp-773---text-editoren-bei-repaint-abgeglichen).
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.

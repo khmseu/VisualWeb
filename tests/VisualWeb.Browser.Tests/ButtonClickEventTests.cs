@@ -20,6 +20,250 @@ public sealed class ButtonClickEventTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ReorderedEditorsFollowControlIdentityAndKeepDirtyAndSelection(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input,button{display:block;width:100px;height:20px}</style>
+            <form id=f><input id=a name=a minlength=3><input id=b name=b value=old>
+            <textarea id=t name=t rows=2 cols=6>one
+            two
+            three
+            four</textarea><input id=gone name=gone><button id=go type=button>Go</button><button>Submit</button></form>
+            <script>
+            const f=document.getElementById('f'), a=document.getElementById('a'), b=document.getElementById('b'),
+                  t=document.getElementById('t');
+            document.getElementById('go').addEventListener('click',()=>{
+                document.getElementById('gone').remove();
+                f.appendChild(b); f.appendChild(a); f.appendChild(t);
+                const added=document.createElement('input'); added.setAttribute('name','new'); f.appendChild(added);
+                document.title='changed';
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.InsertFormText(tab.Id, "ab");
+        Assert.True(controller.FocusControl(tab.Id, 1));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        Assert.True(controller.FocusControl(tab.Id, 2));
+        controller.InsertFormText(tab.Id, "\nfive\nsix");
+        controller.EditFormControl(tab.Id, FormEdit.Left, extendSelection: true);
+        var selection = controller.FormControlSelectionRange(tab.Id);
+        var firstLine = controller.TextareaFirstLine(tab.Id, 2);
+        Assert.True(firstLine > 0);
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "changed" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        var controls = controller.Page(tab.Id)!.FormControls;
+        var a = controls.ToList().FindIndex(c => c.Name == "a");
+        var b = controls.ToList().FindIndex(c => c.Name == "b");
+        var t = controls.ToList().FindIndex(c => c.Name == "t");
+        var added = controls.ToList().FindIndex(c => c.Name == "new");
+        Assert.Equal("ab", controller.FormControlValue(tab.Id, a));
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, b));
+        Assert.Equal("", controller.FormControlValue(tab.Id, added));
+        Assert.True(controller.FocusControl(tab.Id, t));
+        Assert.Equal(selection, controller.FormControlSelectionRange(tab.Id));
+        Assert.Equal(firstLine, controller.TextareaFirstLine(tab.Id, t));
+        var submit = controls.ToList().FindIndex(c => c.Kind == "button");
+        Assert.True(controller.FocusControl(tab.Id, submit));
+        Assert.Contains("minlength", Assert.Throws<PageNavigationException>(() => controller.ActivateFocusedLink(tab.Id)).Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OwnerChangesResetEditorAndFailedClickAndNewDocumentNeverPublishOldState(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input id=a name=a value=initial><button id=move type=button>Move</button>
+            <button id=fail type=button>Fail</button></form><form id=g></form>
+            <script>
+            document.getElementById('move').addEventListener('click',()=>{
+                document.getElementById('g').appendChild(document.getElementById('a')); document.title='moved';
+            });
+            document.getElementById('fail').addEventListener('click',()=>{
+                document.getElementById('f').appendChild(document.getElementById('a')); throw Error('failed');
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.InsertFormText(tab.Id, "-edited");
+        var move = controller.Page(tab.Id)!.FormControls.Single(c => c.Label == "Move").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, move.X + 1, move.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "moved" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        var page = controller.Page(tab.Id)!;
+        var index = page.FormControls.ToList().FindIndex(c => c.Name == "a");
+        Assert.Equal("initial", controller.FormControlValue(tab.Id, index));
+        Assert.True(controller.FocusControl(tab.Id, index));
+        controller.InsertFormText(tab.Id, "-new");
+        PumpUntil(controller, () => !ReferenceEquals(page, controller.Page(tab.Id)) || tab.Error is not null);
+        Assert.Null(tab.Error);
+        page = controller.Page(tab.Id)!;
+        var fail = page.FormControls.Single(c => c.Label == "Fail").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, fail.X + 1, fail.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Error is not null);
+        Assert.Same(page, controller.Page(tab.Id));
+        Assert.Equal("initial-new", controller.FormControlValue(tab.Id, index));
+
+        controller.Navigate(tab.Id, "https://example.com/new");
+        source.Requests[1].Completion.SetResult(Document("<!doctype html><input name=a value=fresh>"));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) != page);
+        Assert.Equal("fresh", controller.FormControlValue(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FocusEventRepaintRemapsFocusedEditor(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input{display:block;height:20px}</style>
+            <div id=box><input id=a name=a><input name=b></div>
+            <script>const a=document.getElementById('a');
+            a.addEventListener('focus',()=>{document.getElementById('box').appendChild(a); document.title='focused';});</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        controller.FocusPage(tab.Id);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.InsertFormText(tab.Id, "edited");
+        PumpUntil(controller, () => tab.Title == "focused" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal(1, controller.FocusedControlIndex(tab.Id));
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, 1));
+        Assert.Equal(6, controller.FormControlCaret(tab.Id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FragmentRevealRepaintRemapsSurvivingEditor(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input{display:block;height:20px}</style>
+            <a href="#target">Jump</a><div id=box><input id=a name=a><input name=b></div>
+            <section hidden=until-found><span id=target>Target</span></section>
+            <script>document.addEventListener('beforematch',()=>{
+                document.getElementById('box').appendChild(document.getElementById('a')); document.title='revealed';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.InsertFormText(tab.Id, "edited");
+        controller.FocusLink(tab.Id, 0);
+        Assert.True(controller.ActivateFocusedLink(tab.Id, Viewport));
+        PumpUntil(controller, () => !tab.IsLoading && tab.Title == "revealed" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, 1));
+        Assert.Single(source.Requests);
+    }
+
+    [Fact]
+    public void SupersededRetainedRepaintCannotRemapEditors()
+    {
+        var source = new ControllerTests.Source();
+        using var renderer = new DelayedRetainedRenderer();
+        using var controller = new BrowserController(() => source, () => renderer);
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document(
+            "<!doctype html><style>*{margin:0} input{display:block;height:20px}</style><input name=a><input name=b>"));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.InsertFormText(tab.Id, "first");
+        Assert.True(controller.FocusControl(tab.Id, 1));
+        controller.InsertFormText(tab.Id, "second");
+        var initial = controller.Page(tab.Id)!;
+        var reversed = initial with { FormControls = initial.FormControls.Reverse().ToArray() };
+        controller.Resize(tab.Id, new(210, 200, 1));
+        controller.Resize(tab.Id, new(220, 200, 1));
+        Assert.True(renderer.Tokens[0].IsCancellationRequested);
+        renderer.Tasks[1].SetResult(initial);
+        controller.Pump(_ => new(220, 200, 1));
+        renderer.Tasks[0].SetResult(reversed);
+        controller.Pump(_ => new(220, 200, 1));
+        Assert.Same(initial, controller.Page(tab.Id));
+        Assert.Equal("first", controller.FormControlValue(tab.Id, 0));
+        Assert.Equal("second", controller.FormControlValue(tab.Id, 1));
+    }
+
+    private sealed class DelayedRetainedRenderer : IPageRenderer
+    {
+        private readonly StaticPageRenderer inner = new(FontPath, 100000);
+        internal List<TaskCompletionSource<BrowserPage>> Tasks { get; } = [];
+        internal List<CancellationToken> Tokens { get; } = [];
+        public Task<BrowserPage> RenderAsync(LoadedPage page, PageViewport viewport, CancellationToken cancellationToken) =>
+            inner.RenderAsync(page, viewport, cancellationToken);
+        public Task<BrowserPage> RenderRetainedAsync(LoadedPage page, PageViewport viewport, CancellationToken cancellationToken)
+        {
+            var task = new TaskCompletionSource<BrowserPage>();
+            Tasks.Add(task);
+            Tokens.Add(cancellationToken);
+            return task.Task;
+        }
+        public void CommitDocument(Guid documentId) => inner.CommitDocument(documentId);
+        public void Dispose() => inner.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChangedDefaultsAndTypesResetOnlyIncompatibleEditors(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input,button{display:block}</style>
+            <input id=a name=a value=before><input id=b name=b value=before><input id=c name=c value=before>
+            <button id=go type=button>Go</button>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                document.getElementById('a').setAttribute('value','after');
+                document.getElementById('b').setAttribute('type','search');
+                document.title='changed';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.True(controller.FocusControl(tab.Id, i));
+            controller.SelectAllFormControl(tab.Id);
+            controller.InsertFormText(tab.Id, "edited");
+        }
+        var button = controller.Page(tab.Id)!.FormControls[3].Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "changed" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal("after", controller.FormControlValue(tab.Id, 0));
+        Assert.Equal("before", controller.FormControlValue(tab.Id, 1));
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, 2));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task ControlIdentitiesSurviveReorderRemovalAndFocusabilityChanges(bool process)
     {
         using var renderer = Renderer(process, true);

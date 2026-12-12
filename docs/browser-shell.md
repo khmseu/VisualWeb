@@ -339,8 +339,16 @@ links, CSS link decoration and general page mouse/keyboard events remain deferre
 
 Supported form snapshots carry stable, bounded document-scoped control identities
 independently of focusability, including hidden, disabled and offscreen controls.
-These identities do not yet preserve browser-owned edits across retained DOM
-mutations or implement additional form events.
+On successful retained repaints, browser-owned text/search/email/tel/url/password
+and textarea editors and dirty flags follow surviving control identities when
+their non-geometric metadata and form-owner index are unchanged. Owned controls
+also require unchanged form snapshots. Textarea selection follows its editor;
+cached visual lines and scroll position survive only unchanged visible dimensions.
+Dropped or incompatible controls reset, as do all controls on a new document.
+Form-owner identities are not exposed, so identical owner snapshots cannot
+distinguish every form replacement or reorder. Other control types keep the
+existing conservative reset behavior on changed snapshots. This does not add
+live DOM values or additional form events.
 
 Before the development shell sends a page-initiated link/form request or a
 typed HTTP(S) address-bar request to an origin different from the committed

@@ -21835,3 +21835,69 @@ third_party`. Engine.Html.Tests 7.916/7.916 bestand vor der abschliessenden
   [FormControlIdentities.cs](../src/Apps/VisualWeb.PageRendering/FormControlIdentities.cs);
   [RendererProtocol.cs](../src/Ipc/Ipc.Contracts/RendererProtocol.cs);
   [KP-769](#kp-769---hdf-013-sequenz-genehmigt).
+
+### KP-771 - HDF-013 Identitaeten gepusht und Abgleich vorgeschlagen
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Belegt: Auf Nutzeranweisung wurden die staged Aenderungen als `d499963f`
+  committed und nach `origin/main` gepusht. Direkt danach war der Worktree
+  sauber und die Branch-Divergenz 0/0. Fuer diesen Commit wurde hier kein
+  CI-Ergebnis geprueft.
+- Belegt: Der Controller haelt Editoren, Dirty-, Checked-, Select- und
+  View-Zustaende indexbasiert. Drei Retained-Publikationspfade verwerfen diese
+  bei abweichenden Snapshots; Option-Snapshots und Formular-Owner-Indizes
+  tragen keine stabilen Option- bzw. Formularidentitaeten.
+- Vorschlag, nicht beschlossen: Phase 2 inkrementell aufbauen: zuerst
+  Text-/Textarea-Editoren und Dirty-Status bei gleicher Control-ID und
+  gleichem Typ transaktional umschluesseln; danach Checkables mit expliziten
+  Radio-Gruppenregeln; zuletzt Selects mit sicherem Verhalten bei Options-
+  und Multiplicity-Aenderungen. Jeder Schritt braucht lokale und Prozess-
+  Regressionen sowie Tests fuer Fehler/Cancellation und neue Dokumente.
+- Offen: Ob bei geaendertem Typ, Form-Owner, Defaults oder entferntem Control
+  Zustand erhalten, verworfen oder eine Situation explizit abgelehnt werden
+  soll; ferner Option- und Formularidentitaeten sowie Radio-Gruppenkonflikte.
+  Keine der vorgeschlagenen Abgleichsregeln ist als HTML-Konformitaet belegt.
+- Quellen: aktuelle Nutzeranweisung; Git-Commit-/Push-/Statusausgabe;
+  [BrowserController.cs](../src/Apps/VisualWeb.Browser/BrowserController.cs);
+  [RendererProtocol.cs](../src/Ipc/Ipc.Contracts/RendererProtocol.cs);
+  [HDF-013](../plans/html-dom-deferred.md).
+
+### KP-772 - Inkrementelle Abgleichsreihenfolge genehmigt
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Nutzerentscheidung: „approved“ genehmigt die in KP-771 vorgeschlagene
+  Reihenfolge: zuerst Text- und Textarea-Edits, dann Checkables/Radio-Gruppen
+  und zuletzt Selects.
+- Offen: Die Zustimmung legt weder Konfliktregeln fuer Typ-, Default- oder
+  Ownerwechsel noch Radio- oder Optionsidentitaetssemantik fest; aus ihr folgt
+  keine Zusage vollstaendiger HTML-Konformitaet.
+- Quelle: aktuelle Nutzerantwort;
+  [KP-771](#kp-771---hdf-013-identitaeten-gepusht-und-abgleich-vorgeschlagen).
+
+### KP-773 - Text-Editoren bei Repaint abgeglichen
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Belegt: Beim erfolgreichen retained Repaint folgen begrenzte Text- und
+  Textarea-Editoren samt Dirty-Status der Kontrollidentitaet, soweit ihre
+  nicht-geometrischen Metadaten und der Owner-Index unveraendert sind; bei
+  zugeordneten Controls muessen auch die Form-Snapshots gleich sein.
+  Selection folgt dem Editor, Textarea-Layoutzustand nur bei gleicher
+  sichtbarer Groesse. Inkompatible und entfernte Controls sowie neue Dokumente
+  setzen Zustand zurueck. Identische Form-Snapshots erkennen nicht jeden
+  Owner-Austausch; Checkables und Selects werden noch nicht abgeglichen.
+- Belegt: Der Abgleich betrifft Fragment-Reveal, Fokus- und regulaere
+  retained Renderpublikation. Tests decken lokale und Prozesspfade,
+  Umordnung, Dirty-Validierung, Selektion, Owner-/Typ-/Defaultwechsel,
+  fehlgeschlagene und ueberholte Operationen sowie neue Dokumente ab.
+  Es gibt keine neuen script-sichtbaren Werte oder Form Events.
+- Validierung: Build, Formatpruefung und Browser-Tests bestanden laut
+  Implementierungsbericht; ein frueherer paralleler Testlauf scheiterte unter
+  Last und die sequentielle Wiederholung bestand. Der anschliessend direkt
+  ausgefuehrte komplette `dotnet test VisualWeb.slnx --no-build` bestand;
+  dessen Ausgabe meldete zwei uebersprungene CPU-Pressure-Faelle.
+- Status: noch uncommitted. Naechster genehmigter Arbeitsbereich sind
+  Checkables, wofuer Radio-Gruppenkonflikte separat zu spezifizieren sind.
+- Quellen: Arbeitsdiff und Testausgabe dieser Sitzung;
+  [BrowserController.cs](../src/Apps/VisualWeb.Browser/BrowserController.cs);
+  [Browser-Shell-Guide](../docs/browser-shell.md);
+  [KP-772](#kp-772---inkrementelle-abgleichsreihenfolge-genehmigt).
