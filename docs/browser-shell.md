@@ -694,8 +694,13 @@ The trusted click path hydrates and reconciles only supported script-visible
 value/checked/select state; its exact subset and stale-delta rules are in the
 [scripting guide](scripting.md#typebutton-activation). Text edits emit `input`
 only after an actual value change and `change` on blur; changed checkable/select
-selections emit `input` then `change` on commit. Submit click dispatch,
-`beforeinput` and the remaining HDF-013 work stay deferred.
+selections emit `input` then `change` on commit. Pristine text/search/tel/url/
+password values follow the `value` attribute, and pristine textarea values
+follow descendant text; script assignment and shell edits establish dirty
+ownership, which the existing validated reset identities clear when applying
+reset defaults. Other input types/sanitizers, `.defaultValue`, checked/selected
+dirty state, broader reset semantics, `beforeinput`, submit events/defaults,
+`requestSubmit` and script submission remain deferred.
 
 ## Navigation and page policy
 

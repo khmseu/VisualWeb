@@ -852,55 +852,47 @@ implementiert, getestet und committed. Siehe [KP-775](./Kontextprotokoll.md#kp-7
 [KP-777](./Kontextprotokoll.md#kp-777---select-zustand-konservativ-abgeglichen).
 Select-Abgleich wurde als `c4796fd1` committed/gepusht; Branch war danach
 sauber und synchron (0/0). Fuer diesen Commit wurde kein CI-Ergebnis geprueft.
-HDF-013 Schritt 1 (bounded renderer-local form-state Bridge vor bestaetigtem
-trusted `type=button`-Click) ist umgesetzt: `value` fuer text/search/tel/url/
-password/textarea, `checked` fuer checkbox/radio sowie Select-Auswahl mit
-geordneter Optionsidentitaet werden per `ControlId` hydriert und als
-data-only Deltas zurueckgegeben. Entfernte/inkompatible Deltas werden
-verworfen; bei geaenderter Radio-Gruppenmitgliedschaft wird die ganze Gruppe
-verworfen; die verbleibenden Deltas werden nach vollstaendiger Validierung
-atomar nach erfolgreichem Repaint angewandt. Malformed/ueber-limit Sets bleiben
-Transaktionsfehler. Keine synthetischen Attribute/MutationRecords.
-Bei same-document Button-Klicks wird der vorige Browser-Control-State vor den
-Script-Deltas fuer kompatible Controls abgeglichen; lokale/process Regressionen
-decken unberuehrte Text-/Checkable-/Select-Zustaende und geordnete
-Duplikat-Optionsdeltas ab. Nach erfolgreichem repaint werden stale Entries
-zunaechst ausgefiltert; die komplette kompatible Delta-Batch inklusive
-Radio-Gruppen-Konsistenz wird vor Commit/Reconciliation preflighted. Fehler
-publizieren weder einen neuen Frame noch Teil-State.
-HDF-013 Increment 2 ergaenzt fuer optierte Reset-Aktivierung den vertrauens-
-wuerdigen Click und bei erlaubtem Click ein abbrechbares, bubblendes Reset
-am aktuellen renderer-lokalen Form-Owner. Bei Erlaubnis werden nach Repaint
-Browser-Defaults fuer kompatible, noch vorhandene ControlIds angewandt;
-Reset-Cancellation behaelt kompatible Listener-Deltas. Die begrenzte ID-Liste
-ist eine Implementierungsentscheidung und keine Form-Identitaet ueber IPC.
-Fehler und ungueltige Listen veroeffentlichen keinen partiellen Formularzustand.
-Scriptless bleibt unveraendert. Increment 3 ergaenzt Shell-Edit-Events:
+HDF-013 Increment 1 implementiert die bounded renderer-local form-state Bridge:
+`value` fuer text/search/tel/url/password/textarea, `checked` fuer
+checkbox/radio sowie Select-Auswahl mit geordneter Optionsidentitaet werden per
+`ControlId` hydriert und als data-only Deltas zurueckgegeben. Inkompatible
+Deltas werden verworfen; bei inkompatibler Radio-Gruppenmitgliedschaft wird die
+ganze Gruppe verworfen; verbleibende Deltas werden nach vollstaendiger
+Validierung atomar nach erfolgreichem Repaint angewandt. Increment 2 ergaenzt
+optierte Reset-Aktivierung mit Click und bedingtem Reset am aktuellen
+renderer-lokalen Form-Owner; nach Erlaubnis werden Defaults fuer kompatible
+ControlIds angewandt. Increment 3 ergaenzt trusted Shell-Edit-Events:
 Textfelder dispatchen `input` nach realer Wertaenderung und `change` auf Blur;
-geaenderte Checkbox/Radio/Select-Zustaende dispatchen beide Events in dieser
-Reihenfolge beim Commit. Renderer-lokale trusted Events nutzen bounded
-Browser-State-Hydrierung und transaktionale Delta-Reconciliation nach Repaint;
+geaenderte Checkbox/Radio/Select-Zustaende dispatchen beide Events beim Commit.
 IPC v56 fuehrt streng validierte `control-event` Nachrichten ein. Same-document
-Cancellation behaelt ausstehende User-Edit-Events geordnet. Siehe
+Cancellation behaelt ausstehende User-Edit-Events geordnet. Details siehe
 [KP-785](./Kontextprotokoll.md#kp-785---hdf-013-reset-aktivierung-increment-2)
 und [KP-786](./Kontextprotokoll.md#kp-786---hdf-013-shell-edit-events-increment-3).
-Email-/sonstige Input-Sanitizer sowie Submit, `beforeinput`, `requestSubmit`,
-Script-Submission und weitere Aktivierungsdefaults bleiben vertagt. Increment 3
-wurde als `b8779be` committed und nach `origin/main` gepusht. Danach wurde der
-begrenzt genehmigte Plan fuer Input-/Textarea-Dirty-Value-Regeln angelegt;
-Phase 1 (Standardsabgleich und Regressionstests) wurde als
-`1f1e884 test(forms): cover dirty value defaults` committed und gepusht.
-Phase 2 implementiert renderer-lokales Dirty-Value-Tracking fuer die genehmigten
-Texttypen und Textarea; Shell-Edits bleiben dirty, auch wenn sie dem Default
-entsprechen. Vorhandene ResetControlIds werden vor jedem State-Clear vollstaendig
-validiert/preflighted; Reset-Default und Reihenfolge bleiben unveraendert.
-Atlas Review APPROVED. `Engine.Scripting.Tests` 632/632,
-Browser-Form-/Reset-/Button-Event-Tests 546/546, Solution-Build (0 Warnungen/
-Fehler), gezieltes Format und `git diff --check` bestanden. Phase 2 ist noch
-uncommitted; Phase 3 (Dokumentation/Support-Inventar) wartet gemaess Atlas-Gate
-auf Commit und ausdrueckliche Fortsetzungsbestaetigung.
-Der direkte SpecCache-Refresh und Seitenabruf scheiterten an DNS; offizielle
-Suchauszuege und WHATWG-Anker sind im Dirty-Value-Plan dokumentiert.
+
+Der genehmigte Dirty-Value-Plan gilt nur fuer text/search/tel/url/password und
+textarea. Pristine Inputs folgen dem `value`-Attribut, pristine Textarea dem
+Descendant-Text; Script-`.value`-Zuweisungen und Shell-Edits setzen renderer-
+lokale Dirty-Ownership, auch wenn der Wert dem Default entspricht. Vorhandene
+validierte ResetControlIds loeschen diesen Dirty-State beim Anwenden der
+Reset-Defaults; Reset-Reihenfolge/-Defaults und IPC bleiben unveraendert.
+Textarea behaelt LF-Normalisierung und bestehende Grenzen. Andere
+Inputtypen/Sanitizer, `.defaultValue`, Checked-/Selected-Dirty-State,
+weitergehende Resetsemantik, `beforeinput`, Submit-Events/-Defaults,
+`requestSubmit` und Script-Submission bleiben vertagt. Phase 1 ist als
+`1f1e884` committed/gepusht; Phase 2 wurde nach genehmigter Fortsetzung als
+`e1f77bc` committed und nach `origin/main` gepusht. Atlas Review fuer Phase 2
+war APPROVED; `Engine.Scripting.Tests` 632/632, Browser-Form-/Reset-/
+Button-Event-Tests 546/546, Solution-Build (0 Warnungen/Fehler), gezieltes
+Format und `git diff --check` bestanden. Phase 3 aktualisierte Register,
+Scripting-/Standards-/Browser-Shell-/Engine-Scripting-Dokumentation und
+Projektkontinuitaet; der Dokumentationsdiff besteht `git diff --check`.
+Grundlegende Markdown-Whitespace-/Code-Fence-Pruefungen bestanden. Markdownlint
+war nicht verfuegbar (`trunk` und lokales markdownlint fehlen;
+`npx --no-install` bestaetigte, dass das Paket nicht installiert ist), deshalb
+gab es keinen Laufzeit-Test- oder Build-Rerun. Phase-3-Review APPROVED.
+Phase 3 und Planabschluss sind dokumentiert, aber uncommitted. Der SpecCache-Refresh und direkte Seitenabruf
+scheiterten bereits in Phase 1 an DNS; dies ist in KP-787 und im Plan
+dokumentiert und wurde in Phase 3 nicht erneut versucht.
 IPC v56 erweitert v55 um bounded data-only Shell-Edit-Requests und validierte
 State-Deltas; v55 fuehrte den Reset-Request und begrenzte data-only ControlIds ein;
 bestehende Control-, Option-,

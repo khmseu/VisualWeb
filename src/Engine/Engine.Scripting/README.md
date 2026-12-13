@@ -61,13 +61,18 @@ For trusted button clicks, the host accepts only bounded data snapshots keyed by
 renderer-local wrappers, dispatches the existing click, then returns data-only
 deltas after successful dispatch. Select selection tracks ordered option
 identity locally so duplicate option values remain distinguishable; no DOM/V8
-objects cross IPC. Supported value setters are text/search/tel/url/password and
-textarea, with text line-break stripping and textarea LF normalization. Other
-input-type sanitizers, submit, input/change dispatch, and general activation
-defaults are deferred. The reset-control path dispatches click then conditional
-trusted reset in one task, with shared budgets; browser-owned reset defaults
-remain outside this host. Failed event tasks return no deltas and invalidate the
-host under the existing deadline and failure policy.
+objects cross IPC. For text/search/tel/url/password inputs, pristine `.value`
+follows the `value` attribute; pristine textarea `.value` follows descendant
+text. Script assignments and shell edits establish renderer-local dirty
+ownership, including when an edit equals the default, so later default-source
+changes affect only pristine values. Text inputs strip line breaks and textarea
+values normalize line endings to LF. Validated reset identities clear this
+dirty state when existing reset defaults are applied; no `.defaultValue` API or
+broader reset semantics are implied. Other input types/sanitizers,
+checked/selected dirty state, `beforeinput`, submit, `requestSubmit`, script
+submission and general activation defaults remain deferred. Failed event tasks
+return no deltas and invalidate the host under the existing deadline and
+failure policy.
 Phase 11g optionally installs native Event/EventTarget and synthetic Node/
 document dispatch with snapshotted propagation paths, listener identity/once/
 passive semantics and shared invocation/depth limits. Callback errors and

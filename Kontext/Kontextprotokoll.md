@@ -22345,3 +22345,37 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
 - Gate: Phase 2 ist uncommitted. Dem Nutzer Commit-Nachricht und Phase Summary
   praesentieren; gemaess Atlas Workflow vor Phase 3 Commit und ausdrueckliche
   Fortsetzungsbestaetigung abwarten.
+
+### KP-789 - HDF-013 Dirty-Value-Tracking Phase 3
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Statusabgleich: Phase 2 wurde nach bestaetigter Fortsetzung als
+  `e1f77bc feat(forms): track dirty text control values` committed und nach
+  `origin/main` gepusht; der Arbeitsbaum war danach sauber. Dies aktualisiert
+  KP-788s damaligen Gate-Status.
+- Dokumentation: HDF-013 im Deferred-Register markiert nun die bounded
+  Control-State-/Edit-Event-Untermenge sowie Dirty-Value-/Default-Tracking fuer
+  text/search/tel/url/password und textarea als implementiert und grenzt die
+  restlichen Themen explizit ab. Scripting-, Standards-, Engine-Scripting- und
+  Browser-Shell-Guides beschreiben pristine Default-Quellen, Dirty-Uebergaenge
+  durch Script-Assignment und Shell-Edits (auch bei identischem Default) sowie
+  das Loeschen renderer-lokalen Dirty-States durch bestehende validierte
+  Reset-Identitaeten. Keine Full-Conformance-Behauptung, neue API, IPC-Aenderung
+  oder Schaetzungsaenderung.
+- Grenzen: Andere Inputtypen/Sanitizer, `.defaultValue`, Checked-/Selected-
+  Dirty-State, Resetsemantik jenseits dieses State-Clears, `beforeinput`,
+  Submit-Events/-Defaults, `requestSubmit` und Script-Submission bleiben
+  deferred. Textarea-LF-Normalisierung und vorhandene Feldgrenzen bleiben
+  bestehen.
+- Standardrecherche: Der SpecCache-Refresh und direkte Standardseitenabruf
+  scheiterten bereits in Phase 1 an DNS (siehe KP-787 und
+  `plans/hdf-013-dirty-value-plan.md`); kein erneuter Netzwerkabruf in Phase 3.
+- Verifikation: Dokumentationsaenderung ohne Laufzeitcode; Phase-2-Tests und
+  Build nicht erneut ausgefuehrt. `git diff --check` und grundlegende
+  Markdown-Pruefungen fuer Whitespace und Code-Fence-Paarigkeit bestanden.
+  Markdownlint fehlte (kein `trunk`-/Markdownlint-Binary);
+  `npx --no-install` bestaetigte, dass das Paket nicht installiert ist.
+- Review: Phase 3 APPROVED; zum Zeitpunkt des Eintrags noch kein Commit fuer
+  diese Phase erstellt.
+- Artefakt: `plans/hdf-013-dirty-value-phase-3-complete.md`.
+- Vorgeschlagene Commit-Nachricht: `docs(forms): document dirty value support`.

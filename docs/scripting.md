@@ -367,6 +367,13 @@ after repaint, stale/incompatible entries are dropped and the compatible batch
 is applied atomically (the affected radio group is dropped when its membership
 changes). Failed dispatch/validation leaves the last published frame and
 browser-owned edits intact. No attributes or MutationRecords are synthesized.
+For text/search/tel/url/password inputs, a pristine `.value` follows the
+`value` content attribute; a pristine textarea follows its descendant text.
+Assigning `.value` from script makes the value dirty, and shell edits establish
+dirty ownership even when the edited value equals the default. Later default
+source changes therefore update only pristine values. The existing validated
+reset identities clear this renderer-local dirty state when reset defaults are
+applied; this does not add a `.defaultValue` API or broader reset semantics.
 This does not add submit click dispatch, requestSubmit, script submission, or
 activation defaults; see the
 [HDF-013 deferred register](../plans/html-dom-deferred.md).
