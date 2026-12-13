@@ -888,13 +888,19 @@ Email-/sonstige Input-Sanitizer sowie Submit, `beforeinput`, `requestSubmit`,
 Script-Submission und weitere Aktivierungsdefaults bleiben vertagt. Increment 3
 wurde als `b8779be` committed und nach `origin/main` gepusht. Danach wurde der
 begrenzt genehmigte Plan fuer Input-/Textarea-Dirty-Value-Regeln angelegt;
-Phase 1 (Standardsabgleich und Regressionstests) ist abgeschlossen und
-review-approved. Die Tests kompilieren, 5 bestehen und 6 zeigen erwartungsgemaess
-die noch fehlende Default-Value-Verfolgung. Der direkte SpecCache-Refresh und
-direkter Spec-Abruf scheiterten an DNS; aktuelle offizielle Suchauszuege und
-die exakten WHATWG-Anker sind im Plan dokumentiert. Phase 1, Plan und
-Abschlussnotiz sind uncommitted; vor Phase 2 Commit und ausdrueckliche
-Fortsetzungsbestaetigung gemaess Atlas-Regeln abwarten.
+Phase 1 (Standardsabgleich und Regressionstests) wurde als
+`1f1e884 test(forms): cover dirty value defaults` committed und gepusht.
+Phase 2 implementiert renderer-lokales Dirty-Value-Tracking fuer die genehmigten
+Texttypen und Textarea; Shell-Edits bleiben dirty, auch wenn sie dem Default
+entsprechen. Vorhandene ResetControlIds werden vor jedem State-Clear vollstaendig
+validiert/preflighted; Reset-Default und Reihenfolge bleiben unveraendert.
+Atlas Review APPROVED. `Engine.Scripting.Tests` 632/632,
+Browser-Form-/Reset-/Button-Event-Tests 546/546, Solution-Build (0 Warnungen/
+Fehler), gezieltes Format und `git diff --check` bestanden. Phase 2 ist noch
+uncommitted; Phase 3 (Dokumentation/Support-Inventar) wartet gemaess Atlas-Gate
+auf Commit und ausdrueckliche Fortsetzungsbestaetigung.
+Der direkte SpecCache-Refresh und Seitenabruf scheiterten an DNS; offizielle
+Suchauszuege und WHATWG-Anker sind im Dirty-Value-Plan dokumentiert.
 IPC v56 erweitert v55 um bounded data-only Shell-Edit-Requests und validierte
 State-Deltas; v55 fuehrte den Reset-Request und begrenzte data-only ControlIds ein;
 bestehende Control-, Option-,

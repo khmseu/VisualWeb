@@ -4,8 +4,9 @@ Implement a renderer-local dirty-value relationship for the already supported
 text-like controls. Pristine text-like inputs follow their `value` content
 attribute; a pristine textarea follows its descendant text content. After a
 script assigns `.value`, later default-source changes must not replace the live
-value. Preserve browser-owned edit reconciliation and avoid expanding supported
-input types or setter semantics.
+value. Preserve browser-owned edit reconciliation, including a shell edit
+whose value equals the default, and clear renderer-local dirty state for
+controls reset through the already supported reset activation.
 
 **Phases 3**
 
@@ -40,12 +41,15 @@ input types or setter semantics.
      ownership, IPC, or unrelated control kinds.
    - **Files/Functions to Modify/Create:** `src/Engine/Engine.Scripting/DomBindings.cs`
      and narrowly required script binding tests.
-   - **Tests to Write:** Extend focused tests only for a proven edge case of
-     attribute mutation before/after a `.value` assignment.
+   - **Tests to Write:** Extend focused tests for attribute mutation before/after
+     a `.value` assignment, browser-edited values equal to their defaults, and
+     reset followed by a default-source change.
    - **Steps:** Track pristine/dirty live value state for `text`, `search`,
-     `tel`, `url`, `password`, and `textarea`; preserve existing conversions,
-     bounds, and textarea line-ending normalization; reject no unrelated cases
-     by silent fallback.
+     `tel`, `url`, `password`, and `textarea`; preserve browser-owned dirty
+     identity during existing state hydration and clear dirty state for controls
+     listed by the existing reset result. Do not add IPC fields. Preserve
+     existing conversions, bounds, and textarea line-ending normalization;
+     reject no unrelated cases by silent fallback.
 3. **Phase 3: Validate, document, and review**
    - **Objective:** Verify renderer behavior and document the exact bounded
      support and remaining exclusions.
@@ -66,12 +70,15 @@ input types or setter semantics.
   textarea.
 - Preserve existing value conversion, per-field limits, text CR/LF stripping,
   textarea LF normalization, shell-owned edits, and transactional repaint.
+- Existing reset activation may clear renderer-local dirty value state for
+  controls already returned in `ResetControlIds`; do not change reset defaults,
+  ordering, or its IPC contract.
 - Out of scope: other input types or sanitizers, a new `.defaultValue` API,
-  checked/selected dirty state, reset/submission, event changes, new IPC fields,
-  and MutationRecords.
-- Stop and return for approval if implementation requires changing browser-owned
-  edit reconciliation, adding an API outside the boundary, or altering other
-  input-type semantics.
+  checked/selected dirty state, new reset/submission behavior, event changes,
+  new IPC fields, and MutationRecords.
+- Stop and return for approval if implementation requires new IPC fields,
+  changing reset ordering/defaults, adding an API outside the boundary, or
+  altering other input-type semantics.
 
 **Open Questions**
 

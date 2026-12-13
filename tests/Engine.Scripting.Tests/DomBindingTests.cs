@@ -1,3 +1,5 @@
+using System.Reflection;
+using Microsoft.ClearScript;
 using VisualWeb.Core.Url;
 using VisualWeb.Engine.Dom;
 using Xunit;
@@ -19,17 +21,17 @@ public sealed class DomBindingTests
         return document;
     }
 
-    private static V8ScriptHost HydratedFormControlHost(DomDocument document, DomElement target, string kind)
+    private static V8ScriptHost HydratedFormControlHost(
+        DomDocument document, DomElement target, string kind, string? liveValue = null)
     {
         var host = new V8ScriptHost(document: document, enableMicrotasks: true, enableEvents: true,
             enableDocumentLifecycle: true);
         host.ExecuteInitialDocumentBatch([], Cancellation);
-        var value = kind == "textarea"
+        var value = liveValue ?? (kind == "textarea"
             ? (target.TextContent ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n')
-            : target.GetAttribute("value") ?? "";
-        host.DispatchTrustedFormControlEvents(target,
-            [new ScriptFormControlState(1, target, kind, value, null, null, null, false, null)],
-            ["input"], Cancellation);
+            : target.GetAttribute("value") ?? "");
+        host.DispatchTrustedClick(target,
+            [new ScriptFormControlState(1, target, kind, value, null, null, null, false, null)], Cancellation);
         return host;
     }
 
@@ -93,11 +95,135 @@ public sealed class DomBindingTests
         document.GetElementById("parent")!.AppendChild(input);
         using var host = HydratedFormControlHost(document, input, type);
 
+        host.ExecuteClassic("document.getElementById('control').value = 'initial';", Cancellation);
+        host.ExecuteClassic("document.getElementById('control').setAttribute('value', 'updated');", Cancellation);
+        Assert.Equal("initial", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+
         host.ExecuteClassic("document.getElementById('control').value = 'script';", Cancellation);
         host.ExecuteClassic("document.getElementById('control').setAttribute('value', 'updated');", Cancellation);
         Assert.Equal("script", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
         host.ExecuteClassic("document.getElementById('control').removeAttribute('value');", Cancellation);
         Assert.Equal("script", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+    }
+
+    [Fact]
+    public void BrowserEditedInputValueSurvivesLaterDefaultChanges()
+    {
+        var document = Document();
+        var input = document.CreateElement("input");
+        input.SetAttribute("id", "control");
+        input.SetAttribute("type", "text");
+        input.SetAttribute("value", "default");
+        document.GetElementById("parent")!.AppendChild(input);
+        using var host = HydratedFormControlHost(document, input, "text", "browser edit");
+
+        host.ExecuteClassic("document.getElementById('control').setAttribute('value', 'updated');", Cancellation);
+
+        Assert.Equal("browser edit", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+    }
+
+    [Fact]
+    public void ShellEditedInputValueEqualToDefaultRetainsDirtyOwnership()
+    {
+        var document = Document();
+        var input = document.CreateElement("input");
+        input.SetAttribute("id", "control");
+        input.SetAttribute("type", "text");
+        input.SetAttribute("value", "initial");
+        document.GetElementById("parent")!.AppendChild(input);
+        using var host = HydratedFormControlHost(document, input, "text");
+
+        host.ExecuteClassic("document.getElementById('control').setAttribute('value', 'shell edit');", Cancellation);
+        host.DispatchTrustedFormControlEvents(input,
+            [new ScriptFormControlState(1, input, "text", "shell edit", null, null, null, false, null)],
+            ["input"], Cancellation);
+        host.ExecuteClassic("document.getElementById('control').setAttribute('value', 'later default');", Cancellation);
+
+        Assert.Equal("shell edit", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+    }
+
+    [Theory]
+    [InlineData("text")]
+    [InlineData("textarea")]
+    public void ResetControlIdsClearRendererLocalDirtyValueState(string kind)
+    {
+        var document = Document();
+        var form = document.CreateElement("form");
+        var control = document.CreateElement(kind == "textarea" ? "textarea" : "input");
+        control.SetAttribute("id", "control");
+        if (kind == "textarea") control.TextContent = "initial";
+        else
+        {
+            control.SetAttribute("type", "text");
+            control.SetAttribute("value", "initial");
+        }
+        form.AppendChild(control);
+        var reset = document.CreateElement("button");
+        reset.SetAttribute("type", "reset");
+        form.AppendChild(reset);
+        document.GetElementById("parent")!.AppendChild(form);
+        using var host = HydratedFormControlHost(document, control, kind, "browser edit");
+
+        var result = host.DispatchTrustedClick(reset,
+            [new ScriptFormControlState(1, control, kind, "browser edit", null, null, null, false, null)],
+            Cancellation, () => form, (_, _) => [1, 2]);
+        host.ExecuteClassic(kind == "textarea"
+            ? "document.getElementById('control').textContent = 'after reset';"
+            : "document.getElementById('control').setAttribute('value', 'after reset');", Cancellation);
+
+        Assert.Equal([1, 2], result.ResetControlIds);
+        Assert.Equal("after reset", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+    }
+
+    [Theory]
+    [InlineData("[1,1]")]
+    [InlineData("[1,0]")]
+    [InlineData("[1,4097]")]
+    [InlineData("[1,1.5]")]
+    [InlineData("[1,\"2\"]")]
+    public void PrivateResetterRejectsInvalidIdsWithoutClearingDirtyState(string json)
+    {
+        var document = Document();
+        var input = document.CreateElement("input");
+        input.SetAttribute("id", "control");
+        input.SetAttribute("value", "default");
+        document.GetElementById("parent")!.AppendChild(input);
+        using var host = HydratedFormControlHost(document, input, "text", "edited");
+        var resetter = (ScriptObject)typeof(V8ScriptHost)
+            .GetField("formStateResetter", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
+
+        Assert.ThrowsAny<Exception>(() => resetter.InvokeAsFunction(json));
+        host.ExecuteClassic("document.getElementById('control').setAttribute('value', 'new default');", Cancellation);
+        Assert.Equal("edited", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+    }
+
+    [Theory]
+    [InlineData("duplicate")]
+    [InlineData("zero")]
+    [InlineData("range")]
+    [InlineData("count")]
+    public void ResetCollectorInvalidIdsFailBeforeResetter(string invalid)
+    {
+        var document = Document();
+        var form = document.CreateElement("form");
+        var input = document.CreateElement("input");
+        input.SetAttribute("value", "default");
+        var reset = document.CreateElement("button");
+        form.AppendChild(input);
+        form.AppendChild(reset);
+        document.GetElementById("parent")!.AppendChild(form);
+        using var host = HydratedFormControlHost(document, input, "text", "edited");
+        int[] ids = invalid switch
+        {
+            "duplicate" => [1, 1],
+            "zero" => [1, 0],
+            "range" => [1, 4097],
+            _ => Enumerable.Range(1, 1025).ToArray()
+        };
+
+        Assert.Throws<ScriptLimitException>(() => host.DispatchTrustedClick(reset,
+            [new ScriptFormControlState(1, input, "text", "edited", null, null, null, false, null)],
+            Cancellation, () => form, (_, _) => ids));
     }
 
     [Fact]

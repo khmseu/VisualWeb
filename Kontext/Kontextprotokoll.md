@@ -22312,3 +22312,36 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
   wurde angelegt; gemass Atlas Commit-/Bestaetigungs-Gate jetzt dem Nutzer
   Zusammenfassung und Commit-Nachricht praesentieren und auf Commit sowie
   Freigabe zur Fortsetzung warten.
+
+### KP-788 - HDF-013 Dirty-Value-Tracking Phase 2
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Beschluss: Nutzer erweiterte die Planfreigabe ausdruecklich um beide
+  Phase-2-Review-Funde: Shell-Edits muessen dirty bleiben, selbst wenn der
+  Edit-Wert dem aktuellen Default entspricht; das bestehende Reset muss
+  renderer-lokalen Dirty-State fuer seine zurueckgegebenen ControlIds loeschen.
+  Keine neuen IPC-Felder und keine Aenderung von Reset-Default/Reihenfolge.
+- Implementierung: `text`, `search`, `tel`, `url`, `password` und `textarea`
+  behalten renderer-lokales Pristine/Dirty-Tracking. Inputs folgen pristine dem
+  `value`-Attribut, Textarea dem Descendant-Text; `.value` setzt dirty.
+  Browser-Edit-Identitaet wird auch bei gleichem Default erhalten. Der bestehende
+  Reset-ControlId-Block wird vor dem Dirty-Clear voll validiert; JavaScript
+  preflighted den gesamten Block vor jeder Mutation. Textarea behaelt LF-
+  Normalisierung und vorhandene Grenzen. Andere Typen, APIs, Events und IPC
+  bleiben unveraendert.
+- Tests/Verifikation: `Engine.Scripting.Tests` 632/632;
+  Browser-Form-/Reset-/Button-Event-Tests 546/546; Solution-Build mit 0
+  Warnungen/Fehlern; fokussierte Formatpruefung und `git diff --check`
+  bestanden. Die gezielten Regressionen decken gleiche Default-Werte,
+  Reset-Clearing fuer input/textarea und ungueltige bzw. unvollstaendige
+  ungueltige Reset-ID-Listen ohne Teilmutation ab. Die Vollstaendigkeit der
+  Produktionsliste folgt aus dem renderer-lokalen `CollectResetControlIds`-
+  Traversal fuer den aktuellen Form-Owner.
+- Review: Initial NEEDS_REVISION fuer Browser-edit/reset ownership; nach
+  ausdruecklicher Nutzerfreigabe erweiterte Implementierung. Reset-Integration
+  initial NEEDS_REVISION fuer Validation-before-mutation, danach erneuter
+  Review APPROVED. Gesamt Phase 2 APPROVED.
+- Artefakt: `plans/hdf-013-dirty-value-phase-2-complete.md`.
+- Gate: Phase 2 ist uncommitted. Dem Nutzer Commit-Nachricht und Phase Summary
+  praesentieren; gemaess Atlas Workflow vor Phase 3 Commit und ausdrueckliche
+  Fortsetzungsbestaetigung abwarten.

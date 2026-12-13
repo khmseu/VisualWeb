@@ -41,6 +41,7 @@ public sealed class V8ScriptHost : IDisposable
     private readonly ScriptObject? traversalFilterInvoker;
     private readonly ScriptObject? nativeMutation;
     private readonly ScriptObject? formStateHydrator;
+    private readonly ScriptObject? formStateResetter;
     private readonly ScriptObject? formStateReader;
     private CancellationToken taskCancellation;
     private bool taskActive;
@@ -145,6 +146,8 @@ public sealed class V8ScriptHost : IDisposable
                     ?? throw new InvalidOperationException("DOM bootstrap did not return its private native mutation controller.");
                 formStateHydrator = wrapNode.GetProperty("hydrateFormControlState") as ScriptObject
                     ?? throw new InvalidOperationException("DOM bootstrap did not return its private form-state hydrator.");
+                formStateResetter = wrapNode.GetProperty("resetFormControlValues") as ScriptObject
+                    ?? throw new InvalidOperationException("DOM bootstrap did not return its private form-state resetter.");
                 formStateReader = wrapNode.GetProperty("readFormControlDeltas") as ScriptObject
                     ?? throw new InvalidOperationException("DOM bootstrap did not return its private form-state reader.");
                 dom.SetTraversalFilterInvoker((filterKey, nodeIdentity) =>
@@ -157,7 +160,7 @@ public sealed class V8ScriptHost : IDisposable
             }
             if (enableDocumentLifecycle) { moduleCompletion = (ScriptObject)engine.Evaluate(ModuleEvaluationBindings.Bootstrap); }
         }
-        catch { moduleCompletion?.Dispose(); formStateReader?.Dispose(); formStateHydrator?.Dispose(); nativeMutation?.Dispose(); traversalFilterInvoker?.Dispose(); wrapNode?.Dispose(); urls.Dispose(); dom?.Dispose(); engine.Dispose(); throw; }
+        catch { moduleCompletion?.Dispose(); formStateReader?.Dispose(); formStateResetter?.Dispose(); formStateHydrator?.Dispose(); nativeMutation?.Dispose(); traversalFilterInvoker?.Dispose(); wrapNode?.Dispose(); urls.Dispose(); dom?.Dispose(); engine.Dispose(); throw; }
     }
 
     /// <summary>Run a trusted managed DOM action, publishing observer notifications only after it returns.</summary>
@@ -531,7 +534,15 @@ public sealed class V8ScriptHost : IDisposable
                     { throw new InvalidOperationException("Private reset dispatch returned an invalid status."); }
                     if (resetCode == 0)
                     {
-                        resetIds = (resetControls ?? throw new InvalidOperationException("Reset control collector is missing."))(form, taskCancellation);
+                        var collected = (resetControls ?? throw new InvalidOperationException("Reset control collector is missing."))(form, taskCancellation);
+                        if (collected is null || collected.Count > 1024)
+                        { throw new ScriptLimitException("Invalid reset control identity count."); }
+                        var snapshot = collected.ToArray();
+                        var resetIdentities = new HashSet<int>();
+                        if (snapshot.Length > 1024 || snapshot.Any(id => id is < 1 or > 4096 || !resetIdentities.Add(id)))
+                        { throw new ScriptLimitException("Invalid or duplicate reset control identity."); }
+                        resetIds = snapshot;
+                        formStateResetter!.InvokeAsFunction(JsonSerializer.Serialize(resetIds));
                         CheckExecutionDeadline();
                     }
                 }
@@ -593,7 +604,7 @@ public sealed class V8ScriptHost : IDisposable
         {
             return Run(() =>
             {
-                var hydrated = formStateHydrator!.InvokeAsFunction(payload);
+                var hydrated = formStateHydrator!.InvokeAsFunction(payload, targetState.ControlId);
                 if (hydrated is not int count || count != states.Count)
                 { throw new InvalidOperationException("Private form-state hydration returned an invalid result."); }
                 using var receiver = wrapNode!.InvokeAsFunction(dom.TargetIdentity(target)) as ScriptObject
@@ -899,8 +910,12 @@ public sealed class V8ScriptHost : IDisposable
                                     try { formStateReader?.Dispose(); }
                                     finally
                                     {
-                                        try { formStateHydrator?.Dispose(); }
-                                        finally { wrapNode?.Dispose(); }
+                                        try { formStateResetter?.Dispose(); }
+                                        finally
+                                        {
+                                            try { formStateHydrator?.Dispose(); }
+                                            finally { wrapNode?.Dispose(); }
+                                        }
                                     }
                                 }
                             }

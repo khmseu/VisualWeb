@@ -1872,7 +1872,8 @@ internal sealed class DomBindings : IDisposable
             const bridge = globalThis.__visualwebDom;
             delete globalThis.__visualwebDom;
             const apply = Function.prototype.call.bind(Function.prototype.call);
-            const slice = String.prototype.slice, indexOf = String.prototype.indexOf;
+            const slice = String.prototype.slice, indexOf = String.prototype.indexOf,
+                includes = Array.prototype.includes;
             const string = String, charCodeAt = String.prototype.charCodeAt;
             const TypeErrorCtor = TypeError, SyntaxErrorCtor = SyntaxError;
             const create = Object.create, define = Object.defineProperty, freeze = Object.freeze;
@@ -1883,7 +1884,7 @@ internal sealed class DomBindings : IDisposable
                 descriptor.writable = descriptor.configurable = mutable;
                 define(target, key, descriptor);
             };
-            const jsonParse = JSON.parse;
+            const jsonParse = JSON.parse, isArray = Array.isArray;
             const tryReserve = microtasks && microtasks.tryReserve;
             let notificationQueued = false, reservation = null, callDepth = 0, notifyMutations;
             const pendingObservers = create(null), observerState = create(null);
@@ -1996,6 +1997,17 @@ internal sealed class DomBindings : IDisposable
                 }
                 if (result[0] !== 'o') throw new TypeErrorCtor(apply(slice, result, 6));
                 return apply(slice, result, 3);
+            };
+            const isTextInputValueKind = kind => kind === 'text' || kind === 'search' || kind === 'tel'
+                || kind === 'url' || kind === 'password';
+            const isTextValueKind = kind => isTextInputValueKind(kind) || kind === 'textarea';
+            const textControlDefaultValue = (id, kind) => kind === 'textarea'
+                ? (call('text-get', id) ?? '').replace(/\r\n?/g, '\n')
+                : call('attribute-get', id, '', -1, -1, 'value') ?? '';
+            const refreshPristineTextControlValue = (state, id) => {
+                if (!state.dirty && isTextValueKind(state.kind))
+                    state.value = textControlDefaultValue(id, state.kind);
+                return state.value;
             };
             const brand = receiver => {
                 const id = apply(brandGet, brands, receiver);
@@ -2710,7 +2722,8 @@ internal sealed class DomBindings : IDisposable
             define(prototype, 'value', {enumerable: true,
                 get() {
                     const id = elementBrand(this), state = apply(brandGet, formStateByElement, this);
-                    if (state) return state.kind === 'select' ? call('form-select-value-get', id) : state.value;
+                    if (state) return state.kind === 'select' ? call('form-select-value-get', id)
+                        : refreshPristineTextControlValue(state, id);
                     const localName = call('local-name', id);
                     return localName === 'textarea' ? call('text-get', id)
                         : call('attribute-get', id, '', -1, -1, 'value') ?? '';
@@ -2724,12 +2737,12 @@ internal sealed class DomBindings : IDisposable
                         call('form-select-value-set', elementBrand(this), converted);
                         return;
                     }
-                    if (!(state.kind === 'text' || state.kind === 'search' || state.kind === 'tel'
-                        || state.kind === 'url' || state.kind === 'password' || state.kind === 'textarea')) return;
+                    if (!isTextValueKind(state.kind)) return;
                     converted = state.kind === 'textarea' ? converted.replace(/\r\n?/g, '\n')
                         : converted.replace(/[\r\n]/g, '');
                     if (converted.length > 8192) throw new TypeErrorCtor('Form value limit exceeded');
                     state.value = converted;
+                    state.dirty = true;
                 }
             });
             define(prototype, 'selected', {enumerable: true,
@@ -2820,20 +2833,31 @@ internal sealed class DomBindings : IDisposable
             define(globalThis, 'Range', {value: Range, enumerable: true});
             define(globalThis, 'StaticRange', {value: StaticRange, enumerable: true});
             const wrapperLookup = value => wrap(value);
-            define(wrapperLookup, 'hydrateFormControlState', {value: json => {
+            define(wrapperLookup, 'hydrateFormControlState', {value: (json, editedControlId = 0) => {
                 const entries = jsonParse(json);
                 if (!Array.isArray(entries) || entries.length > 1024) throw new TypeErrorCtor('Invalid form-state snapshot');
                 hydratedFormStates.length = 0;
                 for (const entry of entries) {
                     const element = wrap(entry.handle);
+                    const previous = apply(brandGet, formStateByElement, element);
+                    const previousTextArea = previous?.kind === 'textarea';
+                    const currentTextArea = entry.Kind === 'textarea';
+                    const wasDirty = isTextValueKind(entry.Kind) && previous && previous.dirty
+                        && isTextValueKind(previous.kind) && previousTextArea === currentTextArea;
                     const state = {
                         id: entry.id, element, kind: entry.Kind, value: entry.Value,
                         checked: entry.Checked, selectedOptions: entry.selectedOptions,
                         multiple: entry.Multiple, radioGroup: entry.RadioGroup,
                         optionValues: entry.OptionValues,
                         initialValue: entry.Value, initialChecked: entry.Checked,
-                        initialSelectedOptions: entry.selectedOptions === null ? null : entry.selectedOptions.slice()
+                        initialSelectedOptions: entry.selectedOptions === null ? null : entry.selectedOptions.slice(),
+                        dirty: !!wasDirty || entry.id === editedControlId && isTextValueKind(entry.Kind)
                     };
+                    if (isTextValueKind(state.kind)) {
+                        const defaultValue = textControlDefaultValue(elementBrand(element), state.kind);
+                        if (!state.dirty && state.value !== defaultValue) state.dirty = true;
+                        if (!state.dirty) state.value = defaultValue;
+                    }
                     if (state.kind === 'select' && state.optionValues.length !== state.selectedOptions.length)
                         throw new TypeErrorCtor('Select option snapshot mismatch');
                     apply(brandSet, formStateByElement, element, state);
@@ -2841,9 +2865,34 @@ internal sealed class DomBindings : IDisposable
                 }
                 return entries.length;
             }});
+            define(wrapperLookup, 'resetFormControlValues', {value: json => {
+                const ids = jsonParse(json);
+                if (!isArray(ids) || ids.length > 1024) throw new TypeErrorCtor('Invalid reset control identities');
+                const seen = [];
+                for (let i = 0; i < ids.length; ++i) {
+                    const id = ids[i];
+                    if (typeof id !== 'number' || id < 1 || id > 4096 || id % 1 !== 0 || apply(includes, seen, id))
+                        throw new TypeErrorCtor('Invalid or duplicate reset control identity');
+                    seen[seen.length] = id;
+                }
+                // The collector also returns form controls outside the hydrated scripting subset.
+                const resets = [];
+                for (let i = 0; i < hydratedFormStates.length; ++i) {
+                    const state = hydratedFormStates[i];
+                    if (apply(includes, ids, state.id) && isTextValueKind(state.kind))
+                        resets[resets.length] = [state, textControlDefaultValue(elementBrand(state.element), state.kind)];
+                }
+                for (let i = 0; i < resets.length; ++i) {
+                    const state = resets[i][0], value = resets[i][1];
+                    state.dirty = false;
+                    state.value = value;
+                }
+            }});
             define(wrapperLookup, 'readFormControlDeltas', {value: () => {
                 const result = [];
                 for (const state of hydratedFormStates) {
+                    if (isTextValueKind(state.kind))
+                        refreshPristineTextControlValue(state, elementBrand(state.element));
                     const changed = state.kind === 'select' ? false
                         : state.kind === 'checkbox' || state.kind === 'radio'
                             ? state.checked !== state.initialChecked : state.value !== state.initialValue;
