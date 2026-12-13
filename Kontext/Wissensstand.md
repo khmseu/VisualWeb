@@ -885,8 +885,16 @@ Cancellation behaelt ausstehende User-Edit-Events geordnet. Siehe
 [KP-785](./Kontextprotokoll.md#kp-785---hdf-013-reset-aktivierung-increment-2)
 und [KP-786](./Kontextprotokoll.md#kp-786---hdf-013-shell-edit-events-increment-3).
 Email-/sonstige Input-Sanitizer sowie Submit, `beforeinput`, `requestSubmit`,
-Script-Submission und weitere Aktivierungsdefaults bleiben vertagt. Keine
-Dateien committed oder gepusht.
+Script-Submission und weitere Aktivierungsdefaults bleiben vertagt. Increment 3
+wurde als `b8779be` committed und nach `origin/main` gepusht. Danach wurde der
+begrenzt genehmigte Plan fuer Input-/Textarea-Dirty-Value-Regeln angelegt;
+Phase 1 (Standardsabgleich und Regressionstests) ist abgeschlossen und
+review-approved. Die Tests kompilieren, 5 bestehen und 6 zeigen erwartungsgemaess
+die noch fehlende Default-Value-Verfolgung. Der direkte SpecCache-Refresh und
+direkter Spec-Abruf scheiterten an DNS; aktuelle offizielle Suchauszuege und
+die exakten WHATWG-Anker sind im Plan dokumentiert. Phase 1, Plan und
+Abschlussnotiz sind uncommitted; vor Phase 2 Commit und ausdrueckliche
+Fortsetzungsbestaetigung gemaess Atlas-Regeln abwarten.
 IPC v56 erweitert v55 um bounded data-only Shell-Edit-Requests und validierte
 State-Deltas; v55 fuehrte den Reset-Request und begrenzte data-only ControlIds ein;
 bestehende Control-, Option-,

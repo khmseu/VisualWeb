@@ -22280,3 +22280,35 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
   wurden aktualisiert.
 - Quellen: genehmigte Event-Timings dieser Sitzung, Implementierungsdiff,
   Testausgaben und Formatter-Ausgaben.
+
+### KP-787 - HDF-013 Dirty-Value-Plan und Phase 1
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Statusabgleich: HDF-013 Increment 3 wurde nach KP-786 als `b8779be`
+  committed und nach `origin/main` gepusht; der Arbeitsbaum war danach sauber.
+  KP-786s damaliger Hinweis „kein Commit/Push“ war zum Schreibzeitpunkt
+  zutreffend. Die aktuelle Wissensstandszusammenfassung wurde auf den Push
+  aktualisiert.
+- Nutzerwahl: Als naechsten Untersuchungsbereich waehlte der Nutzer HDF-013
+  Form-State. Nach Planner-Recherche genehmigte der Nutzer einen eng begrenzten
+  Plan fuer Dirty-Value-/Default-Beziehungen von `text`, `search`, `tel`, `url`,
+  `password` und `textarea`. Andere Typen/Sanitizer, `.defaultValue`, Checked-/
+  Selected-Dirty-State, Reset/Submit, neue Events, IPC und MutationRecords
+  bleiben out of scope.
+- Phase 1: Eingabefelder folgen bei klarem Dirty-Value-Flag dem `value`-
+  Content-Attribut; die programmatische `.value`-Zuweisung setzt das Flag.
+  Textarea-Default kommt stattdessen aus dem Descendant-Text, die API Value
+  normalisiert Zeilenumbrueche auf LF, und `.value` setzt ihr Dirty-Flag.
+  Referenzen und Retrieval-Limitation stehen in
+  `plans/hdf-013-dirty-value-plan.md`.
+- Tests: `PristineInputValueFollowsValueAttribute`,
+  `ScriptAssignedInputValueIgnoresLaterAttributeChanges` und
+  `TextAreaValueTracksDefaultTextUntilAssignedAndNormalizesLineEndings`;
+  insgesamt 11 Faelle, kompiliert, 5 bestanden und 6 erwartungsgemaess rot fuer
+  fehlende pristine-default Verfolgung. Script-Assignment-Checks bestehen.
+  Reviewerstatus APPROVED. Direkter SpecCache-/Seitenabruf scheiterte an DNS;
+  offizielle WHATWG-Suchergebnisse lieferten aktuelle normative Auszuege.
+- Gate: Phase 2 (Implementierung) noch nicht begonnen. Phase 1 Abschlussnotiz
+  wurde angelegt; gemass Atlas Commit-/Bestaetigungs-Gate jetzt dem Nutzer
+  Zusammenfassung und Commit-Nachricht praesentieren und auf Commit sowie
+  Freigabe zur Fortsetzung warten.

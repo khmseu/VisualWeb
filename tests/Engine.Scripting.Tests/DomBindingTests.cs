@@ -19,6 +19,20 @@ public sealed class DomBindingTests
         return document;
     }
 
+    private static V8ScriptHost HydratedFormControlHost(DomDocument document, DomElement target, string kind)
+    {
+        var host = new V8ScriptHost(document: document, enableMicrotasks: true, enableEvents: true,
+            enableDocumentLifecycle: true);
+        host.ExecuteInitialDocumentBatch([], Cancellation);
+        var value = kind == "textarea"
+            ? (target.TextContent ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n')
+            : target.GetAttribute("value") ?? "";
+        host.DispatchTrustedFormControlEvents(target,
+            [new ScriptFormControlState(1, target, kind, value, null, null, null, false, null)],
+            ["input"], Cancellation);
+        return host;
+    }
+
     [Fact]
     public void TitleAndTextContentAreLiveAndWrappersPreserveIdentity()
     {
@@ -38,6 +52,73 @@ public sealed class DomBindingTests
         document.Title = "native update"; document.GetElementById("child")!.TextContent = "native text";
         Assert.Equal("native update", host.Evaluate("document.title", Cancellation).Text);
         Assert.Equal("native text", host.Evaluate("child.textContent", Cancellation).Text);
+    }
+
+    [Theory]
+    [InlineData("text")]
+    [InlineData("search")]
+    [InlineData("tel")]
+    [InlineData("url")]
+    [InlineData("password")]
+    public void PristineInputValueFollowsValueAttribute(string type)
+    {
+        var document = Document();
+        var input = document.CreateElement("input");
+        input.SetAttribute("id", "control");
+        input.SetAttribute("type", type);
+        input.SetAttribute("value", "initial");
+        document.GetElementById("parent")!.AppendChild(input);
+        using var host = HydratedFormControlHost(document, input, type);
+
+        Assert.Equal("initial", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+        host.ExecuteClassic("document.getElementById('control').setAttribute('value', 'updated');", Cancellation);
+        Assert.Equal("updated", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+        host.ExecuteClassic("document.getElementById('control').removeAttribute('value');", Cancellation);
+        Assert.Equal("", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+    }
+
+    [Theory]
+    [InlineData("text")]
+    [InlineData("search")]
+    [InlineData("tel")]
+    [InlineData("url")]
+    [InlineData("password")]
+    public void ScriptAssignedInputValueIgnoresLaterAttributeChanges(string type)
+    {
+        var document = Document();
+        var input = document.CreateElement("input");
+        input.SetAttribute("id", "control");
+        input.SetAttribute("type", type);
+        input.SetAttribute("value", "initial");
+        document.GetElementById("parent")!.AppendChild(input);
+        using var host = HydratedFormControlHost(document, input, type);
+
+        host.ExecuteClassic("document.getElementById('control').value = 'script';", Cancellation);
+        host.ExecuteClassic("document.getElementById('control').setAttribute('value', 'updated');", Cancellation);
+        Assert.Equal("script", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+        host.ExecuteClassic("document.getElementById('control').removeAttribute('value');", Cancellation);
+        Assert.Equal("script", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+    }
+
+    [Fact]
+    public void TextAreaValueTracksDefaultTextUntilAssignedAndNormalizesLineEndings()
+    {
+        var document = Document();
+        var textarea = document.CreateElement("textarea");
+        textarea.SetAttribute("id", "control");
+        textarea.TextContent = "initial\ndefault";
+        document.GetElementById("parent")!.AppendChild(textarea);
+        using var host = HydratedFormControlHost(document, textarea, "textarea");
+
+        host.ExecuteClassic("document.getElementById('control').setAttribute('value', 'not the default');", Cancellation);
+        Assert.Equal("initial\ndefault", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+        host.ExecuteClassic("document.getElementById('control').textContent = 'updated\\ndefault';", Cancellation);
+        Assert.Equal("updated\ndefault", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+
+        host.ExecuteClassic("document.getElementById('control').value = 'script\\r\\nvalue\\rnext';", Cancellation);
+        Assert.Equal("script\nvalue\nnext", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
+        host.ExecuteClassic("document.getElementById('control').textContent = 'later\\ndefault';", Cancellation);
+        Assert.Equal("script\nvalue\nnext", host.Evaluate("document.getElementById('control').value", Cancellation).Text);
     }
 
     [Fact]
