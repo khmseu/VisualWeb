@@ -890,7 +890,8 @@ Grundlegende Markdown-Whitespace-/Code-Fence-Pruefungen bestanden. Markdownlint
 war nicht verfuegbar (`trunk` und lokales markdownlint fehlen;
 `npx --no-install` bestaetigte, dass das Paket nicht installiert ist), deshalb
 gab es keinen Laufzeit-Test- oder Build-Rerun. Phase-3-Review APPROVED.
-Phase 3 und Planabschluss sind dokumentiert, aber uncommitted. Der SpecCache-Refresh und direkte Seitenabruf
+Phase 3 und Planabschluss sind als `2e585ec` committed und nach `origin/main`
+gepusht. Der SpecCache-Refresh und direkte Seitenabruf
 scheiterten bereits in Phase 1 an DNS; dies ist in KP-787 und im Plan
 dokumentiert und wurde in Phase 3 nicht erneut versucht.
 IPC v56 erweitert v55 um bounded data-only Shell-Edit-Requests und validierte
