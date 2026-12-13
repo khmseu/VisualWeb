@@ -65,6 +65,9 @@ internal sealed class LocalPageRenderer : IPageRenderer
     public Task<PageFormControlEventResult> DispatchButtonClickAsync(Guid documentId, int focusTargetId,
         IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
         Invoke(renderer => renderer.DispatchButtonClickWithState(documentId, focusTargetId, states, cancellationToken));
+    public Task<PageFormControlEventResult> DispatchResetClickAsync(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
+        Invoke(renderer => renderer.DispatchResetClickWithState(documentId, focusTargetId, states, cancellationToken));
 
     public Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken) =>
         Invoke(renderer => renderer.DispatchButtonClick(documentId, focusTargetId, cancellationToken));

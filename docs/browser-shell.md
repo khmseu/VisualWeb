@@ -588,12 +588,19 @@ units and truncated to `maxlength` without splitting surrogate pairs. A nonempty
 value edited below `minlength` blocks submission; an untouched initial value does
 not trigger too-short validation.
 
-Enter in a focused reset control restores each control owned by that form to its
+Enter or Space in a focused reset control restores each control owned by that form to its
 renderer-reported initial `Value` and `Checked` state, clearing shell edits,
 dirty/check overrides and textarea view state while preserving focus. It does
 not navigate or run submission validation. Reset activation is limited to the
-focused reset control (Enter) or primary pointer click; it is not a default
+focused reset control (Enter/Space) or primary pointer click; it is not a default
 submitter for implicit Enter in a text field.
+
+With inline scripts opted in, activation first dispatches trusted `click`, then,
+if allowed and the control remains eligible with a current form owner, a trusted
+bubbling cancelable `reset` at that form. Canceling either suppresses the reset
+default. Listener state deltas are reconciled on successful repaint; an allowed
+reset overrides them for the returned compatible resettable control identities.
+Scriptless reset remains synchronous. See [reset activation](scripting.md#reset-control-activation).
 
 Enter in a focused text/search/email/tel/url/password/date/time/datetime-local/month/week/number field submits through the form's first submit
 button (a disabled default button does nothing) or, without one, only when the
@@ -684,7 +691,7 @@ There is no POST, constraint-validation UI, `submit`/`input`/`change`/`keydown`
 events, `requestSubmit`, script submission, autofill, IME preedit, or clipboard selection range support.
 The trusted click path hydrates and reconciles only supported script-visible
 value/checked/select state; its exact subset and stale-delta rules are in the
-[scripting guide](scripting.md#typebutton-activation). Submit/reset click
+[scripting guide](scripting.md#typebutton-activation). Submit click
 dispatch and the remaining HDF-013 work stay deferred.
 
 ## Navigation and page policy
@@ -1003,7 +1010,8 @@ events precede pointer clicks; stale, disabled or changed targets are rejected.
 IPC v54 hydrates bounded script-visible value/checked/select state before click
 dispatch and reconciles validated deltas after successful repaint. Stale
 incompatible controls (and a radio group whose membership changed) are dropped;
-the remaining batch applies atomically. No submit/reset click behavior or
+the remaining batch applies atomically. IPC v55 adds the bounded reset-control
+click/reset sequence; submit click behavior and
 type=button default action is added.
 Engine.Content's new RenderParsed entry point keeps this collection policy
 outside the engine pipeline and avoids parsing twice. GET/MIME/decoding remains

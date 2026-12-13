@@ -22217,3 +22217,35 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
 - Scope bleibt HDF-013 Increment 1; keine spaeteren Events/Defaults.
 - Quelle: Review-Fund und Nutzeranweisung vom 2026-12-13; Quellcode,
   fokussierte Testausgaben und Arbeitsbaumdiff.
+
+### KP-785 - HDF-013 Reset-Aktivierung Increment 2
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Beschluss: Nutzer gab ausschliesslich Increment 2 frei: Reset-Aktivierung
+  durch trusted Click, bei Erlaubnis trusted cancelable Reset und danach die
+  vorhandenen Browser-Defaults. Die Anschlussanweisung waehlte eine begrenzte
+  Liste von ControlIds nach dem Reset-Event statt neuer FormIds.
+- Implementierung: Der Form-Owner und beide Event-Targets bleiben lokal;
+  Click und Reset teilen Task-/Event-/Microtask-/DOM-Budgets. IPC v55 fuehrt
+  den Reset-Request und eine begrenzte, validierte ID-Liste. Nach Repaint werden
+  nur vorhandene kompatible IDs zurueckgesetzt; Listener-Deltas bleiben bei
+  Reset-Cancellation erhalten, bei erlaubt ausgefuehrtem Default gehen die
+  Browser-Defaults vor. Fehler veroeffentlichen keinen partiellen Zustand.
+  Diese ID-Strategie ist Implementierungswahl, keine separate Produktanforderung.
+- Verifikation: fokussierte Local-/Prozess-Resettests 23/23, darunter
+  Reihenfolge/Trust, Cancellation, Keyboard, Ownerwechsel, entfernte bzw.
+  ersetzte Controls, Fehler, gemeinsames Event-Limit und fehlerhafte ID-Listen;
+  ButtonClickEventTests 147/147 vor der letzten Pointer-Fokus-Anpassung;
+  IPC-Tests 206/206; Engine.Scripting.Tests 608/608. Die Solution-Suite meldete
+  einen 30-Sekunden-Timeout in einem bestehenden Process-Observer-Test
+  (Browser-Suite 1.579/1.580); dessen isolierter Wiederholungslauf bestand
+  zusammen mit den zwei Input-Reset-Tests (6/6). Die Timeout-Ursache ist nicht
+  geklaert. Ein weiterer unter paralleler Last aufgetretener V8-Deadline-
+  Testfehler bestand isoliert. Formatpruefung der geaenderten C#-Dateien,
+  Problems- und `git diff --check` bestanden.
+- Offen: Naechstes vorgesehenes Increment sind Shell-Edit-Ereignisse
+  (`input`/`change`); hier nicht begonnen. Submit, `requestSubmit` und weitere
+  Formfunktionen bleiben ausserhalb dieses Increments. Kein Commit/Push.
+- Quellen: Nutzeranweisungen dieser Sitzung, lokaler HTML-Spec-Cache
+  (`reset-button-state-(type=reset):input-activation-behavior`,
+  `resetting-a-form`), Implementierungsdiff und Testausgaben.

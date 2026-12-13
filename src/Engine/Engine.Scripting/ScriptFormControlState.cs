@@ -30,4 +30,8 @@ public sealed record ScriptFormControlStateDelta(
 /// <summary>Trusted event outcome and its renderer-local validated state deltas.</summary>
 public sealed record ScriptFormControlEventResult(
     bool DefaultAllowed,
-    IReadOnlyList<ScriptFormControlStateDelta> Deltas);
+    IReadOnlyList<ScriptFormControlStateDelta> Deltas)
+{
+    /// <summary>Control identities to reset, or null when no reset default is to run.</summary>
+    public IReadOnlyList<int>? ResetControlIds { get; init; }
+}

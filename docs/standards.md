@@ -35,7 +35,7 @@ entry (it still uses conditional requests where possible).
 | `fetch`                                                                                                         | Networking and resource policies                                                                                                                      |
 | `rfc6797`                                                                                                       | Bounded, memory-only DNS-host HSTS learning/upgrades shared within a browser shell session                                                            |
 | `http-cookies`, `dotnet-cookie-container`, `dotnet-http-handler`                                                | Basic session cookies and HTTP transport, not full browser cookie policy                                                                              |
-| `html`, `dom`                                                                                                   | HTML parser, DOM and live callable/object-filter TreeWalker subset, navigation, bounded type=button trusted plain click, event loop, legacy hints     |
+| `html`, `dom`                                                                                                   | HTML parser, DOM and live callable/object-filter TreeWalker subset, navigation, bounded button click and reset activation, event loop, legacy hints   |
 | `pointerevents4`                                                                                                | Bounded trusted link `click`/`auxclick` event naming; pointer metadata remains unsupported                                                            |
 | `css-syntax`, `selectors`, `css-cascade`, `css-values`, `css-overflow`                                          | CSS parsing, computed styles and bounded overflow properties                                                                                          |
 | `css-color`, `css-color-5`, `css-values-5`, `css-sizing`, `css-backgrounds`                                     | Initial computed colors, bounded CSS Color 5 `color-mix()` and its CSS Values 5 mix-percentage normalization, dimensions and physical borders         |
@@ -209,6 +209,10 @@ retain records without autoqueueing JS delivery. Form state remains browser-owne
 and produces no fabricated DOM records; automatic beforeinput/input and native
 form-state semantics remain deferred. Coverage estimates remain unchanged.
 See [bounded MutationObserver](scripting.md#bounded-mutationobserver).
+Opted-in reset-control activation additionally dispatches a trusted click and
+conditional cancelable reset before bounded browser-owned reset defaults; this
+is not general HTML form reset or submission conformance. See
+[reset control activation](scripting.md#reset-control-activation).
 Native-only direct-target `DomAttributeObserver`,
 `DomCharacterDataObserver` and `DomChildListObserver` provide bounded per-type
 queues. `DomMutationObserver` provides an optional single queue for all three

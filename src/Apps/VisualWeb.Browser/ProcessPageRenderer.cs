@@ -468,7 +468,7 @@ public sealed class ProcessPageRenderer : IPageRenderer
         try { RendererProtocol.Validate(request, 0); }
         catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
         return await ExchangeAsync(request, drain: true, cancellationToken, packet => packet.Message.Kind == "click-result"
-            && packet.Message.FormStateDeltas is { Length: 0 }
+            && packet.Message.FormStateDeltas is { Length: 0 } && packet.Message.ResetControlIds is null
             ? packet.Message.DefaultPrevented is false
             : throw new IpcProtocolException("Renderer click reply has the wrong kind.")).ConfigureAwait(false);
     }
@@ -500,12 +500,20 @@ public sealed class ProcessPageRenderer : IPageRenderer
         try { RendererProtocol.Validate(request, 0); }
         catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
         return await ExchangeAsync(request, drain: true, cancellationToken, packet => packet.Message.Kind == "click-result"
-            && packet.Message.FormStateDeltas is { Length: 0 }
+            && packet.Message.FormStateDeltas is { Length: 0 } && packet.Message.ResetControlIds is null
             ? packet.Message.DefaultPrevented is false
             : throw new IpcProtocolException("Renderer click reply has the wrong kind.")).ConfigureAwait(false);
     }
     public async Task<PageFormControlEventResult> DispatchButtonClickAsync(Guid documentId, int focusTargetId,
-        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken)
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
+        await DispatchControlClickAsync(documentId, focusTargetId, states, false, cancellationToken).ConfigureAwait(false);
+
+    public async Task<PageFormControlEventResult> DispatchResetClickAsync(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
+        await DispatchControlClickAsync(documentId, focusTargetId, states, true, cancellationToken).ConfigureAwait(false);
+
+    private async Task<PageFormControlEventResult> DispatchControlClickAsync(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, bool reset, CancellationToken cancellationToken)
     {
         lock (sync)
         {
@@ -521,14 +529,16 @@ public sealed class ProcessPageRenderer : IPageRenderer
             DocumentId = documentId,
             ExecuteInlineScripts = true,
             FocusTargetId = focusTargetId,
-            LinkEventType = "button-click",
+            LinkEventType = reset ? "reset-click" : "button-click",
             FormControlStates = states.ToArray()
         };
         try { RendererProtocol.Validate(request, 0); }
         catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
         return await ExchangeAsync(request, drain: true, cancellationToken, packet => packet.Message.Kind == "click-result"
+            && (reset || packet.Message.ResetControlIds is null)
             ? new PageFormControlEventResult(packet.Message.DefaultPrevented is false,
                 packet.Message.FormStateDeltas ?? [])
+            { ResetControlIds = packet.Message.ResetControlIds }
             : throw new IpcProtocolException("Renderer click reply has the wrong kind.")).ConfigureAwait(false);
     }
 

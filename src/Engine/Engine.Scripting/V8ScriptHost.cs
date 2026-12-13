@@ -470,9 +470,13 @@ public sealed class V8ScriptHost : IDisposable
 
     /// <summary>Hydrate browser-owned state, dispatch one trusted click and collect changed primitive state.</summary>
     /// <remarks>Hydration, event listeners, microtasks and delta serialization share the existing event deadline.
+    /// When supplied, trusted managed reset callbacks select the current form after click and collect
+    /// resettable identities after an allowed reset, within the same task and budgets.
+    /// Spec: html; <see href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#resetting-a-form">resetting a form</see>.
     /// Renderer-local DOM objects are used only inside this renderer and never cross IPC.</remarks>
     public ScriptFormControlEventResult DispatchTrustedClick(DomElement target,
-        IReadOnlyList<ScriptFormControlState> states, CancellationToken cancellationToken = default)
+        IReadOnlyList<ScriptFormControlState> states, CancellationToken cancellationToken = default,
+        Func<DomElement?>? resetOwner = null, Func<DomElement, CancellationToken, IReadOnlyList<int>>? resetControls = null)
     {
         CheckUsable();
         ArgumentNullException.ThrowIfNull(target);
@@ -515,13 +519,30 @@ public sealed class V8ScriptHost : IDisposable
                 CheckMicrotasks("checkpoint");
                 if (status is not int code || code is not (0 or 3))
                 { throw new InvalidOperationException("Private click dispatch returned an invalid status."); }
+                IReadOnlyList<int>? resetIds = null;
+                if (code == 0 && resetOwner?.Invoke() is { } form)
+                {
+                    using var formReceiver = wrapNode!.InvokeAsFunction(dom.TargetIdentity(form)) as ScriptObject
+                        ?? throw new InvalidOperationException("Private form wrapper lookup failed.");
+                    var resetStatus = events.InvokeAsFunction("reset", formReceiver);
+                    CheckEvents("checkpoint");
+                    CheckMicrotasks("checkpoint");
+                    if (resetStatus is not int resetCode || resetCode is not (0 or 3))
+                    { throw new InvalidOperationException("Private reset dispatch returned an invalid status."); }
+                    if (resetCode == 0)
+                    {
+                        resetIds = (resetControls ?? throw new InvalidOperationException("Reset control collector is missing."))(form, taskCancellation);
+                        CheckExecutionDeadline();
+                    }
+                }
                 var result = formStateReader!.InvokeAsFunction();
                 if (result is not string json)
                 { throw new InvalidOperationException("Private form-state reader returned a non-primitive result."); }
                 var deltas = JsonSerializer.Deserialize<ScriptFormControlStateDelta[]>(json,
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
                     ?? throw new InvalidOperationException("Private form-state reader returned invalid JSON.");
-                return new ScriptFormControlEventResult(code == 0, deltas.Concat(dom.ReadSelectStateDeltas()).ToArray());
+                return new ScriptFormControlEventResult(code == 0, deltas.Concat(dom.ReadSelectStateDeltas()).ToArray())
+                { ResetControlIds = resetIds };
             }, cancellationToken);
         }
         catch { poisoned = true; throw; }

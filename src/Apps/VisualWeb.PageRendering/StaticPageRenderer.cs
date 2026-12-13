@@ -275,6 +275,9 @@ public sealed class StaticPageRenderer : IPageRenderer
     public Task<PageFormControlEventResult> DispatchButtonClickAsync(Guid documentId, int focusTargetId,
         IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
         Task.FromResult(DispatchButtonClickWithState(documentId, focusTargetId, states, cancellationToken));
+    public Task<PageFormControlEventResult> DispatchResetClickAsync(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
+        Task.FromResult(DispatchResetClickWithState(documentId, focusTargetId, states, cancellationToken));
     public Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken) =>
         Task.FromResult(DispatchButtonClick(documentId, focusTargetId, cancellationToken));
     public Task DispatchPageFocusEventAsync(Guid documentId, int focusTargetId, PageFocusEventType eventType,
@@ -354,7 +357,17 @@ public sealed class StaticPageRenderer : IPageRenderer
     }
 
     public PageFormControlEventResult DispatchButtonClickWithState(Guid documentId, int focusTargetId,
-        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken)
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
+        DispatchControlClickWithState(documentId, focusTargetId, states, false, cancellationToken);
+
+    /// <summary>Dispatch reset activation events in the retained renderer with bounded browser state.</summary>
+    /// <remarks>Spec: html; <see href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#resetting-a-form">resetting a form</see>.</remarks>
+    public PageFormControlEventResult DispatchResetClickWithState(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
+        DispatchControlClickWithState(documentId, focusTargetId, states, true, cancellationToken);
+
+    private PageFormControlEventResult DispatchControlClickWithState(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, bool reset, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
@@ -363,11 +376,13 @@ public sealed class StaticPageRenderer : IPageRenderer
             : throw new PageNavigationException("Clicked document is not the committed retained document; reload explicitly.");
         if (state.Failure is { } failure) { throw new PageNavigationException(failure); }
         var host = state.Host ?? throw new PageNavigationException("Retained page script host is unavailable; reload explicitly.");
-        if (!state.Buttons.Contains(focusTargetId) || !state.FocusTargets.TryGetValue(focusTargetId, out var target)
+        if (!(reset ? state.FormControls.Any(control => control.Kind == "reset" && control.FocusTargetId == focusTargetId)
+                : state.Buttons.Contains(focusTargetId))
+            || !state.FocusTargets.TryGetValue(focusTargetId, out var target)
             || !target.IsConnected || target.OwnerDocument != state.Parsed.Document
             || target.GetAttribute("disabled") is not null || PageForms.IsDisabledByFieldset(target)
-            || !(target.LocalName == "button" && DomFormControls.ButtonType(target) == "button"
-                || target.LocalName == "input" && DomFormControls.InputType(target) == "button"))
+            || !(target.LocalName == "button" && DomFormControls.ButtonType(target) == (reset ? "reset" : "button")
+                || target.LocalName == "input" && DomFormControls.InputType(target) == (reset ? "reset" : "button")))
         { throw new PageNavigationException("Clicked button no longer matches an enabled retained rendered button."); }
         var scriptStates = PrepareFormStates(state, states);
         if (state.PageEvents >= MaxPageEventsPerDocument)
@@ -379,20 +394,73 @@ public sealed class StaticPageRenderer : IPageRenderer
         state.PageEvents++;
         try
         {
-            var result = host.DispatchTrustedClick(target, scriptStates, cancellationToken);
+            DomElement? ResetOwner()
+            {
+                if (!target.IsConnected || target.OwnerDocument != state.Parsed.Document
+                    || target.GetAttribute("disabled") is not null || PageForms.IsDisabledByFieldset(target)
+                    || !(target.LocalName == "button" && DomFormControls.ButtonType(target) == "reset"
+                        || target.LocalName == "input" && DomFormControls.InputType(target) == "reset"))
+                { return null; }
+                var form = DomFormControls.FormOwner(target);
+                if (form is null || !form.IsConnected) { return null; }
+                if (state.PageEvents >= MaxPageEventsPerDocument)
+                { throw new ScriptLimitException("Per-document trusted page event limit exceeded."); }
+                state.PageEvents++;
+                return form;
+            }
+            var result = host.DispatchTrustedClick(target, scriptStates, cancellationToken,
+                reset ? ResetOwner : null, reset ? (form, token) => CollectResetControlIds(state, form, token) : null);
             var deltas = result.Deltas.Select(delta => new PageFormControlState(
                 delta.ControlId, delta.Kind, delta.Value, delta.Checked, delta.SelectedOptions,
                 delta.OptionValues, delta.Multiple, delta.RadioGroup, delta.OptionOrderChanged)).ToArray();
             try { RendererProtocol.ValidateFormControlStates(deltas); }
             catch (IpcProtocolException exception)
             { throw new PageNavigationException("Invalid renderer form-state delta: " + exception.Message); }
-            return new(result.DefaultAllowed, deltas);
+            try { if (result.ResetControlIds is { } ids) { RendererProtocol.ValidateResetControlIds(ids); } }
+            catch (IpcProtocolException exception)
+            { throw new PageNavigationException("Invalid reset control identities: " + exception.Message); }
+            return new(result.DefaultAllowed, deltas) { ResetControlIds = result.ResetControlIds };
         }
         catch (Exception exception)
         {
             state.Fail("Page script host invalidated by a failed button event; reload explicitly. " + exception.Message);
             throw;
         }
+    }
+
+    private static IReadOnlyList<int> CollectResetControlIds(DocumentState state, DomElement form,
+        CancellationToken cancellationToken)
+    {
+        var elements = new List<DomElement>();
+        var firstIds = new Dictionary<string, DomElement>(StringComparer.Ordinal);
+        var visited = 0;
+        foreach (var node in state.Parsed.Document.Descendants())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (++visited > 8192) { throw new ScriptLimitException("Reset control traversal limit exceeded."); }
+            if (node is not DomElement element) { continue; }
+            elements.Add(element);
+            if (element.GetAttribute("id") is { } id) { firstIds.TryAdd(id, element); }
+        }
+        var nearest = new Dictionary<DomElement, DomElement?>();
+        var result = new List<int>();
+        foreach (var element in elements)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var ancestorForm = element.ParentNode is DomElement parent
+                ? parent.LocalName == "form" ? parent : nearest.GetValueOrDefault(parent) : null;
+            nearest.Add(element, ancestorForm);
+            if (element.LocalName is not ("input" or "textarea" or "select")) { continue; }
+            if (element.LocalName == "input"
+                && DomFormControls.InputType(element) is "button" or "submit" or "reset" or "image") { continue; }
+            var owner = element.GetAttribute("form") is { } formId
+                ? firstIds.GetValueOrDefault(formId) : ancestorForm;
+            if (!ReferenceEquals(owner, form)) { continue; }
+            if (result.Count >= RendererProtocol.MaxFormControls)
+            { throw new ScriptLimitException("Reset control count limit exceeded."); }
+            result.Add(state.ControlIds.Get(element));
+        }
+        return result;
     }
 
     private static IReadOnlyList<ScriptFormControlState> PrepareFormStates(DocumentState state,

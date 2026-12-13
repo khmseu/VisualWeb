@@ -110,7 +110,10 @@ controls. Identities survive retained reordering and removal/reinsertion, are no
 recycled, and fail explicitly at 4,096 distinct controls per document. IPC v54
 adds bounded form-state snapshots/deltas to trusted button clicks; data-only state
 is limited by the existing per-frame control, option, string and aggregate JSON
-bounds. Weak keys do not retain otherwise unreachable detached controls or their
+bounds. IPC v55 adds reset-click dispatch and a bounded list of resettable
+`ControlId` values after an uncanceled reset event; form owners remain local.
+The browser ignores stale or incompatible identities and applies the remaining
+reset defaults after a successful repaint. Weak keys do not retain otherwise unreachable detached controls or their
 subtrees; garbage collection does not restore identity capacity. `hidden=until-found` reveal is limited to
 same-document fragment navigation and shares the bounded `beforematch` event
 budget with other trusted page events.

@@ -868,9 +868,19 @@ Duplikat-Optionsdeltas ab. Nach erfolgreichem repaint werden stale Entries
 zunaechst ausgefiltert; die komplette kompatible Delta-Batch inklusive
 Radio-Gruppen-Konsistenz wird vor Commit/Reconciliation preflighted. Fehler
 publizieren weder einen neuen Frame noch Teil-State.
-Email-/sonstige Input-Sanitizer sowie Reset/Submit, input/change-Events,
-requestSubmit, Script-Submission und Aktivierungsdefaults bleiben vertagt.
-IPC v54 fuehrt nur data-only Zustandsfelder; bestehende Control-, Option-,
+HDF-013 Increment 2 ergaenzt fuer optierte Reset-Aktivierung den vertrauens-
+wuerdigen Click und bei erlaubtem Click ein abbrechbares, bubblendes Reset
+am aktuellen renderer-lokalen Form-Owner. Bei Erlaubnis werden nach Repaint
+Browser-Defaults fuer kompatible, noch vorhandene ControlIds angewandt;
+Reset-Cancellation behaelt kompatible Listener-Deltas. Die begrenzte ID-Liste
+ist eine Implementierungsentscheidung und keine Form-Identitaet ueber IPC.
+Fehler und ungueltige Listen veroeffentlichen keinen partiellen Formularzustand.
+Scriptless bleibt unveraendert. Siehe
+[KP-785](./Kontextprotokoll.md#kp-785---hdf-013-reset-aktivierung-increment-2).
+Email-/sonstige Input-Sanitizer sowie Submit, input/change-Events,
+requestSubmit, Script-Submission und weitere Aktivierungsdefaults bleiben vertagt.
+IPC v55 erweitert v54 um den Reset-Request und begrenzte data-only ControlIds;
+bestehende Control-, Option-,
 String- und aggregierte JSON-Grenzen gelten weiter. Radio-Gruppenidentitaeten
 werden aus Formindex, vollstaendigem UTF-16-Namen und ggf. Singleton-ControlId
 ohne Trunkierung in einen festen 64-Hex-Zeichen-SHA256-Key abgebildet; damit

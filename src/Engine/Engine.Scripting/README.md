@@ -62,8 +62,10 @@ deltas after successful dispatch. Select selection tracks ordered option
 identity locally so duplicate option values remain distinguishable; no DOM/V8
 objects cross IPC. Supported value setters are text/search/tel/url/password and
 textarea, with text line-break stripping and textarea LF normalization. Other
-input-type sanitizers, reset/submit, input/change dispatch, and activation
-defaults are deferred. Failed event tasks return no deltas and invalidate the
+input-type sanitizers, submit, input/change dispatch, and general activation
+defaults are deferred. The reset-control path dispatches click then conditional
+trusted reset in one task, with shared budgets; browser-owned reset defaults
+remain outside this host. Failed event tasks return no deltas and invalidate the
 host under the existing deadline and failure policy.
 Phase 11g optionally installs native Event/EventTarget and synthetic Node/
 document dispatch with snapshotted propagation paths, listener identity/once/

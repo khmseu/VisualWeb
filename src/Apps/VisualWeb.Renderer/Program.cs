@@ -158,7 +158,10 @@ try
                     if (scriptedRenderer is null || !scriptedRenderer.HasDocument(request.DocumentId))
                     { throw new PageNavigationException("Retained document was lost; reload explicitly rather than rerunning scripts."); }
                     scriptedRenderer.CommitDocument(request.DocumentId);
-                    var result = request.LinkEventType == "button-click"
+                    var result = request.LinkEventType == "reset-click"
+                        ? scriptedRenderer.DispatchResetClickWithState(request.DocumentId, request.FocusTargetId,
+                            request.FormControlStates!, CancellationToken.None)
+                        : request.LinkEventType == "button-click"
                         ? scriptedRenderer.DispatchButtonClickWithState(request.DocumentId, request.FocusTargetId,
                             request.FormControlStates!, CancellationToken.None)
                         : new PageFormControlEventResult(
@@ -171,8 +174,11 @@ try
                                     CancellationToken.None), []);
                     channel.WriteAsync(new()
                     {
-                        Kind = "click-result", Id = request.Id, DefaultPrevented = !result.DefaultAllowed,
-                        FormStateDeltas = result.Deltas.ToArray()
+                        Kind = "click-result",
+                        Id = request.Id,
+                        DefaultPrevented = !result.DefaultAllowed,
+                        FormStateDeltas = result.Deltas.ToArray(),
+                        ResetControlIds = result.ResetControlIds?.ToArray()
                     }).GetAwaiter().GetResult();
                 }
                 catch (Exception exception) when (StaticPageRenderer.IsRenderFailure(exception))

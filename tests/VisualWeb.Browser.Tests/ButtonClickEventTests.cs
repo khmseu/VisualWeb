@@ -18,6 +18,371 @@ public sealed class ButtonClickEventTests
     private static LoadedPage Document(string html) => new(BrowserUrl.Parse("https://example.com/start"), html, 200, []);
 
     [Theory]
+    [InlineData(false, "none", "click:true:true:true,reset:true:true:true", "initial")]
+    [InlineData(true, "none", "click:true:true:true,reset:true:true:true", "initial")]
+    [InlineData(false, "click", "click:true:true:true", "edited")]
+    [InlineData(true, "click", "click:true:true:true", "edited")]
+    [InlineData(false, "reset", "click:true:true:true,reset:true:true:true", "handler")]
+    [InlineData(true, "reset", "click:true:true:true,reset:true:true:true", "handler")]
+    public void ResetActivationDispatchesEventsAndHonorsCancellation(bool process, string cancel,
+        string expectedEvents, string expectedValue)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document($$"""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input id=field value=initial><button type=reset id=go>Reset</button></form>
+            <script>
+            let events=[];
+            document.getElementById('go').addEventListener('click', e => {
+                events.push('click:'+e.isTrusted+':'+e.bubbles+':'+e.cancelable);
+                if ('{{cancel}}' === 'click') e.preventDefault();
+                document.title=events.join(',');
+            });
+            document.addEventListener('reset', e => {
+                events.push('reset:'+e.isTrusted+':'+e.bubbles+':'+e.cancelable);
+                if ('{{cancel}}' === 'reset') {
+                    document.getElementById('field').value='handler';
+                    e.preventDefault();
+                }
+                document.title=events.join(',');
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "reset").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title != "Start" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal(expectedEvents, tab.Title);
+        Assert.Equal(expectedValue, controller.FormControlValue(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResetUsesOwnerAfterClickAndIgnoresControlsMovedDuringReset(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=a><input id=x value=one><button id=go type=reset>Reset</button></form>
+            <form id=b><input id=y value=two><input id=z value=three></form>
+            <script>
+            document.getElementById('go').addEventListener('click', () =>
+                document.getElementById('go').setAttribute('form','b'));
+            document.getElementById('b').addEventListener('reset', () => {
+                document.getElementById('z').setAttribute('form','a');
+                document.title='reset-b';
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        foreach (var index in new[] { 0, 2, 3 })
+        {
+            Assert.True(controller.FocusControl(tab.Id, index));
+            controller.SelectAllFormControl(tab.Id);
+            controller.InsertFormText(tab.Id, "edited");
+        }
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "reset").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "reset-b" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, 0));
+        Assert.Equal("two", controller.FormControlValue(tab.Id, 2));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResetListenerFailureKeepsPublishedFrameAndEdits(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input id=field value=initial><button type=reset>Reset</button></form>
+            <script>document.getElementById('f').addEventListener('reset', () => {
+                document.title='unpublished'; document.getElementById('field').value='changed';
+                throw new Error('failure');
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        var previous = controller.Page(tab.Id);
+        var button = previous!.FormControls.Single(c => c.Kind == "reset").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Error is not null);
+        Assert.NotNull(tab.Error);
+        Assert.Equal(previous.FormControls.Select(control => control.ControlId),
+            controller.Page(tab.Id)!.FormControls.Select(control => control.ControlId));
+        Assert.Equal("Start", tab.Title);
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FocusedResetRestoresAllShellOwnedStateAndOverridesListenerState(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,select,button{display:block;height:20px} textarea{width:150px;height:40px}</style>
+            <form id=f><input id=x value=original><input type=checkbox checked>
+            <input type=range min=1 max=9 step=2 value=5>
+            <select><option>One</option><option>Two</option></select>
+            <textarea>initial</textarea><button type=reset>Reset</button></form>
+            <script>document.getElementById('f').addEventListener('reset', () => {
+                document.getElementById('x').value='listener'; document.title='reset';
+            });</script>
+            """));
+        var viewport = new PageViewport(250, 300, 1);
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null, viewport);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        Assert.True(controller.FocusControl(tab.Id, 1));
+        Assert.True(controller.ToggleFocusedCheckable(tab.Id));
+        Assert.True(controller.FocusControl(tab.Id, 2));
+        Assert.True(controller.AdjustFocusedRange(tab.Id, 1));
+        Assert.True(controller.FocusControl(tab.Id, 3));
+        Assert.True(controller.SelectOptionFromPointer(tab.Id, 3, 1));
+        Assert.True(controller.FocusControl(tab.Id, 4),
+            string.Join("; ", controller.Page(tab.Id)!.FormControls.Select(c => $"{c.Kind}:{c.Rect}")));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        Assert.True(controller.FocusControl(tab.Id, 5));
+        Assert.True(controller.ActivateFocusedButton(tab.Id));
+        PumpUntil(controller, () => tab.Title == "reset" || tab.Error is not null, viewport);
+        Assert.Null(tab.Error);
+        Assert.Equal("original", controller.FormControlValue(tab.Id, 0));
+        Assert.True(controller.FormControlChecked(tab.Id, 1));
+        Assert.Equal("5", controller.FormControlValue(tab.Id, 2));
+        Assert.Equal(0, controller.SelectedOptionIndex(tab.Id, 3));
+        Assert.Equal("initial", controller.FormControlValue(tab.Id, 4));
+        Assert.Equal("https://example.com/start", tab.History.Current!.Href);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemovedResetTargetDoesNotResetOrActivateReplacement(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input value=initial><button id=go type=reset>Reset</button></form>
+            <script>
+            const form=document.getElementById('f'), go=document.getElementById('go');
+            form.addEventListener('reset',()=>document.title='wrong');
+            go.addEventListener('click',()=>{
+                form.removeChild(go);
+                const replacement=document.createElement('button');
+                replacement.setAttribute('type','reset'); replacement.textContent='Replacement';
+                form.appendChild(replacement); document.title='clicked';
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "reset").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title != "Start" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal("clicked", tab.Title);
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReplacedControlDoesNotInheritResetStateFromOldIdentity(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input id=x value=original><button id=go type=reset>Reset</button></form>
+            <script>const f=document.getElementById('f'), x=document.getElementById('x');
+            f.addEventListener('reset',()=>{
+                const replacement=document.createElement('input');
+                replacement.setAttribute('value','replacement');
+                f.insertBefore(replacement,x); f.removeChild(x); document.title='reset';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        var oldId = controller.Page(tab.Id)!.FormControls[0].ControlId;
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "reset").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "reset" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.NotEqual(oldId, controller.Page(tab.Id)!.FormControls[0].ControlId);
+        Assert.Equal("replacement", controller.FormControlValue(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InputResetDispatchesEventsAndAppliesDefault(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input{display:block;height:20px}</style>
+            <form id=f><input value=initial><input id=go type=reset></form>
+            <script>let order='';
+            document.getElementById('go').addEventListener('click',e=>order+='click:'+e.isTrusted+',');
+            document.getElementById('f').addEventListener('reset',e=>document.title=order+'reset:'+e.isTrusted);
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "reset").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport));
+        PumpUntil(controller, () => tab.Title != "Start" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal("click:true,reset:true", tab.Title);
+        Assert.Equal("initial", controller.FormControlValue(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResetTargetLosingFormOwnerDispatchesNoReset(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input value=initial><button id=go type=reset>Reset</button></form>
+            <script>const f=document.getElementById('f'), go=document.getElementById('go');
+            f.addEventListener('reset',()=>document.title='wrong');
+            go.addEventListener('click',()=>{go.setAttribute('form','missing'); document.title='clicked';});
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "reset").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport));
+        PumpUntil(controller, () => tab.Title != "Start" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal("clicked", tab.Title);
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResetEventsShareOneInvocationBudget(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input value=initial><button id=go type=reset>Reset</button></form>
+            <script>
+            const go=document.getElementById('go'), form=document.getElementById('f');
+            go.addEventListener('work',()=>{});
+            function work(){for(let i=0;i<2100;i++)go.dispatchEvent(new Event('work'));}
+            go.addEventListener('click',work);
+            form.addEventListener('reset',()=>{document.title='unpublished';work();});
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "reset").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Error is not null);
+        Assert.Equal("Start", tab.Title);
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, 0));
+    }
+
+    [Fact]
+    public void MalformedResetIdentitiesDoNotApplyAnyBrowserState()
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => new MalformedResetRenderer());
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form><input value=initial><button type=reset>Reset</button></form>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        var previous = controller.Page(tab.Id)!;
+        var button = previous.FormControls.Single(c => c.Kind == "reset").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Error is not null);
+        Assert.Same(previous, controller.Page(tab.Id));
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, 0));
+    }
+
+    private sealed class MalformedResetRenderer : IPageRenderer
+    {
+        private readonly StaticPageRenderer inner = new(FontPath, 100000);
+        public bool DispatchesLinkClicks => true;
+        public Task<BrowserPage> RenderAsync(LoadedPage page, PageViewport viewport, CancellationToken cancellationToken) =>
+            inner.RenderAsync(page, viewport, cancellationToken);
+        public Task<BrowserPage> RenderRetainedAsync(LoadedPage page, PageViewport viewport, CancellationToken cancellationToken) =>
+            inner.RenderRetainedAsync(page, viewport, cancellationToken);
+        public Task<PageFormControlEventResult> DispatchResetClickAsync(Guid documentId, int focusTargetId,
+            IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
+            Task.FromResult(new PageFormControlEventResult(true, []) { ResetControlIds = [states[0].ControlId, states[0].ControlId] });
+        public void CommitDocument(Guid documentId) => inner.CommitDocument(documentId);
+        public void Dispose() => inner.Dispose();
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ButtonClickHydratesEditedStateAndPublishesScriptDeltas(bool process)

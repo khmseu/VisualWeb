@@ -563,6 +563,8 @@ public sealed record RendererMessage
     public PageFormControlState[]? FormControlStates { get; init; }
     /// <summary>Button-click result only: bounded state changed by successful renderer-local dispatch.</summary>
     public PageFormControlState[]? FormStateDeltas { get; init; }
+    /// <summary>Reset-click result only: bounded control identities for an allowed reset default.</summary>
+    public int[]? ResetControlIds { get; init; }
     /// <summary>Reveal requests only: decoded fragment target for the committed retained document.</summary>
     public string? FragmentId { get; init; }
     /// <summary>Click-result replies only: whether a page listener canceled the trusted click.</summary>
@@ -601,7 +603,7 @@ public static class RendererProtocol
     private const string ClickEventType = "click";
     private const string AuxClickEventType = "auxclick";
 
-    public const int Version = 54;
+    public const int Version = 55;
     public const double MaxScrollHeight = 10_000_000;
     public const int MaxHeaderBytes = 32 * 1024 * 1024;
     public const int MaxPixels = 4_194_304;
@@ -681,10 +683,12 @@ public static class RendererProtocol
         { throw new IpcProtocolException("Form-control state belongs only to click requests."); }
         if (message.Kind != ClickResultKind && message.FormStateDeltas is not null)
         { throw new IpcProtocolException("Form-state deltas belong only to click results."); }
+        if (message.Kind != ClickResultKind && message.ResetControlIds is not null)
+        { throw new IpcProtocolException("Reset control identities belong only to click results."); }
         if ((message.Kind != ClickKind && (message.LinkIndex != 0 || message.LinkEventType is not null))
-            || (message.Kind == ClickKind && (message.LinkEventType is not (ClickEventType or AuxClickEventType or "button-click")
+            || (message.Kind == ClickKind && (message.LinkEventType is not (ClickEventType or AuxClickEventType or "button-click" or "reset-click")
                 || message.FocusTargetId is < 0 or > MaxFocusTargetIdsPerDocument
-                || message.LinkEventType == "button-click" && message.FocusTargetId == 0
+                || message.LinkEventType is "button-click" or "reset-click" && message.FocusTargetId == 0
                 || message.FocusTargetId > 0 && (message.LinkIndex != 0 || message.Url is not null)))
             || (message.Kind is not (ClickKind or FocusKind)
                 && (message.FocusTargetId != 0 || message.FocusEventType is not null))
@@ -778,8 +782,8 @@ public static class RendererProtocol
                 if (payloadLength != 0 || message.DocumentId == Guid.Empty || !message.ExecuteInlineScripts
                     || message.FocusTargetId == 0 && (message.LinkIndex is < 0 or >= MaxLinkTargets
                         || string.IsNullOrEmpty(message.Url) || message.Url.Length > MaxTextCharacters)
-                    || message.LinkEventType == "button-click" && message.FormControlStates is null
-                    || message.LinkEventType != "button-click" && message.FormControlStates is not null
+                    || message.LinkEventType is "button-click" or "reset-click" && message.FormControlStates is null
+                    || message.LinkEventType is not ("button-click" or "reset-click") && message.FormControlStates is not null
                     || message.FormControlStates?.Any(state => state.OptionOrderChanged) == true
                     || message.Html is not null || message.Diagnostics is not null || message.StatusCode != 0
                     || message.Width != 0 || message.Height != 0 || message.Scale != 0
@@ -846,6 +850,11 @@ public static class RendererProtocol
                     || message.SandboxProfile is not null || message.FormStateDeltas is null)
                 { throw new IpcProtocolException("Invalid renderer click-result reply."); }
                 if (message.FormStateDeltas is { } deltas) { ValidateFormControlStates(deltas); }
+                if (message.ResetControlIds is { } resetIds)
+                {
+                    if (message.DefaultPrevented is true) { throw new IpcProtocolException("Canceled clicks cannot return reset identities."); }
+                    ValidateResetControlIds(resetIds);
+                }
                 break;
             case ErrorKind:
                 if (payloadLength != 0 || string.IsNullOrEmpty(message.Error) || message.Error.Length > MaxTextCharacters)
@@ -943,6 +952,19 @@ public static class RendererProtocol
     /// <summary>Checks form/control counts, owner indexes, kinds, string limits, action URLs, geometry and the JSON budget.</summary>
     [SuppressMessage("Sonar", "S3776:Cognitive Complexity of methods should not be too high", Justification = "This is the bounded untrusted form-metadata validator; consolidating its ordered invariants preserves a single auditable protocol boundary.")]
     [SuppressMessage("Sonar", "S1192:String literals should not be duplicated", Justification = "The explicit form and attribute kind literals define the finite wire contract and remain local to its validator.")]
+    /// <summary>Validate the bounded unique control identities carried by a reset-click reply.</summary>
+    public static void ValidateResetControlIds(IReadOnlyList<int>? ids)
+    {
+        if (ids is null || ids.Count > MaxFormControls)
+        { throw new IpcProtocolException("Invalid reset control identity count."); }
+        var seen = new HashSet<int>();
+        foreach (var id in ids)
+        {
+            if (id is < 1 or > MaxFormControlIdsPerDocument || !seen.Add(id))
+            { throw new IpcProtocolException("Invalid or duplicate reset control identity."); }
+        }
+    }
+
     public static void ValidateFormControlStates(IReadOnlyList<PageFormControlState>? states)
     {
         if (states is null || states.Count > MaxFormControls)

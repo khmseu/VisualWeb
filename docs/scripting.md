@@ -140,7 +140,7 @@ total quotas and deadline. This is a bounded parser checkpoint integration, not
 the full HTML event loop.
 
 The retained renderer host also delivers observer cycles caused by its existing
-trusted `click`, `auxclick`, `focus` and `blur` listeners under each event task's
+trusted `click`, `auxclick`, `reset`, `focus` and `blur` listeners under each event task's
 budgets before repaint. Callback failure invalidates that host; the shell preserves
 the previously published frame/history, not a rollback of native listener effects.
 Form values, checked state and resets still belong to the browser's existing
@@ -339,7 +339,7 @@ Static mode creates no host and link activation is unchanged. Opted-in middle
 activation dispatches a trusted bubbling, cancelable plain `auxclick` Event before
 its active-new-tab default; this is a bounded hook, not PointerEvent conformance.
 Limitations: no MouseEvent/PointerEvent fields or pointer metadata, `on*` handlers,
-submit/reset click dispatch, general input dispatch or HTML event loop/task
+submit click dispatch, general input dispatch or HTML event loop/task
 scheduling.
 
 ## Type=button activation
@@ -353,9 +353,9 @@ per-document event limit, per-task deadlines and DOM/listener/microtask budgets
 and transactional retained repaint as link clicks, with blur/focus before click.
 Canceled or uncanceled events never submit, reset, navigate, or serialize the
 button. Script-disabled pages dispatch nothing. No `onclick`, PointerEvent,
-keyboard event synthesis, or submit/reset click behavior is implied.
-Submit/reset event defaults and live script-visible browser-edited form values
-are partially implemented for this trusted click path only. Before dispatch,
+keyboard event synthesis, or submit click behavior is implied.
+Live script-visible browser-edited form values are partially implemented.
+Before dispatch,
 the browser hydrates renderer-local `.value` for text/search/tel/url/password
 inputs and textarea, `.checked` for checkbox/radio, and ordered option
 selectedness for select controls. Text inputs strip CR/LF and textarea setters
@@ -366,9 +366,30 @@ after repaint, stale/incompatible entries are dropped and the compatible batch
 is applied atomically (the affected radio group is dropped when its membership
 changes). Failed dispatch/validation leaves the last published frame and
 browser-owned edits intact. No attributes or MutationRecords are synthesized.
-This does not add submit/reset click dispatch, input/change events, requestSubmit,
+This does not add submit click dispatch, input/change events, requestSubmit,
 script submission, or activation defaults; see the
 [HDF-013 deferred register](../plans/html-dom-deferred.md).
+
+## Reset control activation
+
+On explicitly opted-in pages, the existing focused Enter/Space and primary
+pointer reset paths hydrate the same bounded state bridge and dispatch a trusted
+bubbling cancelable plain `click` at the enabled connected reset control.
+Cancellation stops there. Otherwise its current renderer-local form owner
+receives a trusted bubbling cancelable, non-composed `reset`; a detached,
+disabled or changed reset target, or missing owner, suppresses the reset event.
+Click and reset share one event task, deadline and DOM, listener and microtask
+budgets. The per-document page-event bound counts both dispatched events.
+
+After an allowed reset, the renderer returns bounded `ControlId` values for
+resettable controls currently owned by that form. This data-only identity
+strategy is an implementation choice: after repaint the browser resets only
+still-present compatible identities, ignoring missing or replaced controls.
+Canceled reset retains compatible listener state deltas; an allowed reset
+overrides them for reset controls. Listener mutations repaint on success.
+Invalid lists or failed callbacks/limits publish neither partial state nor a new
+frame/history. Scriptless behavior is unchanged. No general form reset API,
+submit activation, input/change events, or full HTML reset algorithms are added.
 
 ## Focused-link click dispatch (pass 6)
 

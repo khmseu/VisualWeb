@@ -176,7 +176,11 @@ public enum PageLinkEventType { Click, AuxClick }
 public enum PageFocusEventType { Focus, Blur }
 
 /// <summary>Outcome of the bounded trusted button event and its data-only form-state deltas.</summary>
-public sealed record PageFormControlEventResult(bool DefaultAllowed, IReadOnlyList<PageFormControlState> Deltas);
+public sealed record PageFormControlEventResult(bool DefaultAllowed, IReadOnlyList<PageFormControlState> Deltas)
+{
+    /// <summary>Resettable control identities after an allowed reset, or null when no default is to run.</summary>
+    public IReadOnlyList<int>? ResetControlIds { get; init; }
+}
 
 /// <summary>Stable data-only browser radio grouping key for bounded form-state hydration.</summary>
 public static class FormControlStateGroups
@@ -246,6 +250,12 @@ public interface IPageRenderer : IDisposable
     Task<PageFormControlEventResult> DispatchButtonClickAsync(Guid documentId, int focusTargetId,
         IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
         throw new NotSupportedException("This renderer does not dispatch button clicks.");
+    /// <summary>Dispatch a trusted reset-control click and its conditional reset event.</summary>
+    /// <remarks>Spec: html; <see href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#resetting-a-form">resetting a form</see>.
+    /// Only bounded data and control identities cross renderer boundaries.</remarks>
+    Task<PageFormControlEventResult> DispatchResetClickAsync(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This renderer does not dispatch reset clicks.");
     /// <summary>Compatibility entry point for renderer callers without shell-owned edits.</summary>
     Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken) =>
         throw new NotSupportedException("This renderer does not dispatch button clicks.");

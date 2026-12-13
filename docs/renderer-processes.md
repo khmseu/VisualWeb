@@ -82,7 +82,7 @@ explicit development opt-outs. Controls and page support are unchanged; see the
 The worker's main thread performs native rendering and font disposal.
 Browser-side chrome remains a separate main-thread native owner.
 
-## Private stream protocol v54
+## Private stream protocol v55
 
 Each tab has its own inherited stdin/stdout pipe pair. There is no public
 socket, shared multiplexed channel or page-selected endpoint. Stdout carries
@@ -232,6 +232,14 @@ and 1 MiB serialized JSON. Browser reconciliation discards stale/incompatible
 entries (the whole affected radio group if membership changes) and atomically
 applies only the completely validated compatible batch after repaint. Malformed
 or over-limit batches fail the event transaction.
+
+Version 55 adds `reset-click` requests with the same bounded form-state
+snapshot and a nonzero focus target. A successful `click-result` may include
+`ResetControlIds`: null means no reset default, otherwise at most 1,024 unique
+positive per-document control IDs, each at most 4,096. A canceled click cannot
+carry the list. This is a bounded implementation strategy, not a form identity:
+the form and event targets stay renderer-local. Browser preflight rejects
+malformed lists atomically; missing or incompatible IDs are ignored after repaint.
 
 Forms require `OpenInNewTab` and nullable `TargetError`, separate from other form
 errors so a selected submitter can override the form/base target. Controls require

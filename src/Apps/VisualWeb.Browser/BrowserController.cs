@@ -78,6 +78,7 @@ public sealed class BrowserController : IDisposable
         internal PageLinkTarget? ClickLink { get; set; }
         internal int ClickFocusTargetId { get; init; }
         internal bool ClickButton { get; init; }
+        internal bool ClickReset { get; init; }
         internal int ClickLinkIndex { get; init; }
         internal bool ClickActivatesNewTab { get; init; }
         internal bool ClickForceNewTab { get; init; }
@@ -1533,12 +1534,16 @@ public sealed class BrowserController : IDisposable
             { return StartButtonClick(id, document, viewport, control.FocusTargetId, previousFocusTarget); }
             return false;
         }
-        if (control.Form < 0) { return false; }
         if (control.Kind == "reset")
         {
+            if (owner.Renderer.DispatchesLinkClicks && owner.Document is { } document
+                && owner.Viewport is { } viewport && control.FocusTargetId > 0)
+            { return StartButtonClick(id, document, viewport, control.FocusTargetId, previousFocusTarget, reset: true); }
+            if (control.Form < 0) { return false; }
             ResetForm(id, owner, control.Form);
             return true;
         }
+        if (control.Form < 0) { return false; }
         if (control.Kind is "submit" or "button") { return Submit(id, owner, control.Form, index); }
         if (control.Kind == "select") { return true; }
         if (control.Kind is not ("text" or "search" or "email" or "tel" or "url" or "password" or "date" or "time" or "datetime-local" or "month" or "week" or "number" or "color")) { return false; }
@@ -1556,18 +1561,22 @@ public sealed class BrowserController : IDisposable
         for (var index = 0; index < controls.Count; index++)
         {
             if (controls[index].Form != formIndex) { continue; }
-            owner.Fields.Remove(index);
-            owner.Dirty.Remove(index);
-            owner.CheckedStates.Remove(index);
-            owner.SelectedOptions.Remove(index);
-            owner.ActiveSelectOptions.Remove(index);
-            owner.MultipleSelectedOptions.Remove(index);
-            owner.MultipleSelectRangeAnchors.Remove(index);
-            owner.TextareaFirstLines.Remove(index);
-            owner.TextareaLines.Remove(index);
-            owner.ListboxFirstOptions.Remove(index);
+            ResetControlState(owner, index);
         }
         Changed?.Invoke(id);
+    }
+    private static void ResetControlState(Content owner, int index)
+    {
+        owner.Fields.Remove(index);
+        owner.Dirty.Remove(index);
+        owner.CheckedStates.Remove(index);
+        owner.SelectedOptions.Remove(index);
+        owner.ActiveSelectOptions.Remove(index);
+        owner.MultipleSelectedOptions.Remove(index);
+        owner.MultipleSelectRangeAnchors.Remove(index);
+        owner.TextareaFirstLines.Remove(index);
+        owner.TextareaLines.Remove(index);
+        owner.ListboxFirstOptions.Remove(index);
     }
     /// <summary>Validates and submits one form as a bounded GET through <see cref="Navigate"/> (HSTS, redirects, origin commit).</summary>
     /// <remarks>Spec: html; <see href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm">form
@@ -2128,7 +2137,8 @@ public sealed class BrowserController : IDisposable
             var control = owner.Page.FormControls[index];
             if (control.Kind == "hidden" || control.Rect?.Contains(x, y) != true && !control.LabelRects.Any(rect => rect.Contains(x, y))) { continue; }
             if (forceNewTab || control.Disabled) { return false; }
-            var dispatchButton = control.Kind == "inert" && dispatchClickEvent && linkEventType == PageLinkEventType.Click
+            var dispatchButton = (control.Kind == "reset"
+                    || control.Kind == "inert" && dispatchClickEvent && linkEventType == PageLinkEventType.Click)
                 && owner.Renderer.DispatchesLinkClicks && owner.Document is not null;
             var previousFocusTarget = ActiveFocusTarget(owner);
             FocusControl(id, index, queueTransition: !dispatchButton);
@@ -2190,7 +2200,7 @@ public sealed class BrowserController : IDisposable
         return true;
     }
     private bool StartButtonClick(TabId id, LoadedPage document, PageViewport viewport, int focusTargetId,
-        int previousFocusTarget)
+        int previousFocusTarget, bool reset = false)
     {
         Limit();
         Cancel(id, preserveFocusEvents: true);
@@ -2201,6 +2211,7 @@ public sealed class BrowserController : IDisposable
             Viewport = viewport,
             ClickFocusTargetId = focusTargetId,
             ClickButton = true,
+            ClickReset = reset,
             FocusEvents = previousFocusTarget >= 0
                 ? FocusTransitionEvents(content[id], previousFocusTarget, focusTargetId) : null
         });
@@ -2552,10 +2563,14 @@ public sealed class BrowserController : IDisposable
                 if (operation.ClickButton)
                 {
                     if (clickOwner.Page?.FormControls.Any(control => control.FocusTargetId == operation.ClickFocusTargetId
-                        && control.Kind == "inert" && !control.Disabled) != true)
+                        && control.Kind == (operation.ClickReset ? "reset" : "inert") && !control.Disabled) != true)
                     { throw new PageNavigationException("Clicked button no longer matches the committed rendered page."); }
-                    operation.ClickWithState = clickOwner.Renderer.DispatchButtonClickAsync(document.DocumentId,
-                        operation.ClickFocusTargetId, SnapshotScriptFormState(clickOwner), operation.Cancellation.Token);
+                    var states = SnapshotScriptFormState(clickOwner);
+                    operation.ClickWithState = operation.ClickReset
+                        ? clickOwner.Renderer.DispatchResetClickAsync(document.DocumentId, operation.ClickFocusTargetId,
+                            states, operation.Cancellation.Token)
+                        : clickOwner.Renderer.DispatchButtonClickAsync(document.DocumentId, operation.ClickFocusTargetId,
+                            states, operation.Cancellation.Token);
                 }
                 else
                 {
@@ -2577,7 +2592,16 @@ public sealed class BrowserController : IDisposable
             // Event errors/limits throw here, before any repaint can publish partially mutated DOM.
             var clickResult = operation.ClickWithState?.GetAwaiter().GetResult();
             if (operation.ClickButton && clickResult is not null)
-            { ValidateFormStateDeltas(content[operation.Tab], clickResult.Deltas); }
+            {
+                ValidateFormStateDeltas(content[operation.Tab], clickResult.Deltas);
+                if (clickResult.ResetControlIds is { } ids)
+                {
+                    if (!operation.ClickReset || !clickResult.DefaultAllowed)
+                    { throw new PageNavigationException("Unexpected reset control identities."); }
+                    try { RendererProtocol.ValidateResetControlIds(ids); }
+                    catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
+                }
+            }
             var clickAllowed = clickResult?.DefaultAllowed ?? operation.Click?.GetAwaiter().GetResult() ?? false;
             if (operation.Render is null)
             {
@@ -2643,9 +2667,21 @@ public sealed class BrowserController : IDisposable
             var sameDocument = owner.Document?.DocumentId == document.DocumentId;
             var previousPage = owner.Page;
             FormStateDeltaPlan? formStateDeltaPlan = null;
+            int[] resetIndices = [];
             if (sameDocument && operation.ClickButton && clickResult is not null && previousPage is not null)
             {
                 formStateDeltaPlan = PreflightFormStateDeltas(owner, previousPage, rendered, clickResult.Deltas);
+                if (clickResult.ResetControlIds is { } resetIds)
+                {
+                    var oldControls = previousPage.FormControls.ToDictionary(control => control.ControlId);
+                    var ids = resetIds.ToHashSet();
+                    resetIndices = rendered.FormControls.Select((control, index) => (control, index))
+                        .Where(item => ids.Contains(item.control.ControlId)
+                            && oldControls.TryGetValue(item.control.ControlId, out var before)
+                            && before.Kind == item.control.Kind
+                            && item.control.Kind is not ("reset" or "submit" or "button" or "inert"))
+                        .Select(item => item.index).ToArray();
+                }
             }
             // Throwing steps precede publication so a rejected commit leaves renderer, document, origin and history intact.
             operation.Renderer!.CommitDocument(document.DocumentId);
@@ -2669,6 +2705,7 @@ public sealed class BrowserController : IDisposable
             var previousFocusTarget = ActiveFocusTarget(owner);
             ReconcileControls(owner, sameDocument && (operation.Resize || operation.ClickButton) ? previousPage : null, rendered);
             if (formStateDeltaPlan is not null) { ApplyFormStateDeltas(owner, formStateDeltaPlan); }
+            foreach (var index in resetIndices) { ResetControlState(owner, index); }
             owner.Document = document; owner.Page = rendered;
             owner.NestedScrollOffsets.Clear();
             foreach (var container in rendered.ScrollContainers)

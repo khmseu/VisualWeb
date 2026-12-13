@@ -86,7 +86,7 @@ public sealed class ProtocolTests
     [Fact]
     public void ScrollFieldsRoundTripAndRemainScopedToTheirMessageKinds()
     {
-        Assert.Equal(54, RendererProtocol.Version);
+        Assert.Equal(55, RendererProtocol.Version);
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 52 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 50 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 47 }, 0));
@@ -930,7 +930,7 @@ public sealed class ProtocolTests
     public void EffectiveBaseFieldIsRequiredOnlyForFrameReplies()
     {
         var hello = JsonSerializer.Deserialize<RendererMessage>(
-            """{"Version":54,"Kind":"hello","Id":0}""")!;
+            """{"Version":55,"Kind":"hello","Id":0}""")!;
         RendererProtocol.Validate(hello, 0);
 
         var json = JsonNode.Parse(JsonSerializer.Serialize(LinkFrame))!.AsObject();
@@ -942,7 +942,7 @@ public sealed class ProtocolTests
     [Fact]
     public void GroupedLinkRectsAreRequiredBoundedAndDataOnly()
     {
-        Assert.Equal(54, RendererProtocol.Version);
+        Assert.Equal(55, RendererProtocol.Version);
         Assert.Equal(64, RendererProtocol.MaxLinkRects);
         var link = LinkFrame.LinkTargets![0];
         var rect = link.Rects[0];
@@ -1072,6 +1072,39 @@ public sealed class ProtocolTests
         LinkEventType = "click",
         Url = "https://example.com/next"
     };
+    [Fact]
+    public void ResetClickAndResetIdentitiesAreBounded()
+    {
+        var request = Click with
+        {
+            LinkIndex = 0,
+            Url = null,
+            FocusTargetId = 1,
+            LinkEventType = "reset-click",
+            FormControlStates = []
+        };
+        RendererProtocol.Validate(request, 0);
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(request with { Version = 54 }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(request with { FocusTargetId = 0 }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(request with { FormControlStates = null }, 0));
+        var result = new RendererMessage
+        {
+            Kind = "click-result",
+            Id = 2,
+            DefaultPrevented = false,
+            FormStateDeltas = [],
+            ResetControlIds = [1, RendererProtocol.MaxFormControlIdsPerDocument]
+        };
+        RendererProtocol.Validate(result, 0);
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(result with { ResetControlIds = [1, 1] }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(result with { ResetControlIds = [0] }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(result with
+        { ResetControlIds = [RendererProtocol.MaxFormControlIdsPerDocument + 1] }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(result with
+        { ResetControlIds = Enumerable.Range(1, RendererProtocol.MaxFormControls + 1).ToArray() }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(request with { ResetControlIds = [] }, 0));
+    }
+
     [Fact]
     public async Task LinkClickMessagesAreDataOnlyAndStrictlyScoped()
     {
