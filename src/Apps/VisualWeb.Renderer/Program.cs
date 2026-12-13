@@ -120,7 +120,7 @@ try
         while (channel.ReadAsync().GetAwaiter().GetResult() is { } packet)
         {
             var request = packet.Message;
-            if (request.Kind is not ("render" or "click" or "focus" or "reveal") || request.Id <= lastId)
+            if (request.Kind is not ("render" or "click" or "focus" or "control-event" or "reveal") || request.Id <= lastId)
             {
                 throw new IpcProtocolException("Expected a new monotonically identified render or click request.");
             }
@@ -179,6 +179,34 @@ try
                         DefaultPrevented = !result.DefaultAllowed,
                         FormStateDeltas = result.Deltas.ToArray(),
                         ResetControlIds = result.ResetControlIds?.ToArray()
+                    }).GetAwaiter().GetResult();
+                }
+                catch (Exception exception) when (StaticPageRenderer.IsRenderFailure(exception))
+                {
+                    channel.WriteAsync(new() { Kind = "error", Id = request.Id, Error = Bounded(exception.Message) }).GetAwaiter().GetResult();
+                }
+                continue;
+            }
+            if (request.Kind == "control-event")
+            {
+                try
+                {
+                    if (scriptedRenderer is null || !scriptedRenderer.HasDocument(request.DocumentId))
+                    { throw new PageNavigationException("Retained document was lost; reload explicitly rather than rerunning scripts."); }
+                    scriptedRenderer.CommitDocument(request.DocumentId);
+                    var eventTypes = request.FormControlEventTypes!.Select(type => type switch
+                    {
+                        "input" => PageFormControlEventType.Input,
+                        "change" => PageFormControlEventType.Change,
+                        _ => throw new IpcProtocolException("Invalid renderer form-control event type.")
+                    }).ToArray();
+                    var result = scriptedRenderer.DispatchFormControlEvents(request.DocumentId, request.FormControlId,
+                        eventTypes, request.FormControlStates!, CancellationToken.None);
+                    channel.WriteAsync(new()
+                    {
+                        Kind = "control-event-result",
+                        Id = request.Id,
+                        FormStateDeltas = result.Deltas.ToArray()
                     }).GetAwaiter().GetResult();
                 }
                 catch (Exception exception) when (StaticPageRenderer.IsRenderFailure(exception))

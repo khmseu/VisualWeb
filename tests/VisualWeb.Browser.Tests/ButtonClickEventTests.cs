@@ -59,9 +59,163 @@ public sealed class ButtonClickEventTests
         var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "reset").Rect!;
         Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
         PumpUntil(controller, () => tab.Title != "Start" || tab.Error is not null);
-        Assert.Null(tab.Error);
+        Assert.True(tab.Error is null, tab.Error);
         Assert.Equal(expectedEvents, tab.Title);
         Assert.Equal(expectedValue, controller.FormControlValue(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TextEditsDispatchInputAndCommittedChangeWithStateDeltas(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <input id=field value=start><input id=mirror value=original><button id=next type=button>Next</button>
+            <script>
+            const field=document.getElementById('field'), mirror=document.getElementById('mirror');
+            const log=[];
+            field.addEventListener('input',e=>{
+                log.push(`input:${e.isTrusted}:${e.bubbles}:${e.cancelable}:${field.value}`);
+                mirror.value='from-input'; document.title=log.join('|');
+            });
+            field.addEventListener('change',e=>{
+                log.push(`change:${e.isTrusted}:${e.bubbles}:${e.cancelable}:${field.value}`);
+                document.title=log.join('|');
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var original = controller.Page(tab.Id)!;
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        PumpUntil(controller, () => !ReferenceEquals(original, controller.Page(tab.Id)) || tab.Error is not null);
+        Assert.True(tab.Error is null, tab.Error);
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        PumpUntil(controller, () => tab.Title.StartsWith("input:", StringComparison.Ordinal) || tab.Error is not null);
+        Assert.True(tab.Error is null, tab.Error);
+        Assert.Equal("from-input", controller.FormControlValue(tab.Id, 1));
+        Assert.Equal("input:true:true:false:edited", tab.Title);
+
+        var focusedPage = controller.Page(tab.Id)!;
+        Assert.True(controller.FocusControl(tab.Id, 2));
+        PumpUntil(controller, () => tab.Title.Contains("|change:", StringComparison.Ordinal) || tab.Error is not null);
+        Assert.True(tab.Error is null, tab.Error);
+        Assert.Equal("input:true:true:false:edited|change:true:true:false:edited", tab.Title);
+        Assert.NotSame(focusedPage, controller.Page(tab.Id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CheckableAndSelectEditsDispatchInputThenChange(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,select{display:block;height:20px}</style>
+            <input id=check type=checkbox>
+            <select id=choice><option value=a>A</option><option value=b>B</option></select>
+            <script>
+            const log=[], check=document.getElementById('check'), choice=document.getElementById('choice');
+            for (const [name,control,value] of [['check',check,()=>check.checked],['select',choice,()=>choice.value]]) {
+                for (const type of ['input','change']) control.addEventListener(type,e=>{
+                    log.push(`${name}-${type}:${e.isTrusted}:${e.bubbles}:${e.cancelable}:${value()}`);
+                    document.title=log.join('|');
+                });
+            }
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var page = controller.Page(tab.Id)!;
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        PumpUntil(controller, () => !ReferenceEquals(page, controller.Page(tab.Id)) || tab.Error is not null);
+        Assert.True(tab.Error is null, tab.Error);
+        Assert.True(controller.ToggleFocusedCheckable(tab.Id));
+        PumpUntil(controller, () => tab.Title.Contains("check-change:", StringComparison.Ordinal) || tab.Error is not null);
+        Assert.True(tab.Error is null, tab.Error);
+        Assert.Equal("check-input:true:true:false:true|check-change:true:true:false:true", tab.Title);
+        Assert.True(controller.FocusControl(tab.Id, 1));
+        controller.Pump(_ => Viewport);
+        Assert.True(controller.SelectOptionFromPointer(tab.Id, 1, 1));
+        PumpUntil(controller, () => tab.Title.Contains("select-change:", StringComparison.Ordinal) || tab.Error is not null);
+        Assert.True(tab.Error is null, tab.Error);
+        Assert.Equal("check-input:true:true:false:true|check-change:true:true:false:true|select-input:true:true:false:b|select-change:true:true:false:b",
+            tab.Title);
+        Assert.Equal(1, controller.SelectedOptionIndex(tab.Id, 1));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void QueuedInputEventsRetainEditOrderAndPriorScriptDeltas(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input{display:block;height:20px}</style>
+            <input id=field><input id=mirror>
+            <script>
+            const field=document.getElementById('field'), mirror=document.getElementById('mirror'), values=[];
+            field.addEventListener('input',()=>{
+                mirror.value=field.value; values.push(field.value+':'+mirror.value);
+                document.title=values.join('|');
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var original = controller.Page(tab.Id)!;
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        PumpUntil(controller, () => !ReferenceEquals(original, controller.Page(tab.Id)) || tab.Error is not null);
+        Assert.True(tab.Error is null, tab.Error);
+        controller.InsertFormText(tab.Id, "a");
+        controller.InsertFormText(tab.Id, "b");
+        PumpUntil(controller, () => tab.Title == "a:a|ab:ab" || tab.Error is not null);
+        Assert.True(tab.Error is null, tab.Error);
+        Assert.Equal("a:a|ab:ab", tab.Title);
+        Assert.Equal("ab", controller.FormControlValue(tab.Id, 0));
+        Assert.Equal("ab", controller.FormControlValue(tab.Id, 1));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FormInputListenerFailureKeepsPublishedFrameAndEditedValue(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input{display:block;height:20px}</style>
+            <input id=field value=initial>
+            <script>document.getElementById('field').addEventListener('input',()=>{document.title='unpublished';throw Error('failure')});</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var previous = controller.Page(tab.Id)!;
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        PumpUntil(controller, () => !ReferenceEquals(previous, controller.Page(tab.Id)) || tab.Error is not null);
+        Assert.Null(tab.Error);
+        previous = controller.Page(tab.Id)!;
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        PumpUntil(controller, () => tab.Error is not null);
+        Assert.NotNull(tab.Error);
+        Assert.Same(previous, controller.Page(tab.Id));
+        Assert.Equal("Start", tab.Title);
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, 0));
     }
 
     [Theory]
@@ -999,15 +1153,18 @@ public sealed class ButtonClickEventTests
             <!doctype html><style>*{margin:0} input,button{display:block;height:20px}</style>
             <div id=box><input id=a name=a type=checkbox><input name=b type=checkbox>
             <button id=fail type=button>Fail</button></div>
-            <script>document.getElementById('fail').addEventListener('click',()=>{
+            <script>
+            const a=document.getElementById('a');
+            a.addEventListener('input',()=>document.title='input');
+            a.addEventListener('change',()=>document.title='change');
+            document.getElementById('fail').addEventListener('click',()=>{
                 document.getElementById('box').appendChild(document.getElementById('a')); throw Error('failed');
             });</script>
             """));
         PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
-        var beforeFocus = controller.Page(tab.Id)!;
         Assert.True(controller.FocusControl(tab.Id, 0));
         Assert.True(controller.ToggleFocusedCheckable(tab.Id));
-        PumpUntil(controller, () => !ReferenceEquals(beforeFocus, controller.Page(tab.Id)) || tab.Error is not null);
+        PumpUntil(controller, () => tab.Title == "change" || tab.Error is not null);
         Assert.Null(tab.Error);
         var page = controller.Page(tab.Id)!;
         var button = page.FormControls.Single(c => c.Kind == "inert").Rect!;
@@ -1067,6 +1224,9 @@ public sealed class ButtonClickEventTests
             <script>
             const f=document.getElementById('f'), a=document.getElementById('a'), b=document.getElementById('b'),
                   t=document.getElementById('t');
+            const events=[];
+            for (const control of [a,b,t]) for (const type of ['input','change'])
+                control.addEventListener(type,()=>{events.push(type+':'+control.id);document.title=events.join('|');});
             document.getElementById('go').addEventListener('click',()=>{
                 document.getElementById('gone').remove();
                 f.appendChild(b); f.appendChild(a); f.appendChild(t);
@@ -1078,11 +1238,16 @@ public sealed class ButtonClickEventTests
         PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
         Assert.True(controller.FocusControl(tab.Id, 0));
         controller.InsertFormText(tab.Id, "ab");
+        PumpUntil(controller, () => tab.Title == "input:a" || tab.Error is not null);
         Assert.True(controller.FocusControl(tab.Id, 1));
+        PumpUntil(controller, () => tab.Title == "input:a|change:a" || tab.Error is not null);
         controller.SelectAllFormControl(tab.Id);
         controller.InsertFormText(tab.Id, "edited");
+        PumpUntil(controller, () => tab.Title == "input:a|change:a|input:b" || tab.Error is not null);
         Assert.True(controller.FocusControl(tab.Id, 2));
+        PumpUntil(controller, () => tab.Title == "input:a|change:a|input:b|change:b" || tab.Error is not null);
         controller.InsertFormText(tab.Id, "\nfive\nsix");
+        PumpUntil(controller, () => tab.Title == "input:a|change:a|input:b|change:b|input:t" || tab.Error is not null);
         controller.EditFormControl(tab.Id, FormEdit.Left, extendSelection: true);
         var selection = controller.FormControlSelectionRange(tab.Id);
         var firstLine = controller.TextareaFirstLine(tab.Id, 2);
@@ -1124,6 +1289,11 @@ public sealed class ButtonClickEventTests
             document.getElementById('move').addEventListener('click',()=>{
                 document.getElementById('g').appendChild(document.getElementById('a')); document.title='moved';
             });
+            let inputCount=0;
+            const a=document.getElementById('a');
+            a.addEventListener('input',()=>document.title='input:'+ ++inputCount);
+            let changeCount=0;
+            a.addEventListener('change',()=>document.title='change:'+ ++changeCount);
             document.getElementById('fail').addEventListener('click',()=>{
                 document.getElementById('f').appendChild(document.getElementById('a')); throw Error('failed');
             });
@@ -1132,6 +1302,7 @@ public sealed class ButtonClickEventTests
         PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
         Assert.True(controller.FocusControl(tab.Id, 0));
         controller.InsertFormText(tab.Id, "-edited");
+        PumpUntil(controller, () => tab.Title == "input:1" || tab.Error is not null);
         var move = controller.Page(tab.Id)!.FormControls.Single(c => c.Label == "Move").Rect!;
         Assert.True(controller.ActivateLink(tab.Id, move.X + 1, move.Y + 1, Viewport, dispatchClickEvent: true));
         PumpUntil(controller, () => tab.Title == "moved" || tab.Error is not null);
@@ -1141,14 +1312,21 @@ public sealed class ButtonClickEventTests
         Assert.Equal("initial", controller.FormControlValue(tab.Id, index));
         Assert.True(controller.FocusControl(tab.Id, index));
         controller.InsertFormText(tab.Id, "-new");
-        PumpUntil(controller, () => !ReferenceEquals(page, controller.Page(tab.Id)) || tab.Error is not null);
+        PumpUntil(controller, () => tab.Title == "input:2" || tab.Error is not null);
         Assert.Null(tab.Error);
         page = controller.Page(tab.Id)!;
         var fail = page.FormControls.Single(c => c.Label == "Fail").Rect!;
         Assert.True(controller.ActivateLink(tab.Id, fail.X + 1, fail.Y + 1, Viewport, dispatchClickEvent: true));
-        PumpUntil(controller, () => tab.Error is not null);
-        Assert.Same(page, controller.Page(tab.Id));
+        BrowserPage? beforeFailure = null;
+        PumpUntil(controller, () =>
+        {
+            if (tab.Title == "change:2") { beforeFailure = controller.Page(tab.Id); }
+            return tab.Error is not null;
+        });
+        Assert.NotNull(beforeFailure);
+        Assert.Same(beforeFailure, controller.Page(tab.Id));
         Assert.Equal("initial-new", controller.FormControlValue(tab.Id, index));
+        page = controller.Page(tab.Id)!;
 
         controller.Navigate(tab.Id, "https://example.com/new");
         source.Requests[1].Completion.SetResult(Document("<!doctype html><input name=a value=fresh>"));

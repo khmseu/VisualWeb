@@ -175,6 +175,9 @@ public enum PageLinkEventType { Click, AuxClick }
 /// These are plain Events with DOM focus/blur flags, not FocusEvent instances.</remarks>
 public enum PageFocusEventType { Focus, Blur }
 
+/// <summary>The bounded trusted event emitted after a browser-owned form-control edit.</summary>
+public enum PageFormControlEventType { Input, Change }
+
 /// <summary>Outcome of the bounded trusted button event and its data-only form-state deltas.</summary>
 public sealed record PageFormControlEventResult(bool DefaultAllowed, IReadOnlyList<PageFormControlState> Deltas)
 {
@@ -225,6 +228,8 @@ public interface IPageRenderer : IDisposable
     bool DispatchesLinkClicks => false;
     /// <summary>Whether opted-in retained documents receive bounded trusted focus/blur events.</summary>
     bool DispatchesPageFocusEvents => false;
+    /// <summary>Whether opted-in retained documents receive bounded trusted form-control input/change events.</summary>
+    bool DispatchesFormControlEvents => false;
     /// <summary>Dispatch a trusted, bubbling, cancelable click or auxclick Event at a committed rendered link anchor.</summary>
     /// <remarks>Specs: dom, pointerevents4;
     /// <see href="https://dom.spec.whatwg.org/#concept-event-dispatch">dispatch</see> and
@@ -256,6 +261,11 @@ public interface IPageRenderer : IDisposable
     Task<PageFormControlEventResult> DispatchResetClickAsync(Guid documentId, int focusTargetId,
         IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
         throw new NotSupportedException("This renderer does not dispatch reset clicks.");
+    /// <summary>Dispatch trusted input/change events at a retained control with bounded browser-owned state.</summary>
+    Task<PageFormControlEventResult> DispatchFormControlEventsAsync(Guid documentId, int controlId,
+        IReadOnlyList<PageFormControlEventType> eventTypes, IReadOnlyList<PageFormControlState> states,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This renderer does not dispatch form-control events.");
     /// <summary>Compatibility entry point for renderer callers without shell-owned edits.</summary>
     Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken) =>
         throw new NotSupportedException("This renderer does not dispatch button clicks.");

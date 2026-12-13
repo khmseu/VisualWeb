@@ -206,8 +206,9 @@ the next classic/readiness stage without resetting task quotas or reducing
 classic pending capacity. Retained trusted event listeners share observer
 delivery with their event task before repaint. Unscoped direct library writes
 retain records without autoqueueing JS delivery. Form state remains browser-owned
-and produces no fabricated DOM records; automatic beforeinput/input and native
-form-state semantics remain deferred. Coverage estimates remain unchanged.
+and produces no fabricated DOM records; HDF-013 adds trusted input/change
+dispatch for supported shell edits. `beforeinput` and complete native form-state
+semantics remain deferred. Coverage estimates remain unchanged.
 See [bounded MutationObserver](scripting.md#bounded-mutationobserver).
 Opted-in reset-control activation additionally dispatches a trusted click and
 conditional cancelable reset before bounded browser-owned reset defaults; this

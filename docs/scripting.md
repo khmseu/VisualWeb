@@ -140,12 +140,13 @@ total quotas and deadline. This is a bounded parser checkpoint integration, not
 the full HTML event loop.
 
 The retained renderer host also delivers observer cycles caused by its existing
-trusted `click`, `auxclick`, `reset`, `focus` and `blur` listeners under each event task's
+trusted `click`, `auxclick`, `reset`, `focus`, `blur`, `input` and `change` listeners under each event task's
 budgets before repaint. Callback failure invalidates that host; the shell preserves
 the previously published frame/history, not a rollback of native listener effects.
 Form values, checked state and resets still belong to the browser's existing
 state snapshots. They produce no fabricated DOM attributes or MutationRecords;
-form-state semantics and automatic beforeinput/input dispatch remain later work.
+shell-edit `input`/`change` events use the same bounded retained event path;
+`beforeinput` remains deferred.
 
 There are at most 64 observers per host, 256 records per observer and 65,536
 aggregate native retention units. Registration, filter, DOM identity, text,
@@ -262,8 +263,8 @@ not yet exposed. Native syntax/runtime errors invalidate event-enabled hosts.
 
 This is not complete Web IDL Event/EventTarget conformance. Node facades retain
 their minimal null-root prototypes rather than becoming EventTarget instances.
-Legacy initEvent, timeStamp, CustomEvent/specialized events, automatic
-load/input events, `on*` handlers, default actions, Window,
+Legacy initEvent, timeStamp, CustomEvent/specialized events, parser/lifecycle
+load events, `on*` handlers, default actions, Window,
 AbortSignal and a persistent event loop are deferred. Opted-in pages retain
 their document host/listeners only for the bounded browser-owned page-event dispatch
 below; retained resize/scroll runs no events.
@@ -339,8 +340,8 @@ Static mode creates no host and link activation is unchanged. Opted-in middle
 activation dispatches a trusted bubbling, cancelable plain `auxclick` Event before
 its active-new-tab default; this is a bounded hook, not PointerEvent conformance.
 Limitations: no MouseEvent/PointerEvent fields or pointer metadata, `on*` handlers,
-submit click dispatch, general input dispatch or HTML event loop/task
-scheduling.
+submit click dispatch, events beyond the supported form-edit `input`/`change`
+subset, or HTML event loop/task scheduling.
 
 ## Type=button activation
 
@@ -366,9 +367,20 @@ after repaint, stale/incompatible entries are dropped and the compatible batch
 is applied atomically (the affected radio group is dropped when its membership
 changes). Failed dispatch/validation leaves the last published frame and
 browser-owned edits intact. No attributes or MutationRecords are synthesized.
-This does not add submit click dispatch, input/change events, requestSubmit,
-script submission, or activation defaults; see the
+This does not add submit click dispatch, requestSubmit, script submission, or
+activation defaults; see the
 [HDF-013 deferred register](../plans/html-dom-deferred.md).
+
+For browser-owned edits, opted-in pages receive trusted plain `Event` objects
+for supported text/search/tel/url/password/textarea, checkbox/radio and select
+controls. A text control dispatches bubbling, non-cancelable, composed `input`
+after each actual value change and `change` when focus leaves after an edit.
+Changed checkbox/radio/select state dispatches `input` followed by `change`
+when the selection is committed. Events do not expose specialized `InputEvent`
+fields; renderer-local DOM/V8 state is hydrated from bounded browser snapshots
+and successful state deltas are reconciled after retained repaint. Static pages
+and script-disabled documents remain unchanged. `beforeinput`, IME editing and
+clipboard selection remain unsupported.
 
 ## Reset control activation
 
@@ -389,7 +401,8 @@ Canceled reset retains compatible listener state deltas; an allowed reset
 overrides them for reset controls. Listener mutations repaint on success.
 Invalid lists or failed callbacks/limits publish neither partial state nor a new
 frame/history. Scriptless behavior is unchanged. No general form reset API,
-submit activation, input/change events, or full HTML reset algorithms are added.
+submit activation or full HTML reset algorithms are added. Applying browser
+reset defaults does not synthesize edit `input`/`change` events.
 
 ## Focused-link click dispatch (pass 6)
 

@@ -53,6 +53,7 @@ public sealed class BrowserController : IDisposable
         internal Dictionary<int, int> MultipleSelectRangeAnchors { get; } = [];
         /// <summary>First visible option row of single- and multiple-select listboxes, keyed by control index.</summary>
         internal Dictionary<int, int> ListboxFirstOptions { get; } = [];
+        internal Dictionary<int, string> LastChangeValues { get; } = [];
         internal int TextSelectionStart { get; set; } = -1;
         internal int TextSelectionEnd { get; set; } = -1;
         internal bool SelectingText { get; set; }
@@ -74,7 +75,13 @@ public sealed class BrowserController : IDisposable
         /// <summary>Trusted page click that must complete before the retained repaint and any link activation.</summary>
         internal Task<bool>? Click { get; set; }
         internal Task<PageFormControlEventResult>? ClickWithState { get; set; }
+        internal Task<PageFormControlEventResult>? FormControlEvent { get; set; }
+        internal IReadOnlyList<PageFormControlEventType>? FormControlEvents { get; init; }
+        internal int FormControlId { get; init; }
+        internal PageFormControlState[]? FormControlStates { get; set; }
+        internal IReadOnlyList<PageFormControlState>? UserEditedControlStates { get; init; }
         internal bool ClickDispatchStarted { get; set; }
+        internal bool FormControlEventDispatchStarted { get; set; }
         internal PageLinkTarget? ClickLink { get; set; }
         internal int ClickFocusTargetId { get; init; }
         internal bool ClickButton { get; init; }
@@ -170,6 +177,9 @@ public sealed class BrowserController : IDisposable
     {
         var previousTarget = ActiveFocusTarget(owner);
         var count = owner.Page?.LinkTargets.Count ?? 0;
+        var nextIndex = count == 0 ? -1 : index < 0 ? -1 : Math.Clamp(index, 0, count - 1);
+        var nextTarget = nextIndex >= 0 ? owner.Page!.LinkTargets[nextIndex].FocusTargetId : 0;
+        if (previousTarget != nextTarget) { QueueTextChangeOnBlur(id, owner, previousTarget); }
         owner.PageFocused = owner.Page is not null;
         owner.FocusedLink = count == 0 ? -1 : Math.Clamp(index, -1, count - 1);
         owner.FocusedControl = -1;
@@ -523,11 +533,16 @@ public sealed class BrowserController : IDisposable
         if (owner.Page is not { } page || index < 0 || index >= page.FormControls.Count || !Focusable(page.FormControls[index]))
         { return false; }
         var previousTarget = ActiveFocusTarget(owner);
+        var nextTarget = page.FormControls[index].FocusTargetId;
+        if (previousTarget != nextTarget) { QueueTextChangeOnBlur(id, owner, previousTarget); }
         owner.PageFocused = true;
         owner.FocusedLink = -1;
         owner.MultipleSelectRangeAnchors.Clear();
         owner.FocusedControl = index;
         SynchronizeFocusTargetId(owner);
+        var control = page.FormControls[index];
+        if (control.Kind is "text" or "search" or "tel" or "url" or "password" or "textarea")
+        { owner.LastChangeValues.TryAdd(control.ControlId, Value(owner, index)); }
         if (queueTransition) { QueueFocusTransition(id, owner, previousTarget, ActiveFocusTarget(owner)); }
         Changed?.Invoke(id);
         return true;
@@ -672,7 +687,12 @@ public sealed class BrowserController : IDisposable
         owner.ActiveSelectOptions[controlIndex] = candidate;
         var scrolled = KeepListboxOptionVisible(owner, controlIndex, candidate)
             && firstVisible != ListboxFirstOption(owner, controlIndex);
-        if (selectionChanged) { owner.MultipleSelectedOptions[controlIndex] = range; }
+        if (selectionChanged)
+        {
+            owner.MultipleSelectedOptions[controlIndex] = range;
+            QueueFormControlEvents(id, owner, controlIndex,
+                [PageFormControlEventType.Input, PageFormControlEventType.Change], userEdited: true);
+        }
         if (selectionChanged || cursorChanged || scrolled) { Changed?.Invoke(id); }
         return true;
     }
@@ -699,7 +719,12 @@ public sealed class BrowserController : IDisposable
         {
             if (!control.Options[index].Disabled) { changed |= selected.Add(index); }
         }
-        if (changed) { Changed?.Invoke(id); }
+        if (changed)
+        {
+            QueueFormControlEvents(id, owner, owner.FocusedControl,
+                [PageFormControlEventType.Input, PageFormControlEventType.Change], userEdited: true);
+            Changed?.Invoke(id);
+        }
         return true;
     }
 
@@ -734,6 +759,8 @@ public sealed class BrowserController : IDisposable
             KeepListboxOptionVisible(owner, controlIndex, optionIndex);
             var selected = MultipleSelectedOptions(owner, controlIndex);
             if (!selected.Add(optionIndex)) { selected.Remove(optionIndex); }
+            QueueFormControlEvents(id, owner, controlIndex,
+                [PageFormControlEventType.Input, PageFormControlEventType.Change], userEdited: true);
             Changed?.Invoke(id);
             return true;
         }
@@ -741,6 +768,8 @@ public sealed class BrowserController : IDisposable
         {
             owner.SelectedOptions[controlIndex] = optionIndex;
             KeepListboxOptionVisible(owner, controlIndex, optionIndex);
+            QueueFormControlEvents(id, owner, controlIndex,
+                [PageFormControlEventType.Input, PageFormControlEventType.Change], userEdited: true);
             Changed?.Invoke(id);
         }
         return true;
@@ -775,7 +804,16 @@ public sealed class BrowserController : IDisposable
             var firstVisible = ListboxFirstOption(owner, owner.FocusedControl);
             SetActiveSelectOption(owner, owner.FocusedControl, candidate);
             var scrolled = firstVisible != ListboxFirstOption(owner, owner.FocusedControl);
-            if (candidate != selected || scrolled) { Changed?.Invoke(id); }
+            if (candidate != selected)
+            {
+                if (!control.Multiple)
+                {
+                    QueueFormControlEvents(id, owner, owner.FocusedControl,
+                        [PageFormControlEventType.Input, PageFormControlEventType.Change], userEdited: true);
+                }
+                Changed?.Invoke(id);
+            }
+            else if (scrolled) { Changed?.Invoke(id); }
             return true;
         }
         return true;
@@ -797,6 +835,11 @@ public sealed class BrowserController : IDisposable
         if (candidate >= 0 && candidate < control.Options.Length && candidate != selected)
         {
             SetActiveSelectOption(owner, owner.FocusedControl, candidate);
+            if (!control.Multiple)
+            {
+                QueueFormControlEvents(id, owner, owner.FocusedControl,
+                    [PageFormControlEventType.Input, PageFormControlEventType.Change], userEdited: true);
+            }
             Changed?.Invoke(id);
         }
         return true;
@@ -825,6 +868,11 @@ public sealed class BrowserController : IDisposable
         if (candidate >= 0 && candidate < control.Options.Length && candidate != selected)
         {
             SetActiveSelectOption(owner, owner.FocusedControl, candidate);
+            if (!control.Multiple)
+            {
+                QueueFormControlEvents(id, owner, owner.FocusedControl,
+                    [PageFormControlEventType.Input, PageFormControlEventType.Change], userEdited: true);
+            }
             Changed?.Invoke(id);
         }
         return true;
@@ -844,6 +892,11 @@ public sealed class BrowserController : IDisposable
         if (candidate >= 0 && candidate < control.Options.Length && candidate != ActiveSelectOption(owner, owner.FocusedControl))
         {
             SetActiveSelectOption(owner, owner.FocusedControl, candidate);
+            if (!control.Multiple)
+            {
+                QueueFormControlEvents(id, owner, owner.FocusedControl,
+                    [PageFormControlEventType.Input, PageFormControlEventType.Change], userEdited: true);
+            }
             Changed?.Invoke(id);
         }
         return true;
@@ -1083,11 +1136,14 @@ public sealed class BrowserController : IDisposable
         }
         if ((long)existingLength + text.Length > RendererProtocol.MaxTextCharacters)
         { throw new BrowserLimitException("Form field length limit exceeded."); }
+        var previousValue = editor.Text;
         editor.Insert(text, RendererProtocol.MaxTextCharacters, allowLineFeed: control.Kind == "textarea");
         if (control.Kind == "color" && FormColor.IsValid(editor.Text)) { editor.Reset(FormColor.Normalize(editor.Text)); }
         if (control.Kind == "textarea") { owner.TextareaLines.Remove(index); }
         owner.Dirty.Add(index);
         if (control.Kind == "textarea") { EnsureTextareaCaretVisible(owner, index, editor); }
+        if (!string.Equals(previousValue, editor.Text, StringComparison.Ordinal))
+        { QueueFormControlEvents(id, owner, index, [PageFormControlEventType.Input], userEdited: true); }
         Changed?.Invoke(id);
         return editor.Text;
     }
@@ -1096,13 +1152,15 @@ public sealed class BrowserController : IDisposable
         Check();
         if (!EditingFormControl(id)) { throw new PageNavigationException("No editable form field is focused."); }
         var owner = content[id];
-        var editor = Field(owner, owner.FocusedControl);
+        var index = owner.FocusedControl;
+        var editor = Field(owner, index);
+        var previousValue = editor.Text;
         switch (edit)
         {
             case FormEdit.Backspace:
-                editor.Backspace(); owner.TextareaLines.Remove(owner.FocusedControl); owner.Dirty.Add(owner.FocusedControl); break;
+                editor.Backspace(); owner.TextareaLines.Remove(index); owner.Dirty.Add(index); break;
             case FormEdit.Delete:
-                editor.Delete(); owner.TextareaLines.Remove(owner.FocusedControl); owner.Dirty.Add(owner.FocusedControl); break;
+                editor.Delete(); owner.TextareaLines.Remove(index); owner.Dirty.Add(index); break;
             case FormEdit.Left: editor.Left(extendSelection); break;
             case FormEdit.Right: editor.Right(extendSelection); break;
             case FormEdit.Up when owner.Page!.FormControls[owner.FocusedControl].Kind == "textarea":
@@ -1120,6 +1178,8 @@ public sealed class BrowserController : IDisposable
         }
         if (owner.Page!.FormControls[owner.FocusedControl].Kind == "textarea")
         { EnsureTextareaCaretVisible(owner, owner.FocusedControl, editor); }
+        if (!string.Equals(previousValue, editor.Text, StringComparison.Ordinal))
+        { QueueFormControlEvents(id, owner, index, [PageFormControlEventType.Input], userEdited: true); }
         Changed?.Invoke(id);
         return editor.Text;
     }
@@ -1165,6 +1225,7 @@ public sealed class BrowserController : IDisposable
     }
     private void QueueFocusTransition(TabId id, Content owner, int previousTarget, int nextTarget)
     {
+        if (previousTarget != nextTarget) { QueueTextChangeOnBlur(id, owner, previousTarget); }
         if (owner.Document is not { } document) { return; }
         var events = FocusTransitionEvents(owner, previousTarget, nextTarget);
         if (events.Count == 0) { return; }
@@ -1174,6 +1235,104 @@ public sealed class BrowserController : IDisposable
             FocusEvents = events,
             Viewport = owner.Viewport
         });
+    }
+    private void QueueFormControlEvents(TabId id, Content owner, int index,
+        IReadOnlyList<PageFormControlEventType> eventTypes, bool userEdited)
+    {
+        if (!owner.Renderer.DispatchesFormControlEvents || owner.Document is not { } document
+            || owner.Page is not { } page || (uint)index >= (uint)page.FormControls.Count) { return; }
+        var control = page.FormControls[index];
+        if (control.ControlId is < 1 or > RendererProtocol.MaxFormControlIdsPerDocument
+            || control.Kind is not ("text" or "search" or "tel" or "url" or "password" or "textarea"
+                or "checkbox" or "radio" or "select")) { return; }
+        var states = SnapshotScriptFormState(owner);
+        var userEditedStates = userEdited
+            ? states.Where(candidate => candidate.ControlId == control.ControlId
+                || control.Kind == "radio" && candidate.Kind == "radio"
+                    && page.FormControls.Any(member => member.ControlId == candidate.ControlId
+                        && RadioGroupMember(member, control))).ToArray()
+            : null;
+        if (userEdited && userEditedStates!.Length == 0) { return; }
+        Limit();
+        var operation = new Operation(id, Session.Tab(id).Generation, Task.FromResult(document),
+            new(), null, false, resize: true)
+        {
+            Viewport = owner.Viewport,
+            FormControlId = control.ControlId,
+            FormControlEvents = eventTypes.ToArray(),
+            FormControlStates = states,
+            UserEditedControlStates = userEditedStates
+        };
+        operations.Add(operation);
+    }
+    private void QueueTextChangeOnBlur(TabId id, Content owner, int previousTarget)
+    {
+        if (previousTarget <= 0 || owner.Page is not { } page) { return; }
+        var index = page.FormControls.ToList().FindIndex(control => control.FocusTargetId == previousTarget
+            && control.Kind is "text" or "search" or "tel" or "url" or "password" or "textarea");
+        if (index < 0) { return; }
+        var control = page.FormControls[index];
+        var value = Value(owner, index);
+        var previous = owner.LastChangeValues.GetValueOrDefault(control.ControlId, control.Value);
+        if (!string.Equals(value, previous, StringComparison.Ordinal))
+        { QueueFormControlEvents(id, owner, index, [PageFormControlEventType.Change], userEdited: false); }
+        owner.LastChangeValues[control.ControlId] = value;
+    }
+    private static void ApplyControlState(Content owner, PageFormControlState state)
+    {
+        var page = owner.Page ?? throw new PageNavigationException("Form-control state has no committed page.");
+        var index = page.FormControls.ToList().FindIndex(control => control.ControlId == state.ControlId
+            && control.Kind == state.Kind);
+        if (index < 0) { return; }
+        if (state.Value is { } value)
+        {
+            var editor = new AddressEditor();
+            editor.Reset(value);
+            owner.Fields[index] = editor;
+            owner.Dirty.Add(index);
+        }
+        if (state.Checked is { } isChecked) { owner.CheckedStates[index] = isChecked; }
+        if (state.SelectedOptions is { } selectedOptions)
+        {
+            var selected = Enumerable.Range(0, selectedOptions.Length)
+                .Where(optionIndex => selectedOptions[optionIndex]).ToHashSet();
+            if (state.Multiple) { owner.MultipleSelectedOptions[index] = selected; }
+            else { owner.SelectedOptions[index] = selected.Count == 0 ? -1 : selected.Min(); }
+        }
+    }
+    private void ReapplyPendingUserEdits(TabId id, Content owner, Operation completed)
+    {
+        var start = operations.IndexOf(completed);
+        if (start < 0) { return; }
+        foreach (var operation in operations.Skip(start + 1))
+        {
+            if (operation.Tab == id && operation.UserEditedControlStates is { } states)
+            {
+                foreach (var state in states) { ApplyControlState(owner, state); }
+            }
+        }
+    }
+    private void RefreshPendingFormEventSnapshots(Operation completed,
+        IReadOnlyList<PageFormControlState> currentStates)
+    {
+        var start = operations.IndexOf(completed);
+        if (start < 0) { return; }
+        var current = currentStates.ToArray();
+        foreach (var operation in operations.Skip(start + 1))
+        {
+            if (operation.FormControlEvents is null || operation.Tab != completed.Tab) { continue; }
+            var snapshot = current.ToArray();
+            if (operation.UserEditedControlStates is { } editedStates)
+            {
+                foreach (var edited in editedStates)
+                {
+                    var stateIndex = Array.FindIndex(snapshot, state => state.ControlId == edited.ControlId);
+                    if (stateIndex >= 0) { snapshot[stateIndex] = edited; }
+                }
+            }
+            operation.FormControlStates = snapshot;
+            current = snapshot;
+        }
     }
     private static IReadOnlyList<(int TargetId, PageFocusEventType EventType)> FocusTransitionEvents(
         Content owner, int previousTarget, int nextTarget)
@@ -1188,6 +1347,7 @@ public sealed class BrowserController : IDisposable
     private void ClearFocusedPageTarget(TabId id, Content owner)
     {
         var previousTarget = ActiveFocusTarget(owner);
+        QueueTextChangeOnBlur(id, owner, previousTarget);
         owner.FocusedLink = -1;
         owner.FocusedControl = -1;
         owner.FocusedTargetId = 0;
@@ -1402,9 +1562,22 @@ public sealed class BrowserController : IDisposable
     private bool ToggleCheckable(TabId id, Content owner, int index, PageFormControl control)
     {
         if (control.Kind is not ("checkbox" or "radio") || control.Disabled) { return false; }
+        var changed = false;
         if (control.Kind == "checkbox")
-        { owner.CheckedStates[index] = !owner.CheckedStates.GetValueOrDefault(index, control.Checked); }
-        else { SelectRadio(owner, index); }
+        {
+            owner.CheckedStates[index] = !owner.CheckedStates.GetValueOrDefault(index, control.Checked);
+            changed = true;
+        }
+        else if (!owner.CheckedStates.GetValueOrDefault(index, control.Checked))
+        {
+            SelectRadio(owner, index);
+            changed = true;
+        }
+        if (changed)
+        {
+            QueueFormControlEvents(id, owner, index,
+                [PageFormControlEventType.Input, PageFormControlEventType.Change], userEdited: true);
+        }
         Changed?.Invoke(id);
         return true;
     }
@@ -1455,7 +1628,7 @@ public sealed class BrowserController : IDisposable
         }
         if (!changed || owner.Document is null) { return remaining; }
         Limit();
-        Cancel(id, preserveFocusEvents: true);
+        Cancel(id, preserveFocusEvents: true, preserveFormControlEvents: true);
         var operation = new Operation(id, checked(++Session.Tab(id).Generation), Task.FromResult(owner.Document),
             new(), null, false, resize: true, scroll: true)
         {
@@ -1504,10 +1677,16 @@ public sealed class BrowserController : IDisposable
         var position = Array.IndexOf(group, current);
         var next = group[(position + direction + group.Length) % group.Length];
         var previousTarget = ActiveFocusTarget(owner);
+        var wasChecked = owner.CheckedStates.GetValueOrDefault(next, page.FormControls[next].Checked);
         SelectRadio(owner, next);
         owner.FocusedControl = next;
         SynchronizeFocusTargetId(owner);
         QueueFocusTransition(id, owner, previousTarget, ActiveFocusTarget(owner));
+        if (!wasChecked)
+        {
+            QueueFormControlEvents(id, owner, next,
+                [PageFormControlEventType.Input, PageFormControlEventType.Change], userEdited: true);
+        }
         Changed?.Invoke(id);
         return true;
     }
@@ -2066,6 +2245,7 @@ public sealed class BrowserController : IDisposable
             var previousFocusTarget = ActiveFocusTarget(owner);
             ReconcileControls(owner, owner.Page, rendered);
             owner.Page = rendered;
+            RefreshPendingFormEventSnapshots(operation, SnapshotScriptFormState(owner));
             owner.ScrollX = targetX;
             owner.ScrollY = targetY;
             owner.NestedScrollOffsets.Clear();
@@ -2181,7 +2361,7 @@ public sealed class BrowserController : IDisposable
         int previousFocusTarget, int nextFocusTarget)
     {
         Limit();
-        Cancel(id, preserveFocusEvents: true);
+        Cancel(id, preserveFocusEvents: true, preserveFormControlEvents: true);
         var tab = Session.Tab(id);
         var cancellation = new CancellationTokenSource();
         operations.Add(new(id, checked(++tab.Generation), Task.FromResult(document), cancellation, null, false, resize: true)
@@ -2203,7 +2383,7 @@ public sealed class BrowserController : IDisposable
         int previousFocusTarget, bool reset = false)
     {
         Limit();
-        Cancel(id, preserveFocusEvents: true);
+        Cancel(id, preserveFocusEvents: true, preserveFormControlEvents: true);
         var tab = Session.Tab(id);
         var cancellation = new CancellationTokenSource();
         operations.Add(new(id, checked(++tab.Generation), Task.FromResult(document), cancellation, null, false, resize: true)
@@ -2329,7 +2509,7 @@ public sealed class BrowserController : IDisposable
         BrowserUrl? aboutBaseUrl = null)
     {
         Limit();
-        Cancel(tab.Id, preserveFocusEvents: true);
+        Cancel(tab.Id, preserveFocusEvents: true, preserveFormControlEvents: true);
         var owner = content[tab.Id];
         owner.ScrollY = owner.Viewport?.ScrollY ?? 0;
         owner.ScrollX = owner.Viewport?.ScrollX ?? 0;
@@ -2420,6 +2600,111 @@ public sealed class BrowserController : IDisposable
                 && !previous.Cancellation.IsCancellationRequested))
             { continue; }
             Advance(operation, () => viewport(operation.Tab));
+        }
+    }
+    private void AdvanceFormControlEvent(Operation operation, Func<PageViewport?> viewport)
+    {
+        var finished = true;
+        try
+        {
+            if (!Session.Contains(operation.Tab) || operation.Cancellation.IsCancellationRequested
+                || content[operation.Tab].Document?.DocumentId != operation.Load.Result.DocumentId)
+            {
+                if (operation.FormControlEvent is { IsFaulted: true } stale) { _ = stale.Exception; }
+                return;
+            }
+            var owner = content[operation.Tab];
+            var document = operation.Load.Result;
+            if (operation.FormControlEvent is null)
+            {
+                var states = operation.FormControlStates
+                    ?? throw new PageNavigationException("Form-control event has no captured browser state.");
+                if (!states.Any(state => state.ControlId == operation.FormControlId))
+                { throw new PageNavigationException("Edited form control target is missing from the snapshot."); }
+                operation.FormControlEventDispatchStarted = true;
+                operation.FormControlEvent = owner.Renderer.DispatchFormControlEventsAsync(document.DocumentId,
+                    operation.FormControlId, operation.FormControlEvents!, states, operation.Cancellation.Token);
+            }
+            if (!operation.FormControlEvent.IsCompleted) { finished = false; return; }
+            var result = operation.FormControlEvent.GetAwaiter().GetResult();
+            ValidateFormStateDeltas(owner, result.Deltas);
+            if (operation.Render is null)
+            {
+                var size = operation.Viewport ?? viewport() ?? owner.Viewport;
+                if (size is null) { finished = false; return; }
+                operation.Viewport = size.Value with
+                {
+                    ScrollX = owner.ScrollX,
+                    ScrollY = owner.ScrollY,
+                    ScrollOffsets = SnapshotScrollOffsets(owner)
+                };
+                operation.Renderer = owner.Renderer;
+                operation.Render = owner.Renderer.RenderRetainedAsync(document, operation.Viewport.Value,
+                    operation.Cancellation.Token);
+            }
+            if (!operation.Render.IsCompleted) { finished = false; return; }
+            var rendered = operation.Render.GetAwaiter().GetResult();
+            var geometry = operation.Viewport!.Value;
+            var scrollX = Math.Clamp(geometry.ScrollX, 0, Math.Max(0, rendered.ScrollWidth - geometry.Width));
+            var scrollY = Math.Clamp(geometry.ScrollY, 0, Math.Max(0, rendered.ScrollHeight - geometry.Height));
+            if (scrollX != geometry.ScrollX || scrollY != geometry.ScrollY)
+            {
+                operation.Viewport = geometry with { ScrollX = scrollX, ScrollY = scrollY };
+                operation.Render = owner.Renderer.RenderRetainedAsync(document, operation.Viewport.Value,
+                    operation.Cancellation.Token);
+                finished = false;
+                return;
+            }
+            var previousPage = owner.Page
+                ?? throw new PageNavigationException("Form-control event has no committed rendered page.");
+            var deltaPlan = PreflightFormStateDeltas(owner, previousPage, rendered, result.Deltas);
+            owner.Renderer.CommitDocument(document.DocumentId);
+            ReconcileControls(owner, previousPage, rendered);
+            ApplyFormStateDeltas(owner, deltaPlan);
+            owner.Document = document;
+            owner.Page = rendered;
+            RefreshPendingFormEventSnapshots(operation, SnapshotScriptFormState(owner));
+            ReapplyPendingUserEdits(operation.Tab, owner, operation);
+            owner.ScrollX = scrollX;
+            owner.ScrollY = scrollY;
+            owner.NestedScrollOffsets.Clear();
+            foreach (var container in rendered.ScrollContainers)
+            { owner.NestedScrollOffsets[container.Index] = container.Offset; }
+            RestoreFocusedTarget(owner, rendered);
+            owner.Viewport = geometry with
+            {
+                ScrollX = scrollX,
+                ScrollY = scrollY,
+                ScrollOffsets = SnapshotScrollOffsets(owner)
+            };
+            var tab = Session.Tab(operation.Tab);
+            tab.History.SetCurrentHorizontalScrollPosition(scrollX);
+            tab.History.SetCurrentScrollPosition(scrollY);
+            tab.Title = rendered.Title;
+            tab.Status = rendered.Status;
+            tab.Error = null;
+            owner.ResizeFailed = false;
+            Changed?.Invoke(operation.Tab);
+        }
+        catch (OperationCanceledException)
+        {
+            if (Session.Contains(operation.Tab) && !operation.Cancellation.IsCancellationRequested)
+            { Report(operation.Tab, "Page form-control event canceled.", finishNavigation: false); }
+        }
+        catch (Exception exception) when (IsPageFailure(exception))
+        {
+            if (Session.Contains(operation.Tab) && !operation.Cancellation.IsCancellationRequested
+                && content[operation.Tab].Document?.DocumentId == operation.Load.Result.DocumentId)
+            { Report(operation.Tab, "Page form-control event failed: " + exception.Message, finishNavigation: false); }
+        }
+        finally
+        {
+            if (finished)
+            {
+                operations.Remove(operation);
+                operation.Cancellation.Dispose();
+                operation.ReleaseCandidate();
+            }
         }
     }
     private static bool DispatchPendingFocusEvents(Operation operation, IPageRenderer renderer, LoadedPage document)
@@ -2525,6 +2810,11 @@ public sealed class BrowserController : IDisposable
     [SuppressMessage("Sonar", "S3776:Cognitive Complexity of methods should not be too high", Justification = "This bounded navigation state machine keeps cancellation, candidate renderer ownership, render publication, and history commit transactional in one audited sequence.")]
     private void Advance(Operation operation, Func<PageViewport?> viewport)
     {
+        if (operation.FormControlEvents is not null)
+        {
+            AdvanceFormControlEvent(operation, viewport);
+            return;
+        }
         if (operation.FragmentDestination is not null)
         {
             AdvanceFragment(operation, viewport);
@@ -2705,8 +2995,14 @@ public sealed class BrowserController : IDisposable
             var previousFocusTarget = ActiveFocusTarget(owner);
             ReconcileControls(owner, sameDocument && (operation.Resize || operation.ClickButton) ? previousPage : null, rendered);
             if (formStateDeltaPlan is not null) { ApplyFormStateDeltas(owner, formStateDeltaPlan); }
-            foreach (var index in resetIndices) { ResetControlState(owner, index); }
+            foreach (var index in resetIndices)
+            {
+                ResetControlState(owner, index);
+                owner.LastChangeValues.Remove(rendered.FormControls[index].ControlId);
+            }
+            if (!sameDocument) { owner.LastChangeValues.Clear(); }
             owner.Document = document; owner.Page = rendered;
+            RefreshPendingFormEventSnapshots(operation, SnapshotScriptFormState(owner));
             owner.NestedScrollOffsets.Clear();
             foreach (var container in rendered.ScrollContainers)
             {
@@ -3067,11 +3363,15 @@ public sealed class BrowserController : IDisposable
         if (pending?.Viewport == viewport) { return; }
         if (owner.Viewport == viewport)
         {
-            if (pending is not null) { Cancel(id, preserveFocusEvents: true); tab.Generation = checked(tab.Generation + 1); }
+            if (pending is not null)
+            {
+                Cancel(id, preserveFocusEvents: true, preserveFormControlEvents: true);
+                tab.Generation = checked(tab.Generation + 1);
+            }
             return;
         }
         Limit();
-        Cancel(id, preserveFocusEvents: true);
+        Cancel(id, preserveFocusEvents: true, preserveFormControlEvents: true);
         var operation = new Operation(id, checked(++tab.Generation), Task.FromResult(owner.Document),
             new(), null, false, resize: true)
         { Viewport = viewport };
@@ -3100,7 +3400,7 @@ public sealed class BrowserController : IDisposable
         var offsetY = Math.Clamp(owner.ScrollY + deltaY, 0, maximumY);
         if (offsetX == owner.ScrollX && offsetY == owner.ScrollY) { return; }
         Limit();
-        Cancel(id);
+        Cancel(id, preserveFormControlEvents: true);
         owner.ScrollX = offsetX;
         owner.ScrollY = offsetY;
         viewport = viewport with
@@ -3143,10 +3443,11 @@ public sealed class BrowserController : IDisposable
     {
         if (operations.Count >= Session.Options.MaxPendingLoads) { throw new BrowserLimitException("Pending load/render limit exceeded; wait for canceled operations to finish."); }
     }
-    private void Cancel(TabId id, bool preserveFocusEvents = false)
+    private void Cancel(TabId id, bool preserveFocusEvents = false, bool preserveFormControlEvents = false)
     {
         foreach (var operation in operations.Where(op => op.Tab == id
-            && !(preserveFocusEvents && op.FocusEvents is not null)))
+            && !(preserveFocusEvents && op.FocusEvents is not null)
+            && !(preserveFormControlEvents && op.FormControlEvents is not null)))
         { operation.Cancellation.Cancel(); }
     }
     internal static bool IsPageFailure(Exception exception) => StaticPageRenderer.IsRenderFailure(exception)

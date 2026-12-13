@@ -8,7 +8,8 @@ namespace VisualWeb.Engine.Scripting;
 /// The private <c>click</c>/<c>auxclick</c> operations create trusted, bubbling, cancelable, composed plain Events
 /// for browser-owned link activation; focus/blur use their non-bubbling, non-cancelable, composed flags, and
 /// <c>beforematch</c> uses a trusted bubbling, non-cancelable, non-composed plain Event;
-/// reset is trusted, bubbling, cancelable and non-composed.
+/// reset is trusted, bubbling, cancelable and non-composed; input/change are trusted, bubbling,
+/// non-cancelable, composed plain Events.
 /// These operations do not construct specialized event interfaces or synthesize general input.</remarks>
 internal static class EventBindings
 {
@@ -242,6 +243,11 @@ internal static class EventBindings
                 }
                 if (operation === 'beforematch') {
                     const init = create(null); init.bubbles = true; init.cancelable = init.composed = false;
+                    apply(dispatch, receiver, new Event(operation, init), true);
+                    return failure;
+                }
+                if (operation === 'input' || operation === 'change') {
+                    const init = create(null); init.bubbles = init.composed = true; init.cancelable = false;
                     apply(dispatch, receiver, new Event(operation, init), true);
                     return failure;
                 }

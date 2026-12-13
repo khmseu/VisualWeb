@@ -760,7 +760,8 @@ scopes. Native attribute/data and inserted-subtree payload preflight can charge
 the host's shared text budget without entering JavaScript. Unscoped direct library writes retain records
 without automatically scheduling script delivery. Retained trusted event listeners
 share observer delivery with their existing event task. Browser-owned form state
-does not produce DOM records; native form-state/input integration remains deferred.
+does not produce DOM records; HDF-013 adds bounded trusted `input`/`change`
+events for shell edits. Complete native form-state integration remains deferred.
 Full MutationObserver conformance, native event machinery, remaining Range content operations and other
 unlisted Range script bindings, shadow DOM, namespace-aware APIs, most special
 element behavior and full generated Web IDL are deferred. Additional

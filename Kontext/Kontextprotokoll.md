@@ -22249,3 +22249,34 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
 - Quellen: Nutzeranweisungen dieser Sitzung, lokaler HTML-Spec-Cache
   (`reset-button-state-(type=reset):input-activation-behavior`,
   `resetting-a-form`), Implementierungsdiff und Testausgaben.
+
+### KP-786 - HDF-013 Shell-Edit-Events Increment 3
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Beschluss: Textfelder dispatchen `input` nach jeder tatsaechlichen
+  Wertaenderung und `change` beim Verlassen des Felds nach einer Aenderung.
+  Geaenderte Checkbox-, Radio- und Select-Auswahl dispatcht `input` gefolgt von
+  `change`, sobald die Auswahl committed ist.
+- Implementierung: Renderer-lokale trusted plain `Event`-Objekte sind
+  bubbling, non-cancelable und composed. Per-Tab-Operationen serialisieren
+  Shell-Edits; bounded browser-owned Form-Snapshots werden vor Dispatch
+  hydriert, validierte Script-Deltas erst nach erfolgreichem retained repaint
+  reconciled. Same-document Cancellation behaelt ausstehende Form-Events und
+  ihre User-Edits in der Reihenfolge. DOM/V8-Objekte und Event-Targets bleiben
+  renderer-local. IPC v56 fuehrt streng validierte `control-event` Requests
+  und begrenzte Delta-Antworten ein. Kein `beforeinput`, Script-Submit,
+  Submit-Click oder erweiterte Setter-Semantik.
+- Tests: Local-/Prozess-`ButtonClickEventTests` 159/159 (einschliesslich
+  schneller Edit-Reihenfolge, Text-Blur, Checkable/Select-Commit und
+  Fehlerbeibehaltung); `Ipc.Tests` 207/207; `Engine.Scripting.Tests` 608/608.
+  Solution-Build erfolgreich. `dotnet format` auf den geaenderten C#-Dateien
+  und `git diff --check` bestanden. Die globale Formatpruefung scheitert an
+  vorbestehender Formatierung in `third_party/Dubzer.WhatwgUrl/Consts.cs`,
+  ausserhalb dieses Diffs.
+- Status: Increment 3 umgesetzt; keine Dateien committed oder gepusht.
+  Als naechstes bleiben vollstaendige Setter-/Default-/Dirty-Semantik,
+  `beforeinput`, Submit-Events/Defaults, `requestSubmit` und Script-Submission
+  deferred. HDF-013 Register, Renderer-/Browser-/Scripting- und IPC-Dokumente
+  wurden aktualisiert.
+- Quellen: genehmigte Event-Timings dieser Sitzung, Implementierungsdiff,
+  Testausgaben und Formatter-Ausgaben.

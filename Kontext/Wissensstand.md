@@ -875,11 +875,20 @@ Browser-Defaults fuer kompatible, noch vorhandene ControlIds angewandt;
 Reset-Cancellation behaelt kompatible Listener-Deltas. Die begrenzte ID-Liste
 ist eine Implementierungsentscheidung und keine Form-Identitaet ueber IPC.
 Fehler und ungueltige Listen veroeffentlichen keinen partiellen Formularzustand.
-Scriptless bleibt unveraendert. Siehe
-[KP-785](./Kontextprotokoll.md#kp-785---hdf-013-reset-aktivierung-increment-2).
-Email-/sonstige Input-Sanitizer sowie Submit, input/change-Events,
-requestSubmit, Script-Submission und weitere Aktivierungsdefaults bleiben vertagt.
-IPC v55 erweitert v54 um den Reset-Request und begrenzte data-only ControlIds;
+Scriptless bleibt unveraendert. Increment 3 ergaenzt Shell-Edit-Events:
+Textfelder dispatchen `input` nach realer Wertaenderung und `change` auf Blur;
+geaenderte Checkbox/Radio/Select-Zustaende dispatchen beide Events in dieser
+Reihenfolge beim Commit. Renderer-lokale trusted Events nutzen bounded
+Browser-State-Hydrierung und transaktionale Delta-Reconciliation nach Repaint;
+IPC v56 fuehrt streng validierte `control-event` Nachrichten ein. Same-document
+Cancellation behaelt ausstehende User-Edit-Events geordnet. Siehe
+[KP-785](./Kontextprotokoll.md#kp-785---hdf-013-reset-aktivierung-increment-2)
+und [KP-786](./Kontextprotokoll.md#kp-786---hdf-013-shell-edit-events-increment-3).
+Email-/sonstige Input-Sanitizer sowie Submit, `beforeinput`, `requestSubmit`,
+Script-Submission und weitere Aktivierungsdefaults bleiben vertagt. Keine
+Dateien committed oder gepusht.
+IPC v56 erweitert v55 um bounded data-only Shell-Edit-Requests und validierte
+State-Deltas; v55 fuehrte den Reset-Request und begrenzte data-only ControlIds ein;
 bestehende Control-, Option-,
 String- und aggregierte JSON-Grenzen gelten weiter. Radio-Gruppenidentitaeten
 werden aus Formindex, vollstaendigem UTF-16-Namen und ggf. Singleton-ControlId

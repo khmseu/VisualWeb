@@ -29,7 +29,7 @@ and error are mutually exclusive and restricted to submit buttons. Target errors
 remain separate from other form errors.
 
 These are internal contracts, not a web standard. See the
-[private stream protocol and wire-format limits](../../../docs/renderer-processes.md#private-stream-protocol-v55).
+[private stream protocol and wire-format limits](../../../docs/renderer-processes.md#private-stream-protocol-v56).
 Every control requires nullable `Dirname` metadata. Non-null names must be
 nonempty, at most 8192 UTF-16 code units, and restricted to text/search/email/tel/url/password
 or textarea; their JSON counts toward the aggregate form budget. The renderer
@@ -72,6 +72,9 @@ retained repaints and are never recycled within the bounded document lifetime.
 Version 54 adds a bounded data-only form-state snapshot to button-click requests
 and validated state deltas to successful click results. Renderer-local DOM/V8
 objects and option identities never cross IPC. See the
-[protocol limits](../../../docs/renderer-processes.md#private-stream-protocol-v55).
+[protocol limits](../../../docs/renderer-processes.md#private-stream-protocol-v56).
 Version 55 adds `reset-click` and an optional bounded unique control-ID list
 for an allowed reset default. Form ownership and DOM event targets remain local.
+Version 56 adds bounded trusted `input`/`change` control-event requests and
+validated state deltas in their matching results; event targets and DOM/V8
+objects remain renderer-local.

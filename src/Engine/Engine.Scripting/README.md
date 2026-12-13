@@ -47,10 +47,11 @@ page callbacks. PageRendering uses it for actual parser
 intervals ending at script completion/EOF, releasing reservations before classics
 and draining notifications before subsequent script/readiness stages. Trusted
 managed actions cannot reenter JS. Unscoped direct DOM library writes retain
-records without automatic JS scheduling. Existing retained click/focus event tasks
-also deliver listener-driven observer cycles before repaint; failed callbacks
-invalidate the host. Browser-owned form state remains separate and produces no
-fabricated MutationRecords or automatic beforeinput/input events.
+records without automatic JS scheduling. Existing retained page-event tasks,
+including supported shell-edit `input`/`change`, also deliver listener-driven
+observer cycles before repaint; failed callbacks invalidate the host.
+Browser-owned form state remains separate and produces no fabricated
+MutationRecords; the browser shell dispatches bounded trusted edit events.
 One execution shares its deadline/DOM budget across all callbacks; task failures
 invalidate the host. Inline pages enable it under the existing script opt-in,
 then retain the idle host for bounded trusted page-event dispatch, including type=button clicks

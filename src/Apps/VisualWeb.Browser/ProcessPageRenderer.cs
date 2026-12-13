@@ -432,6 +432,7 @@ public sealed class ProcessPageRenderer : IPageRenderer
     }
     public bool DispatchesLinkClicks => executeInlineScripts;
     public bool DispatchesPageFocusEvents => executeInlineScripts;
+    public bool DispatchesFormControlEvents => executeInlineScripts;
     /// <summary>Send a data-only click request for the committed document; the worker dispatches on its owning thread.</summary>
     public Task<bool> DispatchLinkClickAsync(Guid documentId, int linkIndex, string url, CancellationToken cancellationToken) =>
         DispatchLinkEventAsync(documentId, linkIndex, url, PageLinkEventType.Click, cancellationToken);
@@ -540,6 +541,41 @@ public sealed class ProcessPageRenderer : IPageRenderer
                 packet.Message.FormStateDeltas ?? [])
             { ResetControlIds = packet.Message.ResetControlIds }
             : throw new IpcProtocolException("Renderer click reply has the wrong kind.")).ConfigureAwait(false);
+    }
+
+    public async Task<PageFormControlEventResult> DispatchFormControlEventsAsync(Guid documentId, int controlId,
+        IReadOnlyList<PageFormControlEventType> eventTypes, IReadOnlyList<PageFormControlState> states,
+        CancellationToken cancellationToken)
+    {
+        lock (sync)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (!executeInlineScripts) { throw new PageNavigationException("Form-control events require the inline-script opt-in."); }
+            if (documentId == Guid.Empty || documentId != committedDocumentId)
+            { throw new PageNavigationException("Edited document is not the committed retained document; reload explicitly."); }
+        }
+        var request = new RendererMessage
+        {
+            Kind = "control-event",
+            Id = 1,
+            DocumentId = documentId,
+            ExecuteInlineScripts = true,
+            FormControlId = controlId,
+            FormControlEventTypes = eventTypes.Select(type => type switch
+            {
+                PageFormControlEventType.Input => "input",
+                PageFormControlEventType.Change => "change",
+                _ => throw new ArgumentOutOfRangeException(nameof(eventTypes))
+            }).ToArray(),
+            FormControlStates = states.ToArray()
+        };
+        try { RendererProtocol.Validate(request, 0); }
+        catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
+        return await ExchangeAsync(request, drain: true, cancellationToken, packet =>
+            packet.Message.Kind == "control-event-result" && packet.Message.FormStateDeltas is { } deltas
+                ? new PageFormControlEventResult(true, deltas)
+                : throw new IpcProtocolException("Renderer form-control event reply has the wrong kind."))
+            .ConfigureAwait(false);
     }
 
     public async Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId,

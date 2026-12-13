@@ -197,7 +197,7 @@
 - Preserve listener brands and capture/once/passive/removal semantics; enforce
   1,024 entries/path targets, 4,096 shared invocations, 32 nested dispatches,
   and caught-failure latching.
-- Do not add automatic input/load events, on* handlers, AbortSignal, or
+- Do not add parser/lifecycle-generated input/load events, on* handlers, AbortSignal, or
   persistent listeners on resize.
 
 ### HDF-013 — Form state and reset activation
@@ -206,11 +206,14 @@
   shell guide](docs/browser-shell.md), [scripting guide](docs/scripting.md),
   and [renderer process guide](docs/renderer-processes.md) before changing
   form-state or activation behavior.
-- The bounded state bridge and reset activation are implemented through IPC
-  v55. For opted-in pages, browser-owned state is hydrated by stable per-document
+- The bounded state bridge, reset activation, and trusted shell-edit
+  `input`/`change` events are implemented through IPC v56. For opted-in pages,
+  browser-owned state is hydrated by stable per-document
   `ControlId` before trusted type=button/reset clicks; only bounded primitive
-  deltas/identities cross IPC. DOM nodes, form-owner identities, V8 objects and
-  callbacks remain renderer-local.
+  deltas/identities cross IPC. Text controls dispatch `input` after actual
+  edits and `change` on blur; changed checkable/select controls dispatch both
+  in order on commit. DOM nodes, form-owner identities, V8 objects and callbacks
+  remain renderer-local.
 - Preserve the exact current script-visible subset: `value` for text/search/
   tel/url/password/textarea, `checked` for checkbox/radio, and ordered select
   selection including duplicate option values. Do not silently add types or
@@ -230,9 +233,9 @@
   and an entire radio group when its membership/identity is incompatible; validate
   and preflight all remaining deltas before applying any. Malformed/over-limit
   sets fail visibly and must not publish partial browser state or a new frame.
-- The next approved HDF-013 work is bounded shell-edit `input`/`change` events;
-  determine exact per-control change commit points before implementing them.
-  Submit events/defaults, `requestSubmit`, script submission, POST, FormData
+- HDF-013 increment 3 adds bounded shell-edit `input`/`change` events; text
+  commits on blur, while checkable/select changes commit with the selection.
+  Submit events/defaults, `beforeinput`, `requestSubmit`, script submission, POST, FormData
   and automatic `beforeinput`/general input events remain unsupported. Do not
   implement later HDF-013 work as part of this slice.
 

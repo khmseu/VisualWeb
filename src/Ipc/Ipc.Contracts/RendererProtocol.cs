@@ -569,6 +569,9 @@ public sealed record RendererMessage
     public string? FragmentId { get; init; }
     /// <summary>Click-result replies only: whether a page listener canceled the trusted click.</summary>
     public bool? DefaultPrevented { get; init; }
+    /// <summary>Control-event requests only: document-local control identity and ordered trusted event types.</summary>
+    public int FormControlId { get; init; }
+    public string[]? FormControlEventTypes { get; init; }
     /// <summary>Parser-pause script exchange only: monotonically increasing request ID within one render.</summary>
     public int ScriptRequestId { get; init; }
     /// <summary>Parser-pause script exchange only: absolute HTTP(S) URL selected by the renderer-local parser.</summary>
@@ -597,13 +600,15 @@ public static class RendererProtocol
     private const string ClickResultKind = "click-result";
     private const string FocusKind = "focus";
     private const string FocusResultKind = "focus-result";
+    private const string ControlEventKind = "control-event";
+    private const string ControlEventResultKind = "control-event-result";
     private const string RevealKind = "reveal";
     private const string ScriptRequestKind = "script-request";
     private const string ScriptResponseKind = "script-response";
     private const string ClickEventType = "click";
     private const string AuxClickEventType = "auxclick";
 
-    public const int Version = 55;
+    public const int Version = 56;
     public const double MaxScrollHeight = 10_000_000;
     public const int MaxHeaderBytes = 32 * 1024 * 1024;
     public const int MaxPixels = 4_194_304;
@@ -675,16 +680,20 @@ public static class RendererProtocol
         if ((message.Kind is not (RenderKind or RevealKind) && (message.ScrollY != 0 || message.ScrollX != 0))
             || (message.Kind != FrameKind && (message.ScrollHeight != 0 || message.ScrollWidth != 0)))
         { throw new IpcProtocolException("Scroll fields belong only to render/reveal requests and frame replies respectively."); }
-        if ((message.Kind is not (RenderKind or ClickKind or FocusKind or RevealKind or ScriptRequestKind or ScriptResponseKind)
+        if ((message.Kind is not (RenderKind or ClickKind or FocusKind or ControlEventKind or RevealKind or ScriptRequestKind or ScriptResponseKind)
                 && (message.DocumentId != Guid.Empty || message.ExecuteInlineScripts))
             || (message.Kind != RenderKind && (message.CommittedDocumentId != Guid.Empty || message.ReuseDocument)))
         { throw new IpcProtocolException("Document policy fields belong only to render or click requests."); }
-        if (message.Kind != ClickKind && message.FormControlStates is not null)
-        { throw new IpcProtocolException("Form-control state belongs only to click requests."); }
-        if (message.Kind != ClickResultKind && message.FormStateDeltas is not null)
-        { throw new IpcProtocolException("Form-state deltas belong only to click results."); }
+        if (message.Kind is not (ClickKind or ControlEventKind) && message.FormControlStates is not null)
+        { throw new IpcProtocolException("Form-control state belongs only to event requests."); }
+        if (message.Kind is not (ClickResultKind or ControlEventResultKind) && message.FormStateDeltas is not null)
+        { throw new IpcProtocolException("Form-state deltas belong only to event results."); }
         if (message.Kind != ClickResultKind && message.ResetControlIds is not null)
         { throw new IpcProtocolException("Reset control identities belong only to click results."); }
+        if ((message.Kind != ControlEventKind && (message.FormControlId != 0 || message.FormControlEventTypes is not null))
+            || (message.Kind == ControlEventKind && (message.FormControlId is < 1 or > MaxFormControlIdsPerDocument
+                || message.FormControlEventTypes is null)))
+        { throw new IpcProtocolException("Form-control event fields belong only to valid control-event requests."); }
         if ((message.Kind != ClickKind && (message.LinkIndex != 0 || message.LinkEventType is not null))
             || (message.Kind == ClickKind && (message.LinkEventType is not (ClickEventType or AuxClickEventType or "button-click" or "reset-click")
                 || message.FocusTargetId is < 0 or > MaxFocusTargetIdsPerDocument
@@ -793,6 +802,21 @@ public static class RendererProtocol
                 { throw new IpcProtocolException("Invalid renderer click request fields or limits."); }
                 if (message.FormControlStates is { } formStates) { ValidateFormControlStates(formStates); }
                 break;
+            case ControlEventKind:
+                if (payloadLength != 0 || message.DocumentId == Guid.Empty || !message.ExecuteInlineScripts
+                    || message.FormControlEventTypes is not { Length: >= 1 and <= 2 } eventTypes
+                    || eventTypes.Any(type => type is not ("input" or "change"))
+                    || eventTypes.Distinct(StringComparer.Ordinal).Count() != eventTypes.Length
+                    || eventTypes.Length == 2 && (eventTypes[0] != "input" || eventTypes[1] != "change")
+                    || message.FormControlStates is not { } states || states.Any(state => state.OptionOrderChanged)
+                    || message.Url is not null || message.Html is not null || message.Diagnostics is not null
+                    || message.StatusCode != 0 || message.Width != 0 || message.Height != 0 || message.Scale != 0
+                    || message.PixelWidth != 0 || message.PixelHeight != 0 || message.Stride != 0
+                    || message.Title is not null || message.Status is not null || message.Error is not null
+                    || message.SandboxProfile is not null)
+                { throw new IpcProtocolException("Invalid renderer form-control event request fields or limits."); }
+                ValidateFormControlStates(message.FormControlStates);
+                break;
             case FocusKind:
                 if (payloadLength != 0 || message.DocumentId == Guid.Empty || !message.ExecuteInlineScripts
                     || message.Url is not null || message.Html is not null || message.Diagnostics is not null
@@ -855,6 +879,16 @@ public static class RendererProtocol
                     if (message.DefaultPrevented is true) { throw new IpcProtocolException("Canceled clicks cannot return reset identities."); }
                     ValidateResetControlIds(resetIds);
                 }
+                break;
+            case ControlEventResultKind:
+                if (payloadLength != 0 || message.DocumentId != Guid.Empty || message.Url is not null
+                    || message.Html is not null || message.Diagnostics is not null || message.StatusCode != 0
+                    || message.Width != 0 || message.Height != 0 || message.Scale != 0 || message.PixelWidth != 0
+                    || message.PixelHeight != 0 || message.Stride != 0 || message.Title is not null
+                    || message.Status is not null || message.Error is not null || message.SandboxProfile is not null
+                    || message.FormStateDeltas is null)
+                { throw new IpcProtocolException("Invalid renderer form-control event result."); }
+                ValidateFormControlStates(message.FormStateDeltas);
                 break;
             case ErrorKind:
                 if (payloadLength != 0 || string.IsNullOrEmpty(message.Error) || message.Error.Length > MaxTextCharacters)

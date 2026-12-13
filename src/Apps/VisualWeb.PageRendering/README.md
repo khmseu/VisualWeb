@@ -42,10 +42,12 @@ capacity and shared total/deadline/DOM/text budgets. Direct DOM library writes
 remain unscoped compatibility operations. Retained event-listener observer cycles
 drain before repaint; callback failure invalidates the host without publishing a
 new shell frame/history. Form state remains browser-owned, with no invented
-attribute mutations or automatic beforeinput/input events.
+attribute mutations. Trusted `input`/`change` dispatch is limited to actual
+browser edits of supported text, checkable, and select controls; `beforeinput`
+remains unsupported.
 Opted-in documents keep their renderer-local host/listeners for bounded trusted
-`click`, `auxclick`, `focus` and `blur` events (at most 1024 combined events per
-document). Browser focus events target existing rendered links and visible
+`click`, `auxclick`, `focus`, `blur`, `input` and `change` events (at most 1024
+combined events per document). Browser focus events target existing rendered links and visible
 enabled supported controls; they are plain Events with non-bubbling,
 non-cancelable, composed flags, not `FocusEvent` instances. Stable opaque
 per-document target IDs are data-only and are not DOM identifiers. Failures
@@ -60,8 +62,12 @@ incompatible controls are discarded, with an affected radio group discarded as
 a unit when membership changes; the remaining batch applies atomically. Supported
 value setters are text/search/tel/url/password/textarea only (not email or other
 input types). Select option identity/order is retained locally, including
-duplicate values. No attributes or MutationRecords are synthesized. This does
-not add input/change dispatch, reset, submit, or activation defaults.
+duplicate values. Text edits dispatch `input` only after a real value change and
+`change` when the edited control loses focus. Changed checkbox, radio, and
+select selections dispatch `input` then `change` when committed. These are
+trusted plain bubbling, non-cancelable, composed `Event` objects; only bounded
+state snapshots/deltas cross IPC. No attributes or MutationRecords are
+synthesized. Reset/submit event defaults and `requestSubmit` remain unsupported.
 Fonts remain creating-thread-affine; asynchronous process orchestration belongs
 to the browser client, not this synchronous native policy.
 `StaticPageRenderer` accepts optional trusted bold/italic/bold-italic paths

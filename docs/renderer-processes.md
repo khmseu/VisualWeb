@@ -82,7 +82,7 @@ explicit development opt-outs. Controls and page support are unchanged; see the
 The worker's main thread performs native rendering and font disposal.
 Browser-side chrome remains a separate main-thread native owner.
 
-## Private stream protocol v55
+## Private stream protocol v56
 
 Each tab has its own inherited stdin/stdout pipe pair. There is no public
 socket, shared multiplexed channel or page-selected endpoint. Stdout carries
@@ -240,6 +240,15 @@ positive per-document control IDs, each at most 4,096. A canceled click cannot
 carry the list. This is a bounded implementation strategy, not a form identity:
 the form and event targets stay renderer-local. Browser preflight rejects
 malformed lists atomically; missing or incompatible IDs are ignored after repaint.
+
+Version 56 adds `control-event` requests for trusted `input` and `change`
+dispatch, keyed by a nonzero per-document `ControlId`. Each request carries one
+or both ordered event names and a bounded form-state snapshot; successful
+`control-event-result` replies carry only validated state deltas. Event names,
+state kinds, request identity, and existing aggregate form-state limits are
+strictly checked. The renderer retains the event target and DOM/V8 objects
+locally; browser edits and script deltas are reconciled transactionally after
+retained repaint.
 
 Forms require `OpenInNewTab` and nullable `TargetError`, separate from other form
 errors so a selected submitter can override the form/base target. Controls require

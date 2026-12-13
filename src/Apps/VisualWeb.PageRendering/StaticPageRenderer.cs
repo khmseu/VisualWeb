@@ -264,6 +264,7 @@ public sealed class StaticPageRenderer : IPageRenderer
     }
     public bool DispatchesLinkClicks => executeInlineScripts;
     public bool DispatchesPageFocusEvents => executeInlineScripts;
+    public bool DispatchesFormControlEvents => executeInlineScripts;
     public Task<bool> DispatchLinkClickAsync(Guid documentId, int linkIndex, string url, CancellationToken cancellationToken) =>
         DispatchLinkEventAsync(documentId, linkIndex, url, PageLinkEventType.Click, cancellationToken);
     public Task<bool> DispatchLinkEventAsync(Guid documentId, int linkIndex, string url, PageLinkEventType eventType,
@@ -278,6 +279,10 @@ public sealed class StaticPageRenderer : IPageRenderer
     public Task<PageFormControlEventResult> DispatchResetClickAsync(Guid documentId, int focusTargetId,
         IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
         Task.FromResult(DispatchResetClickWithState(documentId, focusTargetId, states, cancellationToken));
+    public Task<PageFormControlEventResult> DispatchFormControlEventsAsync(Guid documentId, int controlId,
+        IReadOnlyList<PageFormControlEventType> eventTypes, IReadOnlyList<PageFormControlState> states,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(DispatchFormControlEvents(documentId, controlId, eventTypes, states, cancellationToken));
     public Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken) =>
         Task.FromResult(DispatchButtonClick(documentId, focusTargetId, cancellationToken));
     public Task DispatchPageFocusEventAsync(Guid documentId, int focusTargetId, PageFocusEventType eventType,
@@ -365,6 +370,63 @@ public sealed class StaticPageRenderer : IPageRenderer
     public PageFormControlEventResult DispatchResetClickWithState(Guid documentId, int focusTargetId,
         IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
         DispatchControlClickWithState(documentId, focusTargetId, states, true, cancellationToken);
+
+    /// <summary>Dispatch browser-owned trusted input/change events at a retained supported form control.</summary>
+    public PageFormControlEventResult DispatchFormControlEvents(Guid documentId, int controlId,
+        IReadOnlyList<PageFormControlEventType> eventTypes, IReadOnlyList<PageFormControlState> states,
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!executeInlineScripts) { throw new PageNavigationException("Form-control events require the inline-script opt-in."); }
+        ArgumentNullException.ThrowIfNull(eventTypes);
+        ArgumentNullException.ThrowIfNull(states);
+        if (eventTypes.Count is < 1 or > 2
+            || eventTypes.Any(type => type is not (PageFormControlEventType.Input or PageFormControlEventType.Change))
+            || eventTypes.Distinct().Count() != eventTypes.Count
+            || eventTypes.Count == 2 && (eventTypes[0] != PageFormControlEventType.Input
+                || eventTypes[1] != PageFormControlEventType.Change))
+        { throw new ArgumentOutOfRangeException(nameof(eventTypes)); }
+        var state = committed?.Source.DocumentId == documentId ? committed
+            : throw new PageNavigationException("Edited document is not the committed retained document; reload explicitly.");
+        if (state.Failure is { } failure) { throw new PageNavigationException(failure); }
+        var host = state.Host ?? throw new PageNavigationException("Retained page script host is unavailable; reload explicitly.");
+        var control = state.FormControls.FirstOrDefault(control => control.ControlId == controlId
+            && control.Kind is "text" or "search" or "tel" or "url" or "password" or "textarea"
+                or "checkbox" or "radio" or "select");
+        if (control is null || control.Disabled || control.ReadOnly
+            || !state.ControlIds.TryGetElement(controlId, out var target) || target is null
+            || !target.IsConnected || target.OwnerDocument != state.Parsed.Document)
+        { throw new PageNavigationException("Edited control no longer matches a retained supported form control."); }
+        var scriptStates = PrepareFormStates(state, states);
+        if (scriptStates.All(item => !ReferenceEquals(item.Element, target)))
+        { throw new PageNavigationException("Edited control is missing from the form-state snapshot."); }
+        if (state.PageEvents > MaxPageEventsPerDocument - eventTypes.Count)
+        {
+            const string limit = "Per-document trusted page event limit exceeded; page script host invalidated. Reload explicitly.";
+            state.Fail(limit);
+            throw new ScriptLimitException(limit);
+        }
+        state.PageEvents += eventTypes.Count;
+        try
+        {
+            var result = host.DispatchTrustedFormControlEvents(target, scriptStates,
+                eventTypes.Select(type => type == PageFormControlEventType.Input ? "input" : "change").ToArray(),
+                cancellationToken);
+            var deltas = result.Deltas.Select(delta => new PageFormControlState(
+                delta.ControlId, delta.Kind, delta.Value, delta.Checked, delta.SelectedOptions,
+                delta.OptionValues, delta.Multiple, delta.RadioGroup, delta.OptionOrderChanged)).ToArray();
+            try { RendererProtocol.ValidateFormControlStates(deltas); }
+            catch (IpcProtocolException exception)
+            { throw new PageNavigationException("Invalid renderer form-state delta: " + exception.Message); }
+            return new(result.DefaultAllowed, deltas);
+        }
+        catch (Exception exception)
+        {
+            state.Fail("Page script host invalidated by a failed form-control event; reload explicitly. " + exception.Message);
+            throw;
+        }
+    }
 
     private PageFormControlEventResult DispatchControlClickWithState(Guid documentId, int focusTargetId,
         IReadOnlyList<PageFormControlState> states, bool reset, CancellationToken cancellationToken)

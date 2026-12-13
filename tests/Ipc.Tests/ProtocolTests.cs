@@ -86,7 +86,7 @@ public sealed class ProtocolTests
     [Fact]
     public void ScrollFieldsRoundTripAndRemainScopedToTheirMessageKinds()
     {
-        Assert.Equal(55, RendererProtocol.Version);
+        Assert.Equal(56, RendererProtocol.Version);
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 52 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 50 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 47 }, 0));
@@ -930,7 +930,7 @@ public sealed class ProtocolTests
     public void EffectiveBaseFieldIsRequiredOnlyForFrameReplies()
     {
         var hello = JsonSerializer.Deserialize<RendererMessage>(
-            """{"Version":55,"Kind":"hello","Id":0}""")!;
+            """{"Version":56,"Kind":"hello","Id":0}""")!;
         RendererProtocol.Validate(hello, 0);
 
         var json = JsonNode.Parse(JsonSerializer.Serialize(LinkFrame))!.AsObject();
@@ -942,7 +942,7 @@ public sealed class ProtocolTests
     [Fact]
     public void GroupedLinkRectsAreRequiredBoundedAndDataOnly()
     {
-        Assert.Equal(55, RendererProtocol.Version);
+        Assert.Equal(56, RendererProtocol.Version);
         Assert.Equal(64, RendererProtocol.MaxLinkRects);
         var link = LinkFrame.LinkTargets![0];
         var rect = link.Rects[0];
@@ -1225,6 +1225,56 @@ public sealed class ProtocolTests
             new PageFormControlState(8, "radio", null, false, null, null, false,
                 new string('g', RendererProtocol.MaxTextCharacters + 1))
         ]));
+    }
+
+    [Fact]
+    public async Task ControlEventMessagesAreStrictlyScopedAndBounded()
+    {
+        var state = new PageFormControlState(7, "text", "edited", null, null, null, false, null);
+        var request = new RendererMessage
+        {
+            Kind = "control-event",
+            Id = 2,
+            DocumentId = Request.DocumentId,
+            ExecuteInlineScripts = true,
+            FormControlId = 7,
+            FormControlEventTypes = ["input", "change"],
+            FormControlStates = [state]
+        };
+        RendererProtocol.Validate(request, 0);
+        var result = new RendererMessage
+        {
+            Kind = "control-event-result",
+            Id = 2,
+            FormStateDeltas = [state with { Value = "script value" }]
+        };
+        RendererProtocol.Validate(result, 0);
+        foreach (var invalid in new[]
+        {
+            request with { FormControlId = 0 },
+            request with { FormControlEventTypes = [] },
+            request with { FormControlEventTypes = ["change", "input"] },
+            request with { FormControlEventTypes = ["click"] },
+            request with { FormControlStates = null },
+            request with { LinkIndex = 1 },
+            request with { FormControlId = RendererProtocol.MaxFormControlIdsPerDocument + 1 },
+            result with { FormControlEventTypes = ["input"] },
+            result with { FormStateDeltas = null }
+        })
+        { Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(invalid, 0)); }
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(request, 4));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(result, 4));
+
+        using var wire = new MemoryStream();
+        var writer = new RendererChannel(Stream.Null, wire);
+        await writer.WriteAsync(request, cancellationToken: Cancellation);
+        await writer.WriteAsync(result, cancellationToken: Cancellation);
+        wire.Position = 0;
+        var reader = new RendererChannel(wire, Stream.Null);
+        Assert.Equal(JsonSerializer.Serialize(request),
+            JsonSerializer.Serialize((await reader.ReadAsync(Cancellation))!.Message));
+        Assert.Equal(JsonSerializer.Serialize(result),
+            JsonSerializer.Serialize((await reader.ReadAsync(Cancellation))!.Message));
     }
 
     [Fact]

@@ -53,6 +53,7 @@ internal sealed class LocalPageRenderer : IPageRenderer
 
     public bool DispatchesLinkClicks => executeInlineScripts;
     public bool DispatchesPageFocusEvents => executeInlineScripts;
+    public bool DispatchesFormControlEvents => executeInlineScripts;
 
     public Task<bool> DispatchLinkEventAsync(Guid documentId, int linkIndex, string url,
         PageLinkEventType eventType, CancellationToken cancellationToken) =>
@@ -68,6 +69,10 @@ internal sealed class LocalPageRenderer : IPageRenderer
     public Task<PageFormControlEventResult> DispatchResetClickAsync(Guid documentId, int focusTargetId,
         IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
         Invoke(renderer => renderer.DispatchResetClickWithState(documentId, focusTargetId, states, cancellationToken));
+    public Task<PageFormControlEventResult> DispatchFormControlEventsAsync(Guid documentId, int controlId,
+        IReadOnlyList<PageFormControlEventType> eventTypes, IReadOnlyList<PageFormControlState> states,
+        CancellationToken cancellationToken) =>
+        Invoke(renderer => renderer.DispatchFormControlEvents(documentId, controlId, eventTypes, states, cancellationToken));
 
     public Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken) =>
         Invoke(renderer => renderer.DispatchButtonClick(documentId, focusTargetId, cancellationToken));

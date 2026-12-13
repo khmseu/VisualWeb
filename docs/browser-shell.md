@@ -11,7 +11,8 @@ click/focus event tasks deliver listener-driven observer cycles before repaint;
 callback failure preserves the published frame/history and invalidates the host.
 Input field values, checked state and resets remain browser-owned snapshots, not
 DOM attribute writes, and therefore produce no fabricated MutationRecords.
-Automatic beforeinput/input dispatch and native form-state semantics remain deferred.
+Trusted `input`/`change` events are limited to actual edits of supported text,
+checkable and select controls; `beforeinput` remains unsupported.
 Phase 9 supplies local rendering; phase 10a adds explicitly selected per-tab
 worker processes. See the [process guide](renderer-processes.md) for launch,
 wire limits, deadlines, crash/restart behavior and unfinished confinement.
@@ -687,12 +688,14 @@ unsupported/empty `dirname` or non-LTR directionality, select `size` above 12 (i
 unsupported document encodings, HTTPS form downgrades not upgraded by HSTS,
 required empty fields, edited too-short/overlong values, pattern mismatches,
 unsupported pattern syntax, or query/URL limit overflow. Form-level `novalidate` and a selected submit button's `formnovalidate` skip supported constraint checks; address/scheme and origin protections still apply. `formaction` is supported, while the other submitter overrides remain unsupported.
-There is no POST, constraint-validation UI, `submit`/`input`/`change`/`keydown`
-events, `requestSubmit`, script submission, autofill, IME preedit, or clipboard selection range support.
+There is no POST, constraint-validation UI, `submit`/`keydown` events,
+`requestSubmit`, script submission, autofill, IME preedit, or clipboard selection range support.
 The trusted click path hydrates and reconciles only supported script-visible
 value/checked/select state; its exact subset and stale-delta rules are in the
-[scripting guide](scripting.md#typebutton-activation). Submit click
-dispatch and the remaining HDF-013 work stay deferred.
+[scripting guide](scripting.md#typebutton-activation). Text edits emit `input`
+only after an actual value change and `change` on blur; changed checkable/select
+selections emit `input` then `change` on commit. Submit click dispatch,
+`beforeinput` and the remaining HDF-013 work stay deferred.
 
 ## Navigation and page policy
 
@@ -1007,7 +1010,10 @@ Both types use plain Events without PointerEvent metadata. See the
 Phase 4 adds the same plain click for enabled rendered `type=button` controls,
 including outside forms, using a distinct data-only IPC request. Focus blur/focus
 events precede pointer clicks; stale, disabled or changed targets are rejected.
-IPC v54 hydrates bounded script-visible value/checked/select state before click
+IPC v56 carries bounded `input`/`change` control-event requests and validated
+state deltas; the browser serializes per-tab event operations and retains user
+edits across intervening same-document cancellations. IPC v54 hydrates bounded
+script-visible value/checked/select state before click
 dispatch and reconciles validated deltas after successful repaint. Stale
 incompatible controls (and a radio group whose membership changed) are dropped;
 the remaining batch applies atomically. IPC v55 adds the bounded reset-control
