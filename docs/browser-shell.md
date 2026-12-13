@@ -126,7 +126,7 @@ The native window title retains the same warning alongside the active page title
 | Up/Down in a focused textarea                                                                                                                             | Move the caret between visible wrapped lines, preserving its preferred column                                                                                                                                                                                                                            |
 | Space in a focused checkbox toggles it; Enter or Space on a focused submit control; primary click on a submit control                                     | Submit the [simple GET form](#simple-get-forms); Enter in a textarea inserts a line                                                                                                                                                                                                                      |
 | Enter or Space, or primary click on a focused/visible reset control                                                                                       | Restore the owning form's initial values and checked states without navigation or submission validation                                                                                                                                                                                                  |
-| Enter/Space on a focused type=button; primary press/release on the same button                                                                            | Opted-in scripts receive a trusted plain click; no submission or navigation                                                                                                                                                                                                                              |
+| Enter/Space on a focused type=button; primary press/release on the same button                                                                            | Opted-in scripts receive a trusted plain click with bounded renderer-local form-state hydration/deltas; no submission or navigation                                                                                                                                                                      |
 | Primary left click on non-link page text                                                                                                                  | Select the shaped text cluster under the pointer and give the page keyboard focus                                                                                                                                                                                                                        |
 | Double-click on visible non-link page text                                                                                                                | Select the same-line word containing the shaped cluster under the pointer                                                                                                                                                                                                                                |
 | Triple-click on visible non-link page text                                                                                                                | Select all visible shaped text clusters on the visual line under the pointer                                                                                                                                                                                                                             |
@@ -682,8 +682,10 @@ required empty fields, edited too-short/overlong values, pattern mismatches,
 unsupported pattern syntax, or query/URL limit overflow. Form-level `novalidate` and a selected submit button's `formnovalidate` skip supported constraint checks; address/scheme and origin protections still apply. `formaction` is supported, while the other submitter overrides remain unsupported.
 There is no POST, constraint-validation UI, `submit`/`input`/`change`/`keydown`
 events, `requestSubmit`, script submission, autofill, IME preedit, or clipboard selection range support.
-Submit/reset click dispatch and live script-visible edited control values remain
-deferred with the [form event/state work](../plans/html-dom-deferred.md).
+The trusted click path hydrates and reconciles only supported script-visible
+value/checked/select state; its exact subset and stale-delta rules are in the
+[scripting guide](scripting.md#typebutton-activation). Submit/reset click
+dispatch and the remaining HDF-013 work stay deferred.
 
 ## Navigation and page policy
 
@@ -998,7 +1000,11 @@ Both types use plain Events without PointerEvent metadata. See the
 Phase 4 adds the same plain click for enabled rendered `type=button` controls,
 including outside forms, using a distinct data-only IPC request. Focus blur/focus
 events precede pointer clicks; stale, disabled or changed targets are rejected.
-No submit/reset click behavior or type=button default action is added.
+IPC v54 hydrates bounded script-visible value/checked/select state before click
+dispatch and reconciles validated deltas after successful repaint. Stale
+incompatible controls (and a radio group whose membership changed) are dropped;
+the remaining batch applies atomically. No submit/reset click behavior or
+type=button default action is added.
 Engine.Content's new RenderParsed entry point keeps this collection policy
 outside the engine pipeline and avoids parsing twice. GET/MIME/decoding remains
 browser-owned in both modes.

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using VisualWeb.Ipc.Contracts;
 using VisualWeb.PageRendering;
 
 namespace VisualWeb.Browser;
@@ -60,6 +61,10 @@ internal sealed class LocalPageRenderer : IPageRenderer
     public Task<bool> DispatchLinkTargetEventAsync(Guid documentId, int focusTargetId,
         PageLinkEventType eventType, CancellationToken cancellationToken) =>
         Invoke(renderer => renderer.DispatchLinkTargetEvent(documentId, focusTargetId, eventType, cancellationToken));
+
+    public Task<PageFormControlEventResult> DispatchButtonClickAsync(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
+        Invoke(renderer => renderer.DispatchButtonClickWithState(documentId, focusTargetId, states, cancellationToken));
 
     public Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken) =>
         Invoke(renderer => renderer.DispatchButtonClick(documentId, focusTargetId, cancellationToken));

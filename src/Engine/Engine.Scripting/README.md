@@ -55,6 +55,16 @@ One execution shares its deadline/DOM budget across all callbacks; task failures
 invalidate the host. Inline pages enable it under the existing script opt-in,
 then retain the idle host for bounded trusted page-event dispatch, including type=button clicks
 (`DispatchTrustedClick`). Persistent event loops/rejection reporting remain deferred.
+For trusted button clicks, the host accepts only bounded data snapshots keyed by
+`ControlId`, installs script-visible value/checked/select state in its own
+renderer-local wrappers, dispatches the existing click, then returns data-only
+deltas after successful dispatch. Select selection tracks ordered option
+identity locally so duplicate option values remain distinguishable; no DOM/V8
+objects cross IPC. Supported value setters are text/search/tel/url/password and
+textarea, with text line-break stripping and textarea LF normalization. Other
+input-type sanitizers, reset/submit, input/change dispatch, and activation
+defaults are deferred. Failed event tasks return no deltas and invalidate the
+host under the existing deadline and failure policy.
 Phase 11g optionally installs native Event/EventTarget and synthetic Node/
 document dispatch with snapshotted propagation paths, listener identity/once/
 passive semantics and shared invocation/depth limits. Callback errors and

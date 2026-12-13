@@ -54,6 +54,15 @@ namespace VisualWeb.Engine.Scripting;
 /// <see href="https://webidl.spec.whatwg.org/#es-DOMString">DOMString conversion</see>.</remarks>
 internal sealed class DomBindings : IDisposable
 {
+    private sealed class OptionSelectedness(bool selected)
+    {
+        public bool Selected { get; set; } = selected;
+        public bool Dirty { get; set; }
+    }
+
+    private sealed record SelectBridgeState(int ControlId, DomElement Select, bool Multiple,
+        DomElement[] InitialOptions, string[] InitialValues, bool[] InitialSelected);
+
     internal const int MaxHandles = 1024;
     internal const int MaxCalls = 4096;
     internal const int MaxNodes = 8192;
@@ -77,6 +86,8 @@ internal sealed class DomBindings : IDisposable
     private readonly List<DomStaticRange> staticRanges = [];
     private readonly DomMutationObserverGroup? mutationObservers;
     private readonly List<DomMutationObserver> observerList = [];
+    private readonly ConditionalWeakTable<DomElement, OptionSelectedness> optionSelectedness = new();
+    private readonly List<SelectBridgeState> selectBridgeStates = [];
     // One private filter invoker: walker keys are nonnegative, iterator keys
     // are -(native iterator identity + 1). No callback object leaves V8.
     private Func<int, string, int>? invokeTraversalFilter;
@@ -163,6 +174,56 @@ internal sealed class DomBindings : IDisposable
     internal void SetTraversalFilterInvoker(Func<int, string, int> invoker)
         => invokeTraversalFilter = invoker ?? throw new ArgumentNullException(nameof(invoker));
 
+    internal void HydrateSelectStates(IReadOnlyList<ScriptFormControlState> states)
+    {
+        var prepared = new List<(ScriptFormControlState State, DomElement[] Options, string[] Values)>();
+        foreach (var state in states.Where(state => state.Kind == "select"))
+        {
+            if (state.ControlId is < 1 or > 4096 || state.Element.LocalName != "select"
+                || state.OptionElements is null || state.SelectedOptions is null || state.OptionValues is null
+                || state.OptionElements.Length != state.SelectedOptions.Length
+                || state.OptionValues.Length != state.SelectedOptions.Length
+                || state.OptionElements.Length > 1024)
+            { throw new ScriptLimitException("Invalid bounded select-state snapshot."); }
+            var live = SelectOptions(state.Element);
+            if (!live.SequenceEqual(state.OptionElements, ReferenceEqualityComparer.Instance))
+            { throw new ScriptLimitException("Select option identities changed before event-state hydration."); }
+            var values = live.Select(OptionValue).ToArray();
+            if (!values.SequenceEqual(state.OptionValues, StringComparer.Ordinal))
+            { throw new ScriptLimitException("Select option values changed before event-state hydration."); }
+            prepared.Add((state, live, values));
+        }
+        selectBridgeStates.Clear();
+        foreach (var (state, options, values) in prepared)
+        {
+            for (var index = 0; index < options.Length; index++)
+            {
+                optionSelectedness.Remove(options[index]);
+                optionSelectedness.Add(options[index], new(state.SelectedOptions![index]));
+            }
+            selectBridgeStates.Add(new(state.ControlId, state.Element, state.Multiple,
+                options, values, state.SelectedOptions!.ToArray()));
+        }
+    }
+
+    internal IReadOnlyList<ScriptFormControlStateDelta> ReadSelectStateDeltas()
+    {
+        var deltas = new List<ScriptFormControlStateDelta>();
+        foreach (var bridge in selectBridgeStates)
+        {
+            var current = SelectOptions(bridge.Select);
+            var values = current.Select(OptionValue).ToArray();
+            var selected = current.Select(IsOptionSelected).ToArray();
+            var orderChanged = !current.SequenceEqual(bridge.InitialOptions, ReferenceEqualityComparer.Instance);
+            if (!orderChanged && values.SequenceEqual(bridge.InitialValues, StringComparer.Ordinal)
+                && selected.SequenceEqual(bridge.InitialSelected))
+            { continue; }
+            deltas.Add(new(bridge.ControlId, "select", null, null, selected, values, bridge.Multiple, null,
+                orderChanged));
+        }
+        return deltas;
+    }
+
     internal string Invoke(string operation, int handle, int other, int reference, string name, string value)
         => InvokeCore(operation, handle, other, reference, name, value);
 
@@ -223,6 +284,10 @@ internal sealed class DomBindings : IDisposable
                 "attribute-set" => SetAttribute(Element(handle), name, value),
                 "attribute-remove" => RemoveAttribute(Element(handle), name),
                 "attribute-toggle" => ToggleAttribute(Element(handle), name, value),
+                "form-select-value-get" => SelectValue(Element(handle)),
+                "form-select-value-set" => SetSelectValue(Element(handle), value),
+                "form-option-selected-get" => Observe(IsOptionSelected(Element(handle)) ? "true" : "false"),
+                "form-option-selected-set" => SetOptionSelected(Element(handle), value == "true"),
                 "hidden-get" => Observe(Hidden(handle))!,
                 "hidden-set-string" => SetHiddenString(Element(handle), value),
                 "hyperlink-href-get" => HyperlinkHref(handle),
@@ -920,6 +985,107 @@ internal sealed class DomBindings : IDisposable
         }
         return result.ToString();
     }
+
+    private DomElement[] SelectOptions(DomElement select)
+    {
+        var result = new List<DomElement>();
+        var visited = 0;
+        foreach (var node in Traverse(select))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (++visited > MaxNodes) { throw new ScriptLimitException("Select option traversal limit exceeded."); }
+            if (node is DomElement { LocalName: "option" } option)
+            {
+                if (result.Count >= 1024) { throw new ScriptLimitException("Select option count limit exceeded."); }
+                result.Add(option);
+            }
+        }
+        return result.ToArray();
+    }
+
+    private string OptionValue(DomElement option)
+    {
+        var value = option.GetAttribute("value");
+        if (value is not null) { return Observe(value)!; }
+        var text = Text(option) ?? "";
+        var normalized = string.Join(' ', text.Split([' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries));
+        if (normalized.Length > 8192) { throw new ScriptLimitException("Select option value limit exceeded."); }
+        return Observe(normalized)!;
+    }
+
+    private bool IsOptionSelected(DomElement option)
+    {
+        if (option.LocalName != "option") { return false; }
+        return optionSelectedness.TryGetValue(option, out var state)
+            ? state.Selected : option.GetAttribute("selected") is not null;
+    }
+
+    private string SetOptionSelected(DomElement option, bool selected)
+    {
+        if (option.LocalName != "option") { return ""; }
+        if (selected)
+        {
+            DomElement? select = null;
+            for (var ancestor = option.ParentNode; ancestor is not null; ancestor = ancestor.ParentNode)
+            {
+                if (ancestor is DomElement { LocalName: "select" } found) { select = found; break; }
+            }
+            if (select is not null && select.GetAttribute("multiple") is null)
+            {
+                foreach (var sibling in SelectOptions(select))
+                {
+                    if (!ReferenceEquals(sibling, option))
+                    {
+                        if (!optionSelectedness.TryGetValue(sibling, out var siblingState))
+                        {
+                            siblingState = new(sibling.GetAttribute("selected") is not null);
+                            optionSelectedness.Add(sibling, siblingState);
+                        }
+                        siblingState.Selected = false;
+                        siblingState.Dirty = true;
+                    }
+                }
+            }
+        }
+        if (!optionSelectedness.TryGetValue(option, out var state))
+        {
+            state = new(option.GetAttribute("selected") is not null);
+            optionSelectedness.Add(option, state);
+        }
+        state.Selected = selected;
+        state.Dirty = true;
+        return "";
+    }
+
+    private string SelectValue(DomElement select)
+    {
+        if (select.LocalName != "select") { throw new InvalidOperationException("Illegal HTMLSelectElement receiver."); }
+        foreach (var option in SelectOptions(select))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (IsOptionSelected(option)) { return OptionValue(option); }
+        }
+        return Observe("")!;
+    }
+
+    private string SetSelectValue(DomElement select, string value)
+    {
+        if (select.LocalName != "select") { throw new InvalidOperationException("Illegal HTMLSelectElement receiver."); }
+        if (value.Length > 8192) { throw new ScriptLimitException("Select value input limit exceeded."); }
+        var options = SelectOptions(select);
+        var match = -1;
+        var values = new string[options.Length];
+        for (var index = 0; index < options.Length; index++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            values[index] = OptionValue(options[index]);
+            if (match < 0 && values[index] == value) { match = index; }
+        }
+        for (var index = 0; index < options.Length; index++)
+        { _ = SetOptionSelected(options[index], index == match); }
+        return "";
+    }
+
     private string Title()
     {
         var title = Descendants().FirstOrDefault(e => e.LocalName == "title");
@@ -955,6 +1121,9 @@ internal sealed class DomBindings : IDisposable
     {
         CheckAttributeStorage(element, name, value);
         element.SetAttributeCancellable(name, value, cancellation);
+        if (element.LocalName == "option" && name == "selected"
+            && optionSelectedness.TryGetValue(element, out var selected) && !selected.Dirty)
+        { selected.Selected = true; }
         return "";
     }
     private string Hidden(int handle)
@@ -1035,6 +1204,9 @@ internal sealed class DomBindings : IDisposable
     private string RemoveAttribute(DomElement element, string name)
     {
         element.RemoveAttributeCancellable(name, cancellation);
+        if (element.LocalName == "option" && name == "selected"
+            && optionSelectedness.TryGetValue(element, out var selected) && !selected.Dirty)
+        { selected.Selected = false; }
         return "";
     }
     private string CheckClassInput(int handle)
@@ -1718,7 +1890,30 @@ internal sealed class DomBindings : IDisposable
             const map = new Map(), brands = new WeakMap(), elementBrands = new WeakMap(), parentBrands = new WeakMap(),
                 characterBrands = new WeakMap(), textBrands = new WeakMap(), instructionBrands = new WeakMap(),
                 childBrands = new WeakMap(), doctypeBrands = new WeakMap(), hyperlinkBrands = new WeakMap(),
-                baseBrands = new WeakMap(), rangeBrands = new WeakMap(), staticRangeBrands = new WeakMap();
+                baseBrands = new WeakMap(), rangeBrands = new WeakMap(), staticRangeBrands = new WeakMap(),
+                formStateByElement = new WeakMap();
+            const hydratedFormStates = [];
+            const currentRadioGroup = state => {
+                const id = elementBrand(state.element);
+                const name = call('attribute-get', id, '', -1, -1, 'name') ?? '';
+                if (name.length === 0) return `control:${state.id}`;
+                let owner = null;
+                const explicit = call('attribute-get', id, '', -1, -1, 'form');
+                let root = state.element;
+                let node = wrap(call('parent', id));
+                while (node) {
+                    if (node === document) { root = document; break; }
+                    root = node;
+                    if (explicit === null && owner === null
+                        && call('local-name', elementBrand(node)) === 'form') owner = node;
+                    node = wrap(call('parent', elementBrand(node)));
+                }
+                if (explicit !== null) {
+                    const candidate = wrap(call('lookup', 0, explicit));
+                    if (candidate && call('local-name', elementBrand(candidate)) === 'form') owner = candidate;
+                }
+                return `${root === document ? 0 : elementBrand(root)}:${owner ? elementBrand(owner) : 0}:${name.length}:${name}`;
+            };
             const Range = function(){
                 if (!new.target) throw new TypeErrorCtor('Range constructor requires new');
                 return createRangeFacade();
@@ -2345,6 +2540,7 @@ internal sealed class DomBindings : IDisposable
             }});
             const unscopables=create(null);
             define(unscopables,'remove',{value:true,enumerable:true});
+            define(unscopables,'selected',{value:true,enumerable:true});
             freeze(unscopables);
             for(const target of [prototype,nodePrototype]){
                 define(target,'remove',{enumerable:true,value:function(){
@@ -2511,6 +2707,54 @@ internal sealed class DomBindings : IDisposable
                     define(hyperlinkPrototype, property, descriptor);
                 }
             }
+            define(prototype, 'value', {enumerable: true,
+                get() {
+                    const id = elementBrand(this), state = apply(brandGet, formStateByElement, this);
+                    if (state) return state.kind === 'select' ? call('form-select-value-get', id) : state.value;
+                    const localName = call('local-name', id);
+                    return localName === 'textarea' ? call('text-get', id)
+                        : call('attribute-get', id, '', -1, -1, 'value') ?? '';
+                },
+                set(value) {
+                    const state = apply(brandGet, formStateByElement, this);
+                    if (!state) return;
+                    let converted = `${value}`;
+                    if (converted.length > 8192) throw new TypeErrorCtor('Form value limit exceeded');
+                    if (state.kind === 'select') {
+                        call('form-select-value-set', elementBrand(this), converted);
+                        return;
+                    }
+                    if (!(state.kind === 'text' || state.kind === 'search' || state.kind === 'tel'
+                        || state.kind === 'url' || state.kind === 'password' || state.kind === 'textarea')) return;
+                    converted = state.kind === 'textarea' ? converted.replace(/\r\n?/g, '\n')
+                        : converted.replace(/[\r\n]/g, '');
+                    if (converted.length > 8192) throw new TypeErrorCtor('Form value limit exceeded');
+                    state.value = converted;
+                }
+            });
+            define(prototype, 'selected', {enumerable: true,
+                get() {return call('form-option-selected-get', elementBrand(this)) === 'true';},
+                set(value) {call('form-option-selected-set', elementBrand(this), value ? 'true' : 'false');}
+            });
+            define(prototype, 'checked', {enumerable: true,
+                get() {
+                    const id = elementBrand(this), state = apply(brandGet, formStateByElement, this);
+                    return state ? state.checked : call('attribute-has', id, '', -1, -1, 'checked') === 'true';
+                },
+                set(value) {
+                    const state = apply(brandGet, formStateByElement, this);
+                    if (!state || !(state.kind === 'checkbox' || state.kind === 'radio')) return;
+                    const checked = !!value;
+                    state.checked = checked;
+                    if (checked && state.kind === 'radio') {
+                        const group = currentRadioGroup(state);
+                        for (const other of hydratedFormStates) {
+                            if (other !== state && other.kind === 'radio' && currentRadioGroup(other) === group)
+                                other.checked = false;
+                        }
+                    }
+                }
+            });
             freeze(prototype); freeze(nodePrototype);
             freeze(hyperlinkPrototype); freeze(basePrototype);
             define(document, 'title', {
@@ -2576,6 +2820,45 @@ internal sealed class DomBindings : IDisposable
             define(globalThis, 'Range', {value: Range, enumerable: true});
             define(globalThis, 'StaticRange', {value: StaticRange, enumerable: true});
             const wrapperLookup = value => wrap(value);
+            define(wrapperLookup, 'hydrateFormControlState', {value: json => {
+                const entries = jsonParse(json);
+                if (!Array.isArray(entries) || entries.length > 1024) throw new TypeErrorCtor('Invalid form-state snapshot');
+                hydratedFormStates.length = 0;
+                for (const entry of entries) {
+                    const element = wrap(entry.handle);
+                    const state = {
+                        id: entry.id, element, kind: entry.Kind, value: entry.Value,
+                        checked: entry.Checked, selectedOptions: entry.selectedOptions,
+                        multiple: entry.Multiple, radioGroup: entry.RadioGroup,
+                        optionValues: entry.OptionValues,
+                        initialValue: entry.Value, initialChecked: entry.Checked,
+                        initialSelectedOptions: entry.selectedOptions === null ? null : entry.selectedOptions.slice()
+                    };
+                    if (state.kind === 'select' && state.optionValues.length !== state.selectedOptions.length)
+                        throw new TypeErrorCtor('Select option snapshot mismatch');
+                    apply(brandSet, formStateByElement, element, state);
+                    hydratedFormStates.push(state);
+                }
+                return entries.length;
+            }});
+            define(wrapperLookup, 'readFormControlDeltas', {value: () => {
+                const result = [];
+                for (const state of hydratedFormStates) {
+                    const changed = state.kind === 'select' ? false
+                        : state.kind === 'checkbox' || state.kind === 'radio'
+                            ? state.checked !== state.initialChecked : state.value !== state.initialValue;
+                    if (!changed) continue;
+                    result.push({
+                        controlId: state.id, kind: state.kind, value: state.kind === 'select' ? null : state.value,
+                        checked: state.kind === 'checkbox' || state.kind === 'radio' ? state.checked : null,
+                        selectedOptions: null,
+                        optionValues: null,
+                        multiple: state.kind === 'select' ? state.multiple : false,
+                        radioGroup: state.kind === 'radio' ? state.radioGroup : null
+                    });
+                }
+                return JSON.stringify(result);
+            }});
             define(wrapperLookup, 'nativeMutation', {value: (operation, dirty = '') => {
                 if (operation === 'begin') {
                     if (callDepth !== 0 || reservation !== null) throw new TypeErrorCtor('Native mutation is nested');

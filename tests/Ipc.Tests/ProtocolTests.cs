@@ -86,7 +86,7 @@ public sealed class ProtocolTests
     [Fact]
     public void ScrollFieldsRoundTripAndRemainScopedToTheirMessageKinds()
     {
-        Assert.Equal(53, RendererProtocol.Version);
+        Assert.Equal(54, RendererProtocol.Version);
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 52 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 50 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 47 }, 0));
@@ -930,7 +930,7 @@ public sealed class ProtocolTests
     public void EffectiveBaseFieldIsRequiredOnlyForFrameReplies()
     {
         var hello = JsonSerializer.Deserialize<RendererMessage>(
-            """{"Version":53,"Kind":"hello","Id":0}""")!;
+            """{"Version":54,"Kind":"hello","Id":0}""")!;
         RendererProtocol.Validate(hello, 0);
 
         var json = JsonNode.Parse(JsonSerializer.Serialize(LinkFrame))!.AsObject();
@@ -942,7 +942,7 @@ public sealed class ProtocolTests
     [Fact]
     public void GroupedLinkRectsAreRequiredBoundedAndDataOnly()
     {
-        Assert.Equal(53, RendererProtocol.Version);
+        Assert.Equal(54, RendererProtocol.Version);
         Assert.Equal(64, RendererProtocol.MaxLinkRects);
         var link = LinkFrame.LinkTargets![0];
         var rect = link.Rects[0];
@@ -1080,10 +1080,17 @@ public sealed class ProtocolTests
         RendererProtocol.Validate(Click with { LinkIndex = RendererProtocol.MaxLinkTargets - 1 }, 0);
         var auxClick = Click with { LinkEventType = "auxclick" };
         RendererProtocol.Validate(auxClick, 0);
-        var buttonClick = Click with { LinkIndex = 0, Url = null, FocusTargetId = 1, LinkEventType = "button-click" };
+        var buttonClick = Click with
+        {
+            LinkIndex = 0,
+            Url = null,
+            FocusTargetId = 1,
+            LinkEventType = "button-click",
+            FormControlStates = []
+        };
         RendererProtocol.Validate(buttonClick, 0);
-        RendererProtocol.Validate(new() { Kind = "click-result", Id = 2, DefaultPrevented = true }, 0);
-        RendererProtocol.Validate(new() { Kind = "click-result", Id = 2, DefaultPrevented = false }, 0);
+        RendererProtocol.Validate(new() { Kind = "click-result", Id = 2, DefaultPrevented = true, FormStateDeltas = [] }, 0);
+        RendererProtocol.Validate(new() { Kind = "click-result", Id = 2, DefaultPrevented = false, FormStateDeltas = [] }, 0);
         foreach (var invalid in new[]
         {
             Click with { Id = 0 },
@@ -1127,13 +1134,66 @@ public sealed class ProtocolTests
         var writer = new RendererChannel(Stream.Null, wire);
         await writer.WriteAsync(Click, cancellationToken: Cancellation);
         await writer.WriteAsync(auxClick, cancellationToken: Cancellation);
-        await writer.WriteAsync(new() { Kind = "click-result", Id = 2, DefaultPrevented = true }, cancellationToken: Cancellation);
+        await writer.WriteAsync(new() { Kind = "click-result", Id = 2, DefaultPrevented = true, FormStateDeltas = [] }, cancellationToken: Cancellation);
         wire.Position = 0;
         var reader = new RendererChannel(wire, Stream.Null);
         Assert.Equal(Click, (await reader.ReadAsync(Cancellation))!.Message);
         Assert.Equal(auxClick, (await reader.ReadAsync(Cancellation))!.Message);
         Assert.True((await reader.ReadAsync(Cancellation))!.Message.DefaultPrevented);
     }
+    [Fact]
+    public void ButtonClickFormStateIsUniqueTypedAndBounded()
+    {
+        var state = new PageFormControlState(7, "text", "edited", null, null, null, false, null);
+        RendererProtocol.Validate(Click with
+        {
+            LinkIndex = 0,
+            Url = null,
+            FocusTargetId = 1,
+            LinkEventType = "button-click",
+            FormControlStates = [state]
+        }, 0);
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Click with
+        {
+            LinkIndex = 0,
+            Url = null,
+            FocusTargetId = 1,
+            LinkEventType = "button-click",
+            FormControlStates = [state, state]
+        }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Click with
+        {
+            LinkIndex = 0,
+            Url = null,
+            FocusTargetId = 1,
+            LinkEventType = "button-click",
+            FormControlStates = [state with { Kind = "select" }]
+        }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Click with
+        {
+            LinkIndex = 0,
+            Url = null,
+            FocusTargetId = 1,
+            LinkEventType = "button-click",
+            FormControlStates = [state with { Value = new string('x', RendererProtocol.MaxTextCharacters + 1) }]
+        }, 0));
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(new()
+        {
+            Kind = "click-result",
+            Id = 2,
+            DefaultPrevented = false,
+            FormStateDeltas = [new PageFormControlState(7, "select", null, null, [true], ["one", "two"], false, null)]
+        }, 0));
+        RendererProtocol.ValidateFormControlStates([
+            new PageFormControlState(8, "radio", null, false, null, null, false,
+                new string('g', RendererProtocol.MaxTextCharacters))
+        ]);
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.ValidateFormControlStates([
+            new PageFormControlState(8, "radio", null, false, null, null, false,
+                new string('g', RendererProtocol.MaxTextCharacters + 1))
+        ]));
+    }
+
     [Fact]
     public async Task FocusAndStableTargetClickMessagesAreBoundedAndStrictlyScoped()
     {

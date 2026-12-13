@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using VisualWeb.Core.Url;
 using VisualWeb.Engine.Paint;
 using VisualWeb.Ipc.Contracts;
@@ -173,6 +175,31 @@ public enum PageLinkEventType { Click, AuxClick }
 /// These are plain Events with DOM focus/blur flags, not FocusEvent instances.</remarks>
 public enum PageFocusEventType { Focus, Blur }
 
+/// <summary>Outcome of the bounded trusted button event and its data-only form-state deltas.</summary>
+public sealed record PageFormControlEventResult(bool DefaultAllowed, IReadOnlyList<PageFormControlState> Deltas);
+
+/// <summary>Stable data-only browser radio grouping key for bounded form-state hydration.</summary>
+public static class FormControlStateGroups
+{
+    /// <summary>Returns a stable, bounded digest of the complete form/name/singleton identity.</summary>
+    /// <remarks>The full UTF-16 name is hashed without truncation; the fixed-width hex result fits the IPC field bound.</remarks>
+    public static string RadioGroup(PageFormControl control)
+    {
+        ArgumentNullException.ThrowIfNull(control);
+        var metadata = new byte[12 + checked(control.Name.Length * sizeof(char))];
+        BinaryPrimitives.WriteInt32LittleEndian(metadata.AsSpan(0, 4), control.Form);
+        BinaryPrimitives.WriteInt32LittleEndian(metadata.AsSpan(4, 4), control.Name.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(metadata.AsSpan(8, 4),
+            control.Name.Length == 0 ? control.ControlId : 0);
+        for (var index = 0; index < control.Name.Length; index++)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(metadata.AsSpan(12 + index * sizeof(char), sizeof(char)),
+                control.Name[index]);
+        }
+        return Convert.ToHexString(SHA256.HashData(metadata));
+    }
+}
+
 public interface IPageRenderer : IDisposable
 {
     Task<BrowserPage> RenderAsync(LoadedPage page, PageViewport viewport, CancellationToken cancellationToken);
@@ -216,6 +243,10 @@ public interface IPageRenderer : IDisposable
     /// <remarks>Specs: html, dom; <see href="https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element">button</see>
     /// and <see href="https://dom.spec.whatwg.org/#concept-event-dispatch">event dispatch</see>.
     /// The opaque identity is scoped to the committed document; no DOM object crosses IPC.</remarks>
+    Task<PageFormControlEventResult> DispatchButtonClickAsync(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This renderer does not dispatch button clicks.");
+    /// <summary>Compatibility entry point for renderer callers without shell-owned edits.</summary>
     Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken) =>
         throw new NotSupportedException("This renderer does not dispatch button clicks.");
     /// <summary>Dispatch one trusted focus/blur event at a committed renderer-local focus target.</summary>

@@ -73,6 +73,7 @@ public sealed class BrowserController : IDisposable
         internal double RestoreScrollX { get; } = restoreScrollX;
         /// <summary>Trusted page click that must complete before the retained repaint and any link activation.</summary>
         internal Task<bool>? Click { get; set; }
+        internal Task<PageFormControlEventResult>? ClickWithState { get; set; }
         internal bool ClickDispatchStarted { get; set; }
         internal PageLinkTarget? ClickLink { get; set; }
         internal int ClickFocusTargetId { get; init; }
@@ -99,6 +100,9 @@ public sealed class BrowserController : IDisposable
             candidate?.Dispose();
         }
     }
+    private sealed record FormStateDeltaApplication(
+        int Index, PageFormControlState Delta, AddressEditor? Editor, HashSet<int>? Selected);
+    private sealed record FormStateDeltaPlan(IReadOnlyList<FormStateDeltaApplication> Applicable);
     private readonly Dictionary<TabId, Content> content = [];
     private readonly List<Operation> operations = [];
     private readonly Func<IPageSource> sourceFactory;
@@ -1273,6 +1277,52 @@ public sealed class BrowserController : IDisposable
             return selected >= 0 && !control.Options[selected].Disabled ? control.Options[selected].Value : "";
         }
         return owner.Fields.TryGetValue(index, out var editor) ? editor.Text : control.Value;
+    }
+
+    private static PageFormControlState[] SnapshotScriptFormState(Content owner)
+    {
+        var controls = owner.Page?.FormControls ?? throw new InvalidOperationException("No committed form controls.");
+        var result = new List<PageFormControlState>();
+        for (var index = 0; index < controls.Count; index++)
+        {
+            var control = controls[index];
+            switch (control.Kind)
+            {
+                case "text":
+                case "search":
+                case "tel":
+                case "url":
+                case "password":
+                case "textarea":
+                    result.Add(new(control.ControlId, control.Kind, Value(owner, index), null, null, null, false, null));
+                    break;
+                case "checkbox":
+                    result.Add(new(control.ControlId, control.Kind, null,
+                        owner.CheckedStates.GetValueOrDefault(index, control.Checked), null, null, false, null));
+                    break;
+                case "radio":
+                    result.Add(new(control.ControlId, control.Kind, null,
+                        owner.CheckedStates.GetValueOrDefault(index, control.Checked), null, null, false,
+                        FormControlStateGroups.RadioGroup(control)));
+                    break;
+                case "select":
+                    var selected = control.Multiple
+                        ? owner.MultipleSelectedOptions.TryGetValue(index, out var multiple)
+                            ? multiple : control.Options.Select((option, optionIndex) => (option, optionIndex))
+                                .Where(pair => pair.option.Selected).Select(pair => pair.optionIndex).ToHashSet()
+                        : new HashSet<int>
+                        {
+                            owner.SelectedOptions.GetValueOrDefault(index,
+                                Array.FindIndex(control.Options, option => option.Selected))
+                        };
+                    result.Add(new(control.ControlId, control.Kind, null, null,
+                        Enumerable.Range(0, control.Options.Length).Select(selected.Contains).ToArray(),
+                        control.Options.Select(option => option.Value).ToArray(),
+                        control.Multiple, null));
+                    break;
+            }
+        }
+        return result.ToArray();
     }
 
     private static int SelectedOption(Content owner, int index)
@@ -2476,6 +2526,7 @@ public sealed class BrowserController : IDisposable
         }
         var current = Session.Contains(operation.Tab) && Session.Tab(operation.Tab).Generation == operation.Generation;
         if (!operation.Load.IsCompleted || operation.Click is { IsCompleted: false }
+            || operation.ClickWithState is { IsCompleted: false }
             || operation.Render is { IsCompleted: false }) { return; }
         var finished = true;
         PageLinkTarget? follow = null;
@@ -2486,13 +2537,15 @@ public sealed class BrowserController : IDisposable
             {
                 // A superseded click already ran; a failed host is reported by the next retained repaint or click.
                 if (operation.Click is { IsFaulted: true } staleClick) { _ = staleClick.Exception; }
+                if (operation.ClickWithState is { IsFaulted: true } staleFormClick) { _ = staleFormClick.Exception; }
                 if (operation.Render is { } stale) { _ = stale.GetAwaiter().GetResult(); }
                 return;
             }
             if (operation.FocusEvents is not null
                 && !DispatchPendingFocusEvents(operation, content[operation.Tab].Renderer, document))
             { finished = false; return; }
-            if (operation.Click is null && (operation.ClickFocusTargetId > 0 || operation.ClickLink is not null))
+            if (operation.Click is null && operation.ClickWithState is null
+                && (operation.ClickFocusTargetId > 0 || operation.ClickLink is not null))
             {
                 var clickOwner = content[operation.Tab];
                 operation.ClickDispatchStarted = true;
@@ -2501,8 +2554,8 @@ public sealed class BrowserController : IDisposable
                     if (clickOwner.Page?.FormControls.Any(control => control.FocusTargetId == operation.ClickFocusTargetId
                         && control.Kind == "inert" && !control.Disabled) != true)
                     { throw new PageNavigationException("Clicked button no longer matches the committed rendered page."); }
-                    operation.Click = clickOwner.Renderer.DispatchButtonClickAsync(document.DocumentId,
-                        operation.ClickFocusTargetId, operation.Cancellation.Token);
+                    operation.ClickWithState = clickOwner.Renderer.DispatchButtonClickAsync(document.DocumentId,
+                        operation.ClickFocusTargetId, SnapshotScriptFormState(clickOwner), operation.Cancellation.Token);
                 }
                 else
                 {
@@ -2518,10 +2571,14 @@ public sealed class BrowserController : IDisposable
                         : clickOwner.Renderer.DispatchLinkEventAsync(document.DocumentId, operation.ClickLinkIndex,
                             link.Url, operation.ClickEventType, operation.Cancellation.Token);
                 }
-                if (!operation.Click.IsCompleted) { finished = false; return; }
+                if (operation.Click is { IsCompleted: false } || operation.ClickWithState is { IsCompleted: false })
+                { finished = false; return; }
             }
             // Event errors/limits throw here, before any repaint can publish partially mutated DOM.
-            var clickAllowed = operation.Click?.GetAwaiter().GetResult() ?? false;
+            var clickResult = operation.ClickWithState?.GetAwaiter().GetResult();
+            if (operation.ClickButton && clickResult is not null)
+            { ValidateFormStateDeltas(content[operation.Tab], clickResult.Deltas); }
+            var clickAllowed = clickResult?.DefaultAllowed ?? operation.Click?.GetAwaiter().GetResult() ?? false;
             if (operation.Render is null)
             {
                 var size = operation.Viewport ?? viewport();
@@ -2583,6 +2640,13 @@ public sealed class BrowserController : IDisposable
             }
             var owner = content[operation.Tab];
             var tab = Session.Tab(operation.Tab);
+            var sameDocument = owner.Document?.DocumentId == document.DocumentId;
+            var previousPage = owner.Page;
+            FormStateDeltaPlan? formStateDeltaPlan = null;
+            if (sameDocument && operation.ClickButton && clickResult is not null && previousPage is not null)
+            {
+                formStateDeltaPlan = PreflightFormStateDeltas(owner, previousPage, rendered, clickResult.Deltas);
+            }
             // Throwing steps precede publication so a rejected commit leaves renderer, document, origin and history intact.
             operation.Renderer!.CommitDocument(document.DocumentId);
             if (!operation.Resize)
@@ -2603,8 +2667,8 @@ public sealed class BrowserController : IDisposable
             tab.History.SetCurrentHorizontalScrollPosition(owner.ScrollX);
             tab.History.SetCurrentScrollPosition(owner.ScrollY);
             var previousFocusTarget = ActiveFocusTarget(owner);
-            var sameDocument = owner.Document?.DocumentId == document.DocumentId;
-            ReconcileControls(owner, operation.Resize && sameDocument ? owner.Page : null, rendered);
+            ReconcileControls(owner, sameDocument && (operation.Resize || operation.ClickButton) ? previousPage : null, rendered);
+            if (formStateDeltaPlan is not null) { ApplyFormStateDeltas(owner, formStateDeltaPlan); }
             owner.Document = document; owner.Page = rendered;
             owner.NestedScrollOffsets.Clear();
             foreach (var container in rendered.ScrollContainers)
@@ -2612,7 +2676,8 @@ public sealed class BrowserController : IDisposable
                 owner.NestedScrollOffsets[container.Index] = container.Offset;
             }
             // Ordinary resize retains the existing shell behavior of clearing frame-local link focus.
-            if (operation.Resize && !operation.Scroll && operation.Click is null && owner.FocusedLink >= 0)
+            if (operation.Resize && !operation.Scroll && operation.Click is null
+                && operation.ClickWithState is null && owner.FocusedLink >= 0)
             { owner.FocusedLink = -1; owner.FocusedTargetId = 0; }
             ClearTextSelection(owner);
             if (sameDocument) { RestoreFocusedTarget(owner, rendered); }
@@ -2624,7 +2689,7 @@ public sealed class BrowserController : IDisposable
                 ScrollOffsets = SnapshotScrollOffsets(owner)
             };
             tab.Origin = document.Origin;
-            if (operation.Click is not null)
+            if (operation.Click is not null || operation.ClickWithState is not null)
             {
                 // The click superseded any pending load; the committed document remains current.
                 tab.AddressText = document.Url.ToDisplayString(); tab.Title = rendered.Title; tab.Status = rendered.Status;
@@ -2669,11 +2734,13 @@ public sealed class BrowserController : IDisposable
                     owner.ScrollX = owner.Viewport?.ScrollX ?? 0;
                     owner.ScrollY = owner.Viewport?.ScrollY ?? 0;
                     // A failed click keeps the last published frame; its host is invalidated and repaints fail explicitly.
-                    var clickDispatchStarted = operation.ClickDispatchStarted || operation.Click is not null;
+                    var clickDispatchStarted = operation.ClickDispatchStarted || operation.Click is not null
+                        || operation.ClickWithState is not null;
                     if (!operation.Scroll && !clickDispatchStarted && operation.FocusEvents is null)
                     { owner.Page = null; owner.Viewport = operation.Viewport; owner.ResizeFailed = true; }
                 }
-                var isClickFailure = operation.ClickDispatchStarted || operation.Click is not null;
+                var isClickFailure = operation.ClickDispatchStarted || operation.Click is not null
+                    || operation.ClickWithState is not null;
                 Report(operation.Tab, (isClickFailure
                     ? $"Page {operation.ClickEventType.ToString().ToLowerInvariant()} event failed: "
                     : operation.FocusEvents is not null ? "Page focus event failed: "
@@ -2796,6 +2863,108 @@ public sealed class BrowserController : IDisposable
         foreach (var index in dirty) { owner.Dirty.Add(index); }
         foreach (var (index, first) in firstLines) { owner.TextareaFirstLines.Add(index, first); }
         foreach (var (index, visualLines) in lines) { owner.TextareaLines.Add(index, visualLines); }
+    }
+
+    private static void ValidateFormStateDeltas(Content owner, IReadOnlyList<PageFormControlState> deltas)
+    {
+        try { RendererProtocol.ValidateFormControlStates(deltas); }
+        catch (IpcProtocolException exception) { throw new PageNavigationException("Invalid renderer form-state delta: " + exception.Message); }
+        var page = owner.Page ?? throw new PageNavigationException("Form-state delta has no committed source snapshot.");
+        var controls = page.FormControls.ToDictionary(control => control.ControlId);
+        foreach (var delta in deltas)
+        {
+            if (!controls.TryGetValue(delta.ControlId, out var control) || control.Kind != delta.Kind
+                || delta.RadioGroup != (control.Kind == "radio" ? FormControlStateGroups.RadioGroup(control) : null)
+                || delta.Multiple != (control.Kind == "select" && control.Multiple)
+                || (control.Kind == "select"
+                    ? !control.Multiple && delta.SelectedOptions!.Count(value => value) > 1
+                    : delta.SelectedOptions is not null || delta.OptionValues is not null))
+            { throw new PageNavigationException("Renderer returned a stale or malformed form-state delta."); }
+        }
+    }
+
+    private static FormStateDeltaPlan PreflightFormStateDeltas(Content owner, BrowserPage previous, BrowserPage rendered,
+        IReadOnlyList<PageFormControlState> deltas)
+    {
+        ValidateFormStateDeltas(owner, deltas);
+        var oldIndices = previous.FormControls.Select((control, index) => (control.ControlId, index))
+            .ToDictionary(item => item.ControlId, item => item.index);
+        var newIndices = rendered.FormControls.Select((control, index) => (control.ControlId, index))
+            .ToDictionary(item => item.ControlId, item => item.index);
+        var newControls = rendered.FormControls.ToDictionary(control => control.ControlId);
+        var sameForms = previous.Forms.SequenceEqual(rendered.Forms);
+        var oldRadioGroups = RadioGroups(previous.FormControls);
+        var newRadioGroups = RadioGroups(rendered.FormControls);
+        var compatibleRadioGroups = newRadioGroups.Where(group =>
+            oldRadioGroups.TryGetValue(group.Key, out var oldMembers) && oldMembers.SetEquals(group.Value)
+            && group.Value.All(id =>
+            {
+                var before = previous.FormControls[oldIndices[id]];
+                return (before.Form < 0 || sameForms) && CompatibleEditor(before, newControls[id]);
+            })).Select(group => group.Key).ToHashSet();
+        var applicable = new List<FormStateDeltaApplication>();
+        foreach (var delta in deltas)
+        {
+            if (!oldIndices.TryGetValue(delta.ControlId, out var oldIndex)
+                || !newIndices.TryGetValue(delta.ControlId, out var newIndex)
+                || !newControls.TryGetValue(delta.ControlId, out var next)) { continue; }
+            var before = previous.FormControls[oldIndex];
+            if ((next.Form >= 0 && !sameForms) || !CompatibleEditor(before, next)) { continue; }
+            if (delta.Kind == "radio" && !compatibleRadioGroups.Contains(RadioGroupKey(next))) { continue; }
+            if (delta.Kind == "select"
+                && (delta.OptionOrderChanged || !before.Options.SequenceEqual(next.Options)
+                    || delta.SelectedOptions?.Length != next.Options.Length
+                    || !delta.OptionValues!.SequenceEqual(next.Options.Select(option => option.Value))))
+            { continue; }
+            if (delta.Kind is not ("text" or "search" or "tel" or "url" or "password" or "textarea"
+                or "checkbox" or "radio" or "select")) { continue; }
+            AddressEditor? editor = null;
+            HashSet<int>? selected = null;
+            if (delta.Value is { } value)
+            {
+                editor = new AddressEditor();
+                editor.Reset(value);
+            }
+            if (delta.SelectedOptions is { } selectedOptions)
+            {
+                selected = Enumerable.Range(0, selectedOptions.Length)
+                    .Where(optionIndex => selectedOptions[optionIndex]).ToHashSet();
+            }
+            applicable.Add(new(newIndex, delta, editor, selected));
+        }
+        var applicableRadioStates = applicable.Where(item => item.Delta.Kind == "radio")
+            .ToDictionary(item => item.Index, item => item.Delta.Checked!.Value);
+        foreach (var group in compatibleRadioGroups)
+        {
+            var checkedCount = rendered.FormControls.Select((control, index) => (control, index))
+                .Where(pair => pair.control.Kind == "radio" && RadioGroupKey(pair.control) == group)
+                .Count(pair => applicableRadioStates.TryGetValue(pair.index, out var value)
+                    ? value : owner.CheckedStates.GetValueOrDefault(
+                        oldIndices[pair.control.ControlId], previous.FormControls[oldIndices[pair.control.ControlId]].Checked));
+            if (checkedCount > 1)
+            { throw new PageNavigationException("Renderer returned an invalid checked state for a compatible radio group."); }
+        }
+        return new(applicable);
+    }
+
+    private static void ApplyFormStateDeltas(Content owner, FormStateDeltaPlan plan)
+    {
+        // The entire compatible batch was preflighted before commit/reconciliation.
+        foreach (var item in plan.Applicable)
+        {
+            if (item.Editor is { } editor)
+            {
+                owner.Fields[item.Index] = editor;
+                owner.Dirty.Add(item.Index);
+            }
+            if (item.Delta.Checked is { } checkedState) { owner.CheckedStates[item.Index] = checkedState; }
+            if (item.Selected is { } selected)
+            {
+                if (item.Delta.Multiple)
+                { owner.MultipleSelectedOptions[item.Index] = selected; }
+                else { owner.SelectedOptions[item.Index] = selected.Count == 0 ? -1 : selected.Min(); }
+            }
+        }
     }
 
     // Unnamed radios are independent, matching SelectRadio's group semantics.

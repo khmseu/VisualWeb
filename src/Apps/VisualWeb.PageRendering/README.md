@@ -53,6 +53,15 @@ invalidate the host, and replacement/disposal releases it. Enabled rendered
 `type=button` controls also receive a trusted click after renderer-local
 connection, current type and disabled-state validation. Link and button events remain
 plain Events without PointerEvent metadata.
+Before a button click, the browser hydrates renderer-local script-visible
+`value`, `checked`, or ordered select selectedness by stable `ControlId`; after
+successful dispatch, validated deltas are reconciled after repaint. Stale or
+incompatible controls are discarded, with an affected radio group discarded as
+a unit when membership changes; the remaining batch applies atomically. Supported
+value setters are text/search/tel/url/password/textarea only (not email or other
+input types). Select option identity/order is retained locally, including
+duplicate values. No attributes or MutationRecords are synthesized. This does
+not add input/change dispatch, reset, submit, or activation defaults.
 Fonts remain creating-thread-affine; asynchronous process orchestration belongs
 to the browser client, not this synchronous native policy.
 `StaticPageRenderer` accepts optional trusted bold/italic/bold-italic paths
@@ -98,10 +107,11 @@ v52 adds retained fragment-reveal requests carrying only document/fragment
 identity and viewport data. IPC v53 adds a distinct stable, bounded per-document
 identity for every emitted form control, including hidden, disabled and offscreen
 controls. Identities survive retained reordering and removal/reinsertion, are not
-recycled, and fail explicitly at 4,096 distinct controls per document. Weak keys
-do not retain otherwise unreachable detached controls or their subtrees; garbage
-collection does not restore identity capacity. They do
-not reconcile browser values or add form events. `hidden=until-found` reveal is limited to
+recycled, and fail explicitly at 4,096 distinct controls per document. IPC v54
+adds bounded form-state snapshots/deltas to trusted button clicks; data-only state
+is limited by the existing per-frame control, option, string and aggregate JSON
+bounds. Weak keys do not retain otherwise unreachable detached controls or their
+subtrees; garbage collection does not restore identity capacity. `hidden=until-found` reveal is limited to
 same-document fragment navigation and shares the bounded `beforematch` event
 budget with other trusted page events.
 `_blank` opens a new tab; `_self`,

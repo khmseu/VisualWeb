@@ -216,6 +216,20 @@ public sealed record PageFormOption(
     [property: JsonRequired] bool Disabled,
     [property: JsonRequired] bool Selected);
 
+/// <summary>Data-only, bounded script-visible form-control state keyed by document ControlId.</summary>
+/// <remarks>Renderer-local DOM/V8 objects and option identities never cross IPC. SelectedOptions is an ordered
+/// selectedness snapshot aligned to the owning control's ordered option list.</remarks>
+public sealed record PageFormControlState(
+    [property: JsonRequired] int ControlId,
+    [property: JsonRequired] string Kind,
+    [property: JsonRequired] string? Value,
+    [property: JsonRequired] bool? Checked,
+    [property: JsonRequired] bool[]? SelectedOptions,
+    [property: JsonRequired] string[]? OptionValues,
+    [property: JsonRequired] bool Multiple,
+    [property: JsonRequired] string? RadioGroup,
+    [property: JsonRequired] bool OptionOrderChanged = false);
+
 /// <summary>Checks the browser's bounded year-0001-through-9999 subset of HTML date values.</summary>
 /// <remarks>Spec: html; <see href="https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#valid-date-string">valid date string</see>.</remarks>
 /// <summary>Validates the bounded simple-color subset used by browser-owned color controls.</summary>
@@ -545,6 +559,10 @@ public sealed record RendererMessage
     /// <summary>Focus requests only: opaque renderer-local target identity and trusted focus/blur event name.</summary>
     public int FocusTargetId { get; init; }
     public string? FocusEventType { get; init; }
+    /// <summary>Button-click request only: bounded browser-owned state hydrated before dispatch.</summary>
+    public PageFormControlState[]? FormControlStates { get; init; }
+    /// <summary>Button-click result only: bounded state changed by successful renderer-local dispatch.</summary>
+    public PageFormControlState[]? FormStateDeltas { get; init; }
     /// <summary>Reveal requests only: decoded fragment target for the committed retained document.</summary>
     public string? FragmentId { get; init; }
     /// <summary>Click-result replies only: whether a page listener canceled the trusted click.</summary>
@@ -583,7 +601,7 @@ public static class RendererProtocol
     private const string ClickEventType = "click";
     private const string AuxClickEventType = "auxclick";
 
-    public const int Version = 53;
+    public const int Version = 54;
     public const double MaxScrollHeight = 10_000_000;
     public const int MaxHeaderBytes = 32 * 1024 * 1024;
     public const int MaxPixels = 4_194_304;
@@ -659,6 +677,10 @@ public static class RendererProtocol
                 && (message.DocumentId != Guid.Empty || message.ExecuteInlineScripts))
             || (message.Kind != RenderKind && (message.CommittedDocumentId != Guid.Empty || message.ReuseDocument)))
         { throw new IpcProtocolException("Document policy fields belong only to render or click requests."); }
+        if (message.Kind != ClickKind && message.FormControlStates is not null)
+        { throw new IpcProtocolException("Form-control state belongs only to click requests."); }
+        if (message.Kind != ClickResultKind && message.FormStateDeltas is not null)
+        { throw new IpcProtocolException("Form-state deltas belong only to click results."); }
         if ((message.Kind != ClickKind && (message.LinkIndex != 0 || message.LinkEventType is not null))
             || (message.Kind == ClickKind && (message.LinkEventType is not (ClickEventType or AuxClickEventType or "button-click")
                 || message.FocusTargetId is < 0 or > MaxFocusTargetIdsPerDocument
@@ -756,12 +778,16 @@ public static class RendererProtocol
                 if (payloadLength != 0 || message.DocumentId == Guid.Empty || !message.ExecuteInlineScripts
                     || message.FocusTargetId == 0 && (message.LinkIndex is < 0 or >= MaxLinkTargets
                         || string.IsNullOrEmpty(message.Url) || message.Url.Length > MaxTextCharacters)
+                    || message.LinkEventType == "button-click" && message.FormControlStates is null
+                    || message.LinkEventType != "button-click" && message.FormControlStates is not null
+                    || message.FormControlStates?.Any(state => state.OptionOrderChanged) == true
                     || message.Html is not null || message.Diagnostics is not null || message.StatusCode != 0
                     || message.Width != 0 || message.Height != 0 || message.Scale != 0
                     || message.PixelWidth != 0 || message.PixelHeight != 0 || message.Stride != 0
                     || message.Title is not null || message.Status is not null || message.Error is not null
                     || message.SandboxProfile is not null)
                 { throw new IpcProtocolException("Invalid renderer click request fields or limits."); }
+                if (message.FormControlStates is { } formStates) { ValidateFormControlStates(formStates); }
                 break;
             case FocusKind:
                 if (payloadLength != 0 || message.DocumentId == Guid.Empty || !message.ExecuteInlineScripts
@@ -817,8 +843,9 @@ public static class RendererProtocol
                     || message.StatusCode != 0 || message.Width != 0 || message.Height != 0 || message.Scale != 0
                     || message.PixelWidth != 0 || message.PixelHeight != 0 || message.Stride != 0
                     || message.Title is not null || message.Status is not null || message.Error is not null
-                    || message.SandboxProfile is not null)
+                    || message.SandboxProfile is not null || message.FormStateDeltas is null)
                 { throw new IpcProtocolException("Invalid renderer click-result reply."); }
+                if (message.FormStateDeltas is { } deltas) { ValidateFormControlStates(deltas); }
                 break;
             case ErrorKind:
                 if (payloadLength != 0 || string.IsNullOrEmpty(message.Error) || message.Error.Length > MaxTextCharacters)
@@ -916,6 +943,40 @@ public static class RendererProtocol
     /// <summary>Checks form/control counts, owner indexes, kinds, string limits, action URLs, geometry and the JSON budget.</summary>
     [SuppressMessage("Sonar", "S3776:Cognitive Complexity of methods should not be too high", Justification = "This is the bounded untrusted form-metadata validator; consolidating its ordered invariants preserves a single auditable protocol boundary.")]
     [SuppressMessage("Sonar", "S1192:String literals should not be duplicated", Justification = "The explicit form and attribute kind literals define the finite wire contract and remain local to its validator.")]
+    public static void ValidateFormControlStates(IReadOnlyList<PageFormControlState>? states)
+    {
+        if (states is null || states.Count > MaxFormControls)
+        { throw new IpcProtocolException("Invalid form-control state count."); }
+        var identities = new HashSet<int>();
+        foreach (var state in states)
+        {
+            if (state is null || state.ControlId is < 1 or > MaxFormControlIdsPerDocument
+                || !identities.Add(state.ControlId) || state.Kind is null)
+            { throw new IpcProtocolException("Invalid or duplicate form-control state identity."); }
+            var valueKind = state.Kind is "text" or "search" or "tel" or "url" or "password" or "textarea";
+            var checkedKind = state.Kind is "checkbox" or "radio";
+            var selectKind = state.Kind == "select";
+            if (!(valueKind || checkedKind || selectKind)
+                || valueKind != (state.Value is not null)
+                || state.Value is { Length: > MaxTextCharacters }
+                || checkedKind != state.Checked.HasValue
+                || selectKind != (state.SelectedOptions is not null)
+                || state.SelectedOptions is { Length: > MaxSelectOptions }
+                || selectKind != (state.OptionValues is not null)
+                || state.OptionValues is { Length: > MaxSelectOptions }
+                || state.OptionValues?.Any(value => value is null || value.Length > MaxTextCharacters) == true
+                || state.OptionValues is { } optionValues && state.SelectedOptions is { } optionSelected
+                    && optionValues.Length != optionSelected.Length
+                || !selectKind && state.OptionOrderChanged
+                || !selectKind && state.Multiple
+                || (state.Kind == "radio") != (state.RadioGroup is not null)
+                || state.RadioGroup is { Length: > MaxTextCharacters })
+            { throw new IpcProtocolException("Malformed form-control state entry."); }
+        }
+        if (JsonSerializer.SerializeToUtf8Bytes(states).Length > MaxFormMetadataBytes)
+        { throw new IpcProtocolException("Form-control state metadata exceeds its aggregate byte budget."); }
+    }
+
     public static void ValidateForms(IReadOnlyList<PageForm>? forms, IReadOnlyList<PageFormControl>? controls,
         int linkCount, double width, double height)
     {

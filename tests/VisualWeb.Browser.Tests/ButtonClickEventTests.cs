@@ -20,6 +20,420 @@ public sealed class ButtonClickEventTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ButtonClickHydratesEditedStateAndPublishesScriptDeltas(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input,button{display:block;height:20px}</style>
+            <input id=field name=field value=initial><input id=check type=checkbox>
+            <button id=go type=button>Go</button>
+            <script>const field=document.getElementById('field'); let records=0;
+            new MutationObserver(list=>records+=list.length).observe(field,{attributes:true});
+            document.getElementById('go').addEventListener('click',()=>{
+                const check=document.getElementById('check');
+                document.title=field.value + ':' + check.checked + ':' + records;
+                field.value='script'; check.checked=false;
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        Assert.True(controller.FocusControl(tab.Id, 1));
+        Assert.True(controller.ToggleFocusedCheckable(tab.Id));
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title != "Start" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal("edited:true:0", tab.Title);
+        Assert.Equal("script", controller.FormControlValue(tab.Id, 0));
+        Assert.False(controller.FormControlChecked(tab.Id, 1));
+        Assert.Equal("initial", controller.Page(tab.Id)!.FormControls[0].Value);
+        Assert.False(controller.Page(tab.Id)!.FormControls[1].Checked);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ButtonClickPreservesUntouchedBrowserOwnedFormState(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,select,button{display:block;height:20px}</style>
+            <input id=field value=initial><input id=check type=checkbox>
+            <select id=choice><option value=first>First</option><option value=second>Second</option></select>
+            <button id=go type=button>Go</button>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                const added=document.createElement('input'); added.setAttribute('value','added');
+                document.body.appendChild(added); document.title='clicked';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "edited");
+        Assert.True(controller.FocusControl(tab.Id, 1));
+        Assert.True(controller.ToggleFocusedCheckable(tab.Id));
+        Assert.True(controller.FocusControl(tab.Id, 2));
+        Assert.True(controller.SelectOptionFromPointer(tab.Id, 2, 1));
+        var button = controller.Page(tab.Id)!.FormControls.Single(control => control.Kind == "inert").Rect!;
+
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "clicked" || tab.Error is not null);
+
+        Assert.Null(tab.Error);
+        Assert.Equal("edited", controller.FormControlValue(tab.Id, 0));
+        Assert.True(controller.FormControlChecked(tab.Id, 1));
+        Assert.Equal(1, controller.SelectedOptionIndex(tab.Id, 2));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ButtonClickAppliesDuplicateValueSelectDeltasAsOrderedSelection(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} select,button{display:block;height:20px}</style>
+            <select id=choice multiple>
+              <option id=first value=duplicate>First</option>
+              <option id=second value=duplicate>Second</option>
+              <option id=third value=other>Third</option>
+            </select>
+            <button id=go type=button>Go</button>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                document.getElementById('first').selected=true;
+                document.getElementById('second').selected=true;
+                document.getElementById('third').selected=true;
+                const added=document.createElement('input'); added.setAttribute('value','added');
+                document.body.appendChild(added);
+                document.title='clicked';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var button = controller.Page(tab.Id)!.FormControls.Single(control => control.Kind == "inert").Rect!;
+
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "clicked" || tab.Error is not null);
+
+        Assert.Null(tab.Error);
+        Assert.Equal([0, 1, 2], controller.SelectedOptionIndices(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MalformedRadioDeltaDoesNotPublishOrMutateBrowserState(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <input id=field value=initial>
+            <form><input id=a type=radio name=group checked><input id=b type=radio name=group>
+            <button id=go type=button>Go</button></form>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                const b=document.getElementById('b');
+                b.setAttribute('name','temporary'); b.checked=true; b.setAttribute('name','group');
+                const added=document.createElement('input'); document.body.insertBefore(added,document.getElementById('field'));
+                document.title='must-not-publish';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "browser-edit");
+        var previous = controller.Page(tab.Id)!;
+        var button = previous.FormControls.Single(control => control.Kind == "inert").Rect!;
+
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Error is not null);
+
+        Assert.NotNull(tab.Error);
+        Assert.Equal(previous.FormControls.Select(control => control.ControlId),
+            controller.Page(tab.Id)!.FormControls.Select(control => control.ControlId));
+        Assert.Equal("Start", tab.Title);
+        Assert.Equal("browser-edit", controller.FormControlValue(tab.Id, 0));
+        Assert.True(controller.FormControlChecked(tab.Id, 1));
+        Assert.False(controller.FormControlChecked(tab.Id, 2));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompatibleRadioDeltasAllowZeroOrOneCheckedMembers(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form><input id=a type=radio name=group checked><input id=b type=radio name=group>
+            <button id=go type=button>Go</button></form>
+            <script>let clicks=0; document.getElementById('go').addEventListener('click',()=>{
+                const a=document.getElementById('a'),b=document.getElementById('b');
+                if(++clicks===1){a.checked=false;b.checked=false;document.title='zero';}
+                else {b.checked=true;document.title='one';}
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        for (var click = 0; click < 2; click++)
+        {
+            var button = controller.Page(tab.Id)!.FormControls.Single(control => control.Kind == "inert").Rect!;
+            Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+            var expectedTitle = click == 0 ? "zero" : "one";
+            PumpUntil(controller, () => tab.Title == expectedTitle || tab.Error is not null);
+            Assert.Null(tab.Error);
+            Assert.False(controller.FormControlChecked(tab.Id, 0));
+            Assert.Equal(click == 1, controller.FormControlChecked(tab.Id, 1));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SelectValueBridgePreservesOrderedDuplicateOptionSelection(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} select,button{display:block;height:20px}</style>
+            <select id=s><option id=first value=same>First</option><option id=second value=same selected>Second</option></select>
+            <button id=go type=button>Go</button>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                const select=document.getElementById('s'), first=document.getElementById('first'),
+                      second=document.getElementById('second');
+                const before=select.value+':'+first.selected+':'+second.selected;
+                select.value='same'; const after=first.selected+':'+second.selected;
+                second.selected=true; document.title=before+'|'+after;
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.Equal(1, controller.ActiveSelectOptionIndex(tab.Id, 0));
+        var button = controller.Page(tab.Id)!.FormControls.Single(control => control.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "same:false:true|true:false" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal(1, controller.ActiveSelectOptionIndex(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReorderedSelectOptionsDiscardScriptSelectionDeltaByOptionIdentity(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} select,button{display:block;height:20px}</style>
+            <select id=s><option id=first value=one selected>One</option><option id=second value=two>Two</option></select>
+            <button id=go type=button>Go</button>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                const select=document.getElementById('s'), first=document.getElementById('first');
+                select.value='two'; select.appendChild(first); document.title=select.value;
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var button = controller.Page(tab.Id)!.FormControls.Single(control => control.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "two" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal(1, controller.ActiveSelectOptionIndex(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TextAndTextareaValueSettersSanitizeWithoutChangingDefaults(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input,textarea,button{display:block;height:20px}</style>
+            <input id=i value=base><textarea id=t>old</textarea><button id=go type=button>Go</button>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                document.getElementById('i').value='a\r\nb';
+                document.getElementById('t').value='a\r\nb\rc'; document.title='changed';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var button = controller.Page(tab.Id)!.FormControls.Single(control => control.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "changed" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        Assert.Equal("ab", controller.FormControlValue(tab.Id, 0));
+        Assert.Equal("a\nb\nc", controller.FormControlValue(tab.Id, 1));
+        Assert.Equal("base", controller.Page(tab.Id)!.FormControls[0].Value);
+        Assert.Equal("old", controller.Page(tab.Id)!.FormControls[1].Value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemovedControlDeltasAreDiscardedWithoutTransferringToReplacement(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input,button{display:block;height:20px}</style>
+            <input id=field name=field value=old><button id=go type=button>Go</button>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                const field=document.getElementById('field'); field.value='stale'; field.remove();
+                const replacement=document.createElement('input'); replacement.setAttribute('name','field');
+                replacement.setAttribute('value','replacement'); document.body.appendChild(replacement);
+                document.title=field.value+' detached';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var before = controller.Page(tab.Id);
+        var button = before!.FormControls.Single(control => control.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "stale detached" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        var replacementIndex = controller.Page(tab.Id)!.FormControls.ToList().FindIndex(control => control.Name == "field");
+        Assert.Equal("replacement", controller.FormControlValue(tab.Id, replacementIndex));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChangedRadioMembershipDiscardsTheWholeGroupDelta(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input id=a type=radio name=g checked><input id=b type=radio name=g>
+            <button id=go type=button>Go</button></form>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                document.getElementById('b').checked=true;
+                const added=document.createElement('input'); added.setAttribute('type','radio'); added.setAttribute('name','g');
+                document.getElementById('f').appendChild(added); document.title='changed';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var button = controller.Page(tab.Id)!.FormControls.Single(control => control.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "changed" || tab.Error is not null);
+        Assert.Null(tab.Error);
+        var controls = controller.Page(tab.Id)!.FormControls;
+        Assert.True(controller.FormControlChecked(tab.Id, controls.ToList().FindIndex(control => control.Kind == "radio" && control.Name == "g")));
+        Assert.False(controller.FormControlChecked(tab.Id, controls.ToList().FindIndex(control => control.Kind == "radio" && control.Name == "g" && !control.Checked)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RadioCheckedSetterUsesMembershipAtTheTimeOfAssignment(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form><input id=a type=radio name=g checked><input id=b type=radio name=g>
+            <button id=go type=button>Go</button></form>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                const a=document.getElementById('a'),b=document.getElementById('b');
+                b.checked=true; b.setAttribute('name','other'); a.checked=true;
+                document.title=a.checked+':'+b.checked;
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var button = controller.Page(tab.Id)!.FormControls.Single(control => control.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "true:true" || tab.Error is not null);
+        Assert.Null(tab.Error);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MaximumLengthRadioNameHasBoundedStableGroupMetadata(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        var radioName = new string('g', RendererProtocol.MaxTextCharacters);
+        source.Requests[0].Completion.SetResult(Document($$"""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <input id=a type=radio name="{{radioName}}" checked><input id=b type=radio name="{{radioName}}">
+            <button id=go type=button>Go</button>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                document.getElementById('b').checked=true; document.title='clicked';
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var button = controller.Page(tab.Id)!.FormControls.Single(control => control.Kind == "inert").Rect!;
+
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "clicked" || tab.Error is not null);
+
+        Assert.Null(tab.Error);
+        Assert.False(controller.FormControlChecked(tab.Id, 0));
+        Assert.True(controller.FormControlChecked(tab.Id, 1));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedClickAfterStateMutationKeepsPublishedFrameAndShellEdit(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title><style>*{margin:0} input,button{display:block;height:20px}</style>
+            <input id=field value=initial><button id=go type=button>Go</button>
+            <script>document.getElementById('go').addEventListener('click',()=>{
+                document.getElementById('field').value='partial'; throw Error('failed after state write');
+            });</script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        Assert.True(controller.FocusControl(tab.Id, 0));
+        controller.SelectAllFormControl(tab.Id);
+        controller.InsertFormText(tab.Id, "browser-edit");
+        var oldPage = controller.Page(tab.Id);
+        var button = oldPage!.FormControls.Single(control => control.Kind == "inert").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Error is not null);
+        Assert.Equal("Start", controller.Page(tab.Id)!.Title);
+        Assert.Equal("browser-edit", controller.FormControlValue(tab.Id, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ReorderedCheckablesKeepCheckedAndUncheckedOverrides(bool process)
     {
         var source = new ControllerTests.Source();

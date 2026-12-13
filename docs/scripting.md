@@ -355,7 +355,20 @@ Canceled or uncanceled events never submit, reset, navigate, or serialize the
 button. Script-disabled pages dispatch nothing. No `onclick`, PointerEvent,
 keyboard event synthesis, or submit/reset click behavior is implied.
 Submit/reset event defaults and live script-visible browser-edited form values
-remain deferred with the [form event/state work](../plans/html-dom-deferred.md).
+are partially implemented for this trusted click path only. Before dispatch,
+the browser hydrates renderer-local `.value` for text/search/tel/url/password
+inputs and textarea, `.checked` for checkbox/radio, and ordered option
+selectedness for select controls. Text inputs strip CR/LF and textarea setters
+normalize line endings to LF; email and other input-type value sanitizers remain
+unsupported. Select tracking retains local option identity/order, preserving
+duplicate values. A successful click returns bounded state deltas by `ControlId`;
+after repaint, stale/incompatible entries are dropped and the compatible batch
+is applied atomically (the affected radio group is dropped when its membership
+changes). Failed dispatch/validation leaves the last published frame and
+browser-owned edits intact. No attributes or MutationRecords are synthesized.
+This does not add submit/reset click dispatch, input/change events, requestSubmit,
+script submission, or activation defaults; see the
+[HDF-013 deferred register](../plans/html-dom-deferred.md).
 
 ## Focused-link click dispatch (pass 6)
 

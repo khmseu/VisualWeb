@@ -34,6 +34,7 @@ public sealed class StaticPageRenderer : IPageRenderer
             new((IEqualityComparer<DomElement>)ReferenceEqualityComparer.Instance);
         public Dictionary<int, DomElement> FocusTargets { get; } = [];
         public FormControlIdentities ControlIds { get; } = new();
+        public IReadOnlyList<PageFormControl> FormControls { get; set; } = [];
         public int PageEvents { get; set; }
         public string? Failure { get; private set; }
         public int FocusTargetId(DomElement element)
@@ -271,6 +272,9 @@ public sealed class StaticPageRenderer : IPageRenderer
     public Task<bool> DispatchLinkTargetEventAsync(Guid documentId, int focusTargetId, PageLinkEventType eventType,
         CancellationToken cancellationToken) =>
         Task.FromResult(DispatchLinkTargetEvent(documentId, focusTargetId, eventType, cancellationToken));
+    public Task<PageFormControlEventResult> DispatchButtonClickAsync(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
+        Task.FromResult(DispatchButtonClickWithState(documentId, focusTargetId, states, cancellationToken));
     public Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken) =>
         Task.FromResult(DispatchButtonClick(documentId, focusTargetId, cancellationToken));
     public Task DispatchPageFocusEventAsync(Guid documentId, int focusTargetId, PageFocusEventType eventType,
@@ -332,6 +336,26 @@ public sealed class StaticPageRenderer : IPageRenderer
     /// and <see href="https://dom.spec.whatwg.org/#concept-event-dispatch">event dispatch</see>.</remarks>
     public bool DispatchButtonClick(Guid documentId, int focusTargetId, CancellationToken cancellationToken)
     {
+        var state = committed?.Source.DocumentId == documentId ? committed
+            : throw new PageNavigationException("Clicked document is not the committed retained document; reload explicitly.");
+        var defaults = state.FormControls.Select(control => control.Kind switch
+        {
+            "text" or "search" or "tel" or "url" or "password" or "textarea" =>
+                new PageFormControlState(control.ControlId, control.Kind, control.Value, null, null, null, false, null),
+            "checkbox" => new PageFormControlState(control.ControlId, control.Kind, null, control.Checked, null, null, false, null),
+            "radio" => new PageFormControlState(control.ControlId, control.Kind, null, control.Checked, null, null, false,
+                FormControlStateGroups.RadioGroup(control)),
+            "select" => new PageFormControlState(control.ControlId, control.Kind, null, null,
+                control.Options.Select(option => option.Selected).ToArray(),
+                control.Options.Select(option => option.Value).ToArray(), control.Multiple, null),
+            _ => null
+        }).Where(value => value is not null).Cast<PageFormControlState>().ToArray();
+        return DispatchButtonClickWithState(documentId, focusTargetId, defaults, cancellationToken).DefaultAllowed;
+    }
+
+    public PageFormControlEventResult DispatchButtonClickWithState(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken)
+    {
         ObjectDisposedException.ThrowIf(disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
         if (!executeInlineScripts) { throw new PageNavigationException("Page button events require the inline-script opt-in."); }
@@ -345,7 +369,67 @@ public sealed class StaticPageRenderer : IPageRenderer
             || !(target.LocalName == "button" && DomFormControls.ButtonType(target) == "button"
                 || target.LocalName == "input" && DomFormControls.InputType(target) == "button"))
         { throw new PageNavigationException("Clicked button no longer matches an enabled retained rendered button."); }
-        return DispatchLinkTargetEvent(state, host, target, PageLinkEventType.Click, cancellationToken);
+        var scriptStates = PrepareFormStates(state, states);
+        if (state.PageEvents >= MaxPageEventsPerDocument)
+        {
+            const string limit = "Per-document trusted page event limit exceeded; page script host invalidated. Reload explicitly.";
+            state.Fail(limit);
+            throw new ScriptLimitException(limit);
+        }
+        state.PageEvents++;
+        try
+        {
+            var result = host.DispatchTrustedClick(target, scriptStates, cancellationToken);
+            var deltas = result.Deltas.Select(delta => new PageFormControlState(
+                delta.ControlId, delta.Kind, delta.Value, delta.Checked, delta.SelectedOptions,
+                delta.OptionValues, delta.Multiple, delta.RadioGroup, delta.OptionOrderChanged)).ToArray();
+            try { RendererProtocol.ValidateFormControlStates(deltas); }
+            catch (IpcProtocolException exception)
+            { throw new PageNavigationException("Invalid renderer form-state delta: " + exception.Message); }
+            return new(result.DefaultAllowed, deltas);
+        }
+        catch (Exception exception)
+        {
+            state.Fail("Page script host invalidated by a failed button event; reload explicitly. " + exception.Message);
+            throw;
+        }
+    }
+
+    private static IReadOnlyList<ScriptFormControlState> PrepareFormStates(DocumentState state,
+        IReadOnlyList<PageFormControlState> states)
+    {
+        try { RendererProtocol.ValidateFormControlStates(states); }
+        catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
+        var expected = state.FormControls.Where(control => control.Kind is "text" or "search" or "tel" or "url"
+            or "password" or "textarea" or "checkbox" or "radio" or "select").ToArray();
+        if (states.Count != expected.Length)
+        { throw new PageNavigationException("Form-state snapshot does not match the latest rendered control set."); }
+        var byId = states.ToDictionary(entry => entry.ControlId);
+        var result = new List<ScriptFormControlState>(states.Count);
+        foreach (var control in expected)
+        {
+            if (!byId.TryGetValue(control.ControlId, out var entry)
+                || entry.Kind != control.Kind
+                || entry.RadioGroup != (control.Kind == "radio" ? FormControlStateGroups.RadioGroup(control) : null)
+                || entry.Multiple != (control.Kind == "select" && control.Multiple)
+                || (control.Kind == "select"
+                    ? entry.SelectedOptions?.Length != control.Options.Length
+                        || !entry.OptionValues!.SequenceEqual(control.Options.Select(option => option.Value))
+                    : entry.SelectedOptions is not null || entry.OptionValues is not null)
+                || !state.ControlIds.TryGetElement(control.ControlId, out var element) || element is null)
+            { throw new PageNavigationException("Form-state snapshot contains a stale or incompatible control identity."); }
+            if (control.Kind is "text" or "search" or "tel" or "url" or "password" or "textarea")
+            {
+                if (entry.Value is null) { throw new PageNavigationException("Form-state value is missing."); }
+            }
+            else if (entry.Value is not null) { throw new PageNavigationException("Unexpected form-state value."); }
+            var optionElements = control.Kind == "select"
+                ? element.Descendants().OfType<DomElement>().Where(option => option.LocalName == "option").ToArray()
+                : null;
+            result.Add(new(control.ControlId, element, control.Kind, entry.Value, entry.Checked,
+                entry.SelectedOptions, entry.OptionValues, control.Multiple, entry.RadioGroup, optionElements));
+        }
+        return result;
     }
     private static bool DispatchLinkTargetEvent(DocumentState state, V8ScriptHost host, DomElement target,
         PageLinkEventType eventType, CancellationToken cancellationToken)
@@ -452,6 +536,7 @@ public sealed class StaticPageRenderer : IPageRenderer
             clampedRootScrollX, clampedRootScroll);
         var (forms, controls) = PageForms.Collect(parsed.Document, styles, page.Url, controlGeometry, labelGeometry, links.Count,
             layout.ViewportWidth, layout.ViewportHeight, cancellationToken, state.FocusTargetId, state.ControlIds.Get, effectiveBaseUrl);
+        state.FormControls = controls;
         var title = executeInlineScripts ? parsed.Document.Title
             : parsed.Document.Descendants().OfType<DomElement>().FirstOrDefault(e => e.LocalName == "title")?.TextContent;
         var status = $"Response {page.StatusCode}; HTML diagnostics: {parsed.Errors.Count}. " + string.Join(" ", page.Diagnostics);

@@ -22075,3 +22075,145 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
   [HTML/DOM cache registry](../specs/manifest.json);
   [HTML cache](../specs/cache/html.html);
   [DOM cache](../specs/cache/dom.html).
+
+### KP-780 - HDF-013 State-Bridge genehmigt; stale-delta-Policy offen
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Nutzerangabe/Beschluss: Der Nutzer hat den vierteiligen Vorschlag aus KP-779
+  einschliesslich State-Bridge-Umfang genehmigt: `value`, `checked` und
+  Select-Auswahl. Diese Genehmigung entscheidet nicht automatisch die dort
+  offengelassenen Konflikt-/Stale-Regeln.
+- Belegt: Implementierung wurde fuer Schritt 1 begonnen. Der Implementierer
+  fuegte einen Local-/Prozess-Regressionstest fuer `value`-/`checked`-
+  Hydrierung und Script-Deltas hinzu; dessen Ausgangsfehler (beide Modi:
+  Werte sind derzeit `undefined`) wurde laut Agent in beiden Modi reproduziert.
+  Es wurde noch kein Produktivcode implementiert. Aenderung liegt lokal und
+  uncommitted in `tests/VisualWeb.Browser.Tests/ButtonClickEventTests.cs`.
+- Offen: Wenn ein Control waehrend eines vertrauenswuerdigen Events entfernt,
+  ersetzt oder inkompatibel veraendert wird, soll der Browser seine State-
+  Delta verwerfen oder die gesamte Event-Transaktion fehlschlagen lassen?
+- Vorschlag: stale/inkompatible Delta nicht anwenden (bei geaenderter Radio-
+  Gruppe die Gruppe als Ganzes verwerfen); alle noch gueltigen Deltas erst nach
+  kompletter Validierung atomar anwenden. Dadurch werden entfernte Nodes nicht
+  wieder in Browser-State aufgenommen, und eine gueltige Handler-Ausfuehrung
+  wird nicht nur wegen eines stale Controls verworfen. Malformed/ueber-limit
+  Delta-Sets bleiben davon getrennte Fehler.
+- Nebenwirkung bereinigt: Der Implementierer fuehrte beim Cache-Refresh eine
+  unnoetige Aktualisierung des `css-text-decoration-4` Manifest-Eintrags aus;
+  diese nicht zum Scope gehoerende Zeitstempel-/Validator-Aenderung wurde
+  zurueckgenommen.
+- Quelle: Nutzerfreigabe in der aktuellen Unterhaltung; Implementiererbericht
+  nach Source-/Test-Pruefung; Arbeitsbaumdiff.
+
+### KP-781 - HDF-013 Increment 1 implementiert; stale-delta-Regel freigegeben
+
+- Dokumentiert am: 2026-12-12, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Nutzerbeschluss: stale/inkompatible Deltas werden verworfen. Bei geaenderter
+  Radio-Gruppenmitgliedschaft wird die ganze betroffene Gruppe verworfen;
+  verbleibende Deltas werden erst nach kompletter Validierung atomar angewandt.
+  Malformed/ueber-limit Delta-Sets bleiben Transaktionsfehler.
+- Umgesetzt: IPC v54 traegt data-only `ControlId`-gebundene Control-State-
+  Snapshots vor einem bereits unterstuetzten trusted `type=button`-Click sowie
+  validierte Deltas nach erfolgreichem Dispatch. Renderer-lokale DOM/V8- und
+  Optionsidentitaeten bleiben im Renderer. Unterstuetzt werden
+  `value` fuer text/search/tel/url/password/textarea, `checked` fuer
+  checkbox/radio sowie geordnete Select-Optionsauswahl inkl. doppelter Werte.
+  Textwerte strippen CR/LF, Textarea normalisiert Zeilenenden auf LF. Es werden
+  keine Attribute/MutationRecords synthetisiert.
+- Begrenzung/offen: Bestehende Grenzen gelten weiter (4.096
+  Kontrollidentitaeten pro Dokument, 1.024 Controls und Optionen pro Frame,
+  8.192 UTF-16-Code-Units pro Feld und 1 MiB aggregiertes State-JSON).
+  Email/weitere Input-Sanitizer und vollstaendige Setter-/Dirty-/Default-
+  Semantik bleiben ausserhalb dieser bewusst engen Facade. Reset, Submit,
+  input/change-Events, requestSubmit, Script-Submission und Aktivierungsdefaults
+  wurden nicht implementiert.
+- Fehlerverhalten: Fehlgeschlagene Dispatches/Deltavalidierung publizieren keine
+  Teil-Deltas und ersetzen den letzten Frame nicht; die bestehende
+  Failure-Latching-Regel bleibt aktiv. Lokaler und Prozessrenderer nutzen den
+  gleichen Contract.
+- Verifikation: fokussierte Browser-State-Bridge-Tests 14/14; voller
+  VisualWeb.Browser.Tests-Satz 1.551/1.551; Ipc.Tests 205/205;
+  Engine.Scripting.Tests 608/608. Geprueft wurden Local-/Prozess-Paritaet,
+  Hydrierung/Deltas, Select-Duplikate/Reorder, Sanitizer, stale/entfernte
+  Controls, dynamische Radio-Gruppenmitgliedschaft, Eventfehler und
+  Protokollgrenzen.
+- Dokumentation: Renderer-/IPC-/Scripting-/Browser-Guides und HDF-013-
+  Deferred-Register aktualisiert; Kontext-Wissensstand verweist auf diesen
+  Eintrag. Uncommitted; keine spaeteren HDF-013-Inkremente begonnen.
+- Quellen: Nutzerfreigaben in der aktuellen Unterhaltung; Implementierungs-
+  und Testbericht, Quellcode, Testausgaben und Arbeitsbaumdiff;
+  [HDF-013](../plans/html-dom-deferred.md);
+  [Protocol v54](../docs/renderer-processes.md#private-stream-protocol-v54).
+
+### KP-782 - HDF-013 same-document click state reconciliation
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Review-Fund: Ein erfolgreicher same-document Button-Klick muss den vorigen
+  Browser-Control-State fuer kompatible Controls vor dem Anwenden der
+  Script-Deltas abgleichen; andernfalls kann ein repaint unberuehrte
+  Browser-Edits loeschen.
+- Korrektur: `ReconcileControls` erhaelt den vorherigen Page-Snapshot explizit
+  fuer same-document Resize- oder Button-Click-Operationen. Die bestehenden
+  Kompatibilitaetsregeln bewahren unveraenderte Text-, Checkable- und
+  Select-Zustaende; erst danach werden die validierten Script-Deltas
+  angewandt.
+- Tests: Local-/Process-Regression prueft unberuehrte Text-/Checkable-/Select-
+  Edits bei gleichzeitigem Hinzufuegen eines Controls im Click-Listener, wodurch
+  die Control-Liste fuer den Repaint geaendert wird. Ein zweiter Test prueft,
+  dass eine Select-Delta fuer geordnete Optionsauswahl mit doppelten Werten als
+  vollstaendige Auswahl angewandt wird. Beide Tests laufen in beiden Modi.
+- Verifikation: fokussierte Browser-Tests 14/14; IPC.Tests 205/205;
+  Engine.Scripting.Tests 608/608; `git diff --check` sauber und Problems-Check
+  ohne Fehler. Kein Full Browser-Suite-Lauf nach dieser Review-Aenderung.
+- Scope bleibt HDF-013 Increment 1; keine Reset-/Submit-/input/change- oder
+  Aktivierungsdefault-Arbeit.
+- Quelle: Code-Review-Fund und Nutzeranweisung vom 2026-12-13;
+  Implementierung, fokussierte Testausgaben und Arbeitsbaumdiff.
+
+### KP-783 - HDF-013 form-delta preflight before commit
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Review-Fund: Radio-checkedness inconsistency validation previously ran inside
+  delta application, after `CommitDocument` and `ReconcileControls`; malformed
+  results could therefore alter browser-owned state before rejection.
+- Korrektur: After a successful repaint result is available, source/shape
+  validation, stale/incompatible filtering, compatible radio-group membership
+  checks, and final checkedness consistency now build a side-effect-free delta
+  plan before `CommitDocument` or browser reconciliation. Only the preflighted
+  plan is applied after commit/reconciliation. Radio groups with zero or one
+  checked members are accepted; stale groups are excluded before the
+  consistency check.
+- Regression: Local/process test makes a radio checked outside its original
+  group, restores group membership, and inserts a control before the prior
+  controls. The resulting malformed two-checked delta must fail without
+  publishing the candidate frame or losing the prior edited text/check state.
+- Verification: focused Browser click-state tests 20/20, including stale
+  radio-group discard and malformed-delta atomicity; Ipc.Tests 205/205;
+  Engine.Scripting.Tests 608/608. `dotnet format whitespace` verification,
+  `git diff --check`, and the Problems check passed.
+- Scope remains HDF-013 increment 1; no later event/default increments.
+- Source: Review finding and user instruction dated 2026-12-13; implementation,
+  test output and working-tree diff.
+
+### KP-784 - HDF-013 bounded radio-group metadata
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin; genaue Uhrzeit nicht erfasst.
+- Review-Fund: Die Klartext-Kodierung von Radio-Gruppen fuegte Formindex,
+  Trennzeichen, Namenslaenge und Singleton-ControlId zum kompletten Namen
+  hinzu. Ein gueltiger Name mit 8.192 UTF-16-Code-Units ueberschritt dadurch
+  selbst das Feldlimit.
+- Korrektur: `RadioGroup` ist jetzt ein fester SHA-256-Hex-Digest aus dem
+  Formindex, der vollstaendigen UTF-16-Code-Unit-Sequenz und bei namenlosen
+  Radios der ControlId. Der Eingabename wird vollstaendig und ohne
+  Trunkierung einbezogen; identische Gruppen bleiben stabil/kompatibel, der
+  ausgegebene Schluessel ist 64 Zeichen lang und damit innerhalb des bestehenden
+  Protokoll-Limits.
+- Boundary-Tests: Maximum-lange Radio-Namen werden im Local-/Prozessrenderer
+  durch einen Button-Click mit State-Bridge akzeptiert. IPC akzeptiert ein
+  RadioGroup-Feld genau am Maximum und verwirft ein Feld darueber.
+- Verifikation: fokussierte Browser-Tests 22/22; Ipc.Tests 205/205;
+  Engine.Scripting.Tests 608/608. `dotnet format whitespace`-Verifikation,
+  `git diff --check` und Problems-Check bestanden.
+- Scope bleibt HDF-013 Increment 1; keine spaeteren Events/Defaults.
+- Quelle: Review-Fund und Nutzeranweisung vom 2026-12-13; Quellcode,
+  fokussierte Testausgaben und Arbeitsbaumdiff.

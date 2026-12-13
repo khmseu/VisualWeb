@@ -852,16 +852,35 @@ implementiert, getestet und committed. Siehe [KP-775](./Kontextprotokoll.md#kp-7
 [KP-777](./Kontextprotokoll.md#kp-777---select-zustand-konservativ-abgeglichen).
 Select-Abgleich wurde als `c4796fd1` committed/gepusht; Branch war danach
 sauber und synchron (0/0). Fuer diesen Commit wurde kein CI-Ergebnis geprueft.
-Der naechste HDF-013-Bereich ist die Spezifikation und anschliessende
-Umsetzung von script-sichtbarem Control-State sowie Aktivierungsereignissen/
-Defaults; Event-Reihenfolge und Cancellation-Details sind noch offen.
-Naechster Vorschlag nach Aufwand: (1) begrenzter data-only State-Bridge-Vertrag
-fuer `value`, `checked` und Select-Auswahl samt validierten Deltas; (2) Reset-
-Aktivierung/Default; (3) `input`/`change` bei Shell-Edits; (4) Submit-
-Aktivierung/Default vor der bestehenden GET-Navigation. Setter-/Dirty-
-Semantik, Commit-Punkte, stale-control- und Validierungsregeln sind noch
-offen und muessen bestaetigt werden. Siehe
-[KP-779](./Kontextprotokoll.md#kp-779---hdf-013-live-state-und-event-folge-vorgeschlagen).
+HDF-013 Schritt 1 (bounded renderer-local form-state Bridge vor bestaetigtem
+trusted `type=button`-Click) ist umgesetzt: `value` fuer text/search/tel/url/
+password/textarea, `checked` fuer checkbox/radio sowie Select-Auswahl mit
+geordneter Optionsidentitaet werden per `ControlId` hydriert und als
+data-only Deltas zurueckgegeben. Entfernte/inkompatible Deltas werden
+verworfen; bei geaenderter Radio-Gruppenmitgliedschaft wird die ganze Gruppe
+verworfen; die verbleibenden Deltas werden nach vollstaendiger Validierung
+atomar nach erfolgreichem Repaint angewandt. Malformed/ueber-limit Sets bleiben
+Transaktionsfehler. Keine synthetischen Attribute/MutationRecords.
+Bei same-document Button-Klicks wird der vorige Browser-Control-State vor den
+Script-Deltas fuer kompatible Controls abgeglichen; lokale/process Regressionen
+decken unberuehrte Text-/Checkable-/Select-Zustaende und geordnete
+Duplikat-Optionsdeltas ab. Nach erfolgreichem repaint werden stale Entries
+zunaechst ausgefiltert; die komplette kompatible Delta-Batch inklusive
+Radio-Gruppen-Konsistenz wird vor Commit/Reconciliation preflighted. Fehler
+publizieren weder einen neuen Frame noch Teil-State.
+Email-/sonstige Input-Sanitizer sowie Reset/Submit, input/change-Events,
+requestSubmit, Script-Submission und Aktivierungsdefaults bleiben vertagt.
+IPC v54 fuehrt nur data-only Zustandsfelder; bestehende Control-, Option-,
+String- und aggregierte JSON-Grenzen gelten weiter. Radio-Gruppenidentitaeten
+werden aus Formindex, vollstaendigem UTF-16-Namen und ggf. Singleton-ControlId
+ohne Trunkierung in einen festen 64-Hex-Zeichen-SHA256-Key abgebildet; damit
+bleibt ein erlaubter 8.192-Code-Unit-Name innerhalb des Metadatenlimits.
+Siehe
+[KP-779](./Kontextprotokoll.md#kp-779---hdf-013-live-state-und-event-folge-vorgeschlagen),
+[KP-780](./Kontextprotokoll.md#kp-780---hdf-013-state-bridge-genehmigt-stale-delta-policy-offen)
+und [KP-781](./Kontextprotokoll.md#kp-781---hdf-013-increment-1-implementiert);
+Review-Nachbesserungen: [KP-782](./Kontextprotokoll.md#kp-782---hdf-013-same-document-click-state-reconciliation)
+bis [KP-784](./Kontextprotokoll.md#kp-784---hdf-013-bounded-radio-group-metadata).
 Research und anschliessender Beschluss (KP-747/KP-748): ausschliesslich `frame` als HTML-Fragment-
 Parsingkontext freigeben. Der explizite Parserblock fuer diesen Namen ist
 entfernt; vorhandene Kontextdefaults Data/InBody werden wiederverwendet.

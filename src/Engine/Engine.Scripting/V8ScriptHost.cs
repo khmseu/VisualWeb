@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Microsoft.ClearScript;
 using Microsoft.ClearScript.JavaScript;
 using Microsoft.ClearScript.V8;
@@ -39,6 +40,8 @@ public sealed class V8ScriptHost : IDisposable
     private readonly ScriptObject? wrapNode;
     private readonly ScriptObject? traversalFilterInvoker;
     private readonly ScriptObject? nativeMutation;
+    private readonly ScriptObject? formStateHydrator;
+    private readonly ScriptObject? formStateReader;
     private CancellationToken taskCancellation;
     private bool taskActive;
     private bool nativeActionActive;
@@ -140,6 +143,10 @@ public sealed class V8ScriptHost : IDisposable
                     ?? throw new InvalidOperationException("DOM bootstrap did not return its private traversal filter callback.");
                 nativeMutation = wrapNode.GetProperty("nativeMutation") as ScriptObject
                     ?? throw new InvalidOperationException("DOM bootstrap did not return its private native mutation controller.");
+                formStateHydrator = wrapNode.GetProperty("hydrateFormControlState") as ScriptObject
+                    ?? throw new InvalidOperationException("DOM bootstrap did not return its private form-state hydrator.");
+                formStateReader = wrapNode.GetProperty("readFormControlDeltas") as ScriptObject
+                    ?? throw new InvalidOperationException("DOM bootstrap did not return its private form-state reader.");
                 dom.SetTraversalFilterInvoker((filterKey, nodeIdentity) =>
                 {
                     var result = traversalFilterInvoker.InvokeAsFunction(filterKey, nodeIdentity);
@@ -150,7 +157,7 @@ public sealed class V8ScriptHost : IDisposable
             }
             if (enableDocumentLifecycle) { moduleCompletion = (ScriptObject)engine.Evaluate(ModuleEvaluationBindings.Bootstrap); }
         }
-        catch { moduleCompletion?.Dispose(); nativeMutation?.Dispose(); traversalFilterInvoker?.Dispose(); wrapNode?.Dispose(); urls.Dispose(); dom?.Dispose(); engine.Dispose(); throw; }
+        catch { moduleCompletion?.Dispose(); formStateReader?.Dispose(); formStateHydrator?.Dispose(); nativeMutation?.Dispose(); traversalFilterInvoker?.Dispose(); wrapNode?.Dispose(); urls.Dispose(); dom?.Dispose(); engine.Dispose(); throw; }
     }
 
     /// <summary>Run a trusted managed DOM action, publishing observer notifications only after it returns.</summary>
@@ -461,6 +468,65 @@ public sealed class V8ScriptHost : IDisposable
     public bool DispatchTrustedClick(DomElement target, CancellationToken cancellationToken = default) =>
         DispatchTrustedLinkEvent(target, "click", cancellationToken);
 
+    /// <summary>Hydrate browser-owned state, dispatch one trusted click and collect changed primitive state.</summary>
+    /// <remarks>Hydration, event listeners, microtasks and delta serialization share the existing event deadline.
+    /// Renderer-local DOM objects are used only inside this renderer and never cross IPC.</remarks>
+    public ScriptFormControlEventResult DispatchTrustedClick(DomElement target,
+        IReadOnlyList<ScriptFormControlState> states, CancellationToken cancellationToken = default)
+    {
+        CheckUsable();
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(states);
+        if (!documentLifecycle || !initialDocumentExecuted)
+        { throw new InvalidOperationException("Trusted clicks require a completed initial document lifecycle."); }
+        dom!.CheckTarget(target);
+        dom.HydrateSelectStates(states);
+        if (states.Count > 1024) { throw new ScriptLimitException("Form-state control count limit exceeded."); }
+        var ids = new HashSet<int>();
+        var payload = JsonSerializer.Serialize(states.Select(state =>
+        {
+            if (state.ControlId is < 1 or > 4096 || !ids.Add(state.ControlId))
+            { throw new ScriptLimitException("Invalid or duplicate form-state control identity."); }
+            var handle = dom.TargetIdentity(state.Element);
+            return new
+            {
+                id = state.ControlId,
+                handle,
+                state.Kind,
+                state.Value,
+                state.Checked,
+                selectedOptions = state.SelectedOptions,
+                state.OptionValues,
+                state.Multiple,
+                state.RadioGroup
+            };
+        }));
+        try
+        {
+            return Run(() =>
+            {
+                var hydrated = formStateHydrator!.InvokeAsFunction(payload);
+                if (hydrated is not int count || count != states.Count)
+                { throw new InvalidOperationException("Private form-state hydration returned an invalid result."); }
+                using var receiver = wrapNode!.InvokeAsFunction(dom.TargetIdentity(target)) as ScriptObject
+                    ?? throw new InvalidOperationException("Private DOM wrapper lookup failed.");
+                var status = events!.InvokeAsFunction("click", receiver);
+                CheckEvents("checkpoint");
+                CheckMicrotasks("checkpoint");
+                if (status is not int code || code is not (0 or 3))
+                { throw new InvalidOperationException("Private click dispatch returned an invalid status."); }
+                var result = formStateReader!.InvokeAsFunction();
+                if (result is not string json)
+                { throw new InvalidOperationException("Private form-state reader returned a non-primitive result."); }
+                var deltas = JsonSerializer.Deserialize<ScriptFormControlStateDelta[]>(json,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                    ?? throw new InvalidOperationException("Private form-state reader returned invalid JSON.");
+                return new ScriptFormControlEventResult(code == 0, deltas.Concat(dom.ReadSelectStateDeltas()).ToArray());
+            }, cancellationToken);
+        }
+        catch { poisoned = true; throw; }
+    }
+
     /// <summary>Dispatch one trusted, bubbling, cancelable plain <c>auxclick</c> Event at a bound-document element.</summary>
     /// <remarks>Spec: pointerevents4; <see href="https://www.w3.org/TR/pointerevents4/#click-auxclick-and-contextmenu">click and auxclick events</see>.
     /// This bounded hook does not implement PointerEvent or pointer metadata.</remarks>
@@ -737,7 +803,15 @@ public sealed class V8ScriptHost : IDisposable
                             finally
                             {
                                 try { traversalFilterInvoker?.Dispose(); }
-                                finally { wrapNode?.Dispose(); }
+                                finally
+                                {
+                                    try { formStateReader?.Dispose(); }
+                                    finally
+                                    {
+                                        try { formStateHydrator?.Dispose(); }
+                                        finally { wrapNode?.Dispose(); }
+                                    }
+                                }
                             }
                         }
                     }

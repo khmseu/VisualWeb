@@ -280,6 +280,7 @@ public sealed class ProcessPageRenderer : IPageRenderer
     private readonly object sync = new();
     private Connection? connection;
     private bool disposed;
+    private BrowserPage? lastPage;
     private long nextId;
     private readonly bool requireSandbox;
     private readonly bool executeInlineScripts;
@@ -367,8 +368,10 @@ public sealed class ProcessPageRenderer : IPageRenderer
         };
         RendererProtocol.Validate(request, 0);
         var expected = RendererProtocol.Dimensions(viewport.Width, viewport.Height, viewport.Scale);
-        return await ExchangeAsync(request, drain: reuseDocument, cancellationToken,
+        var rendered = await ExchangeAsync(request, drain: reuseDocument, cancellationToken,
             packet => ReadFrame(packet, viewport, expected.Width, expected.Height), scriptLoader, page.DocumentId).ConfigureAwait(false);
+        lock (sync) { lastPage = rendered; }
+        return rendered;
     }
     public async Task<BrowserPage> RevealFragmentAsync(LoadedPage page, string fragment, PageViewport viewport,
         CancellationToken cancellationToken)
@@ -465,6 +468,7 @@ public sealed class ProcessPageRenderer : IPageRenderer
         try { RendererProtocol.Validate(request, 0); }
         catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
         return await ExchangeAsync(request, drain: true, cancellationToken, packet => packet.Message.Kind == "click-result"
+            && packet.Message.FormStateDeltas is { Length: 0 }
             ? packet.Message.DefaultPrevented is false
             : throw new IpcProtocolException("Renderer click reply has the wrong kind.")).ConfigureAwait(false);
     }
@@ -496,10 +500,12 @@ public sealed class ProcessPageRenderer : IPageRenderer
         try { RendererProtocol.Validate(request, 0); }
         catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
         return await ExchangeAsync(request, drain: true, cancellationToken, packet => packet.Message.Kind == "click-result"
+            && packet.Message.FormStateDeltas is { Length: 0 }
             ? packet.Message.DefaultPrevented is false
             : throw new IpcProtocolException("Renderer click reply has the wrong kind.")).ConfigureAwait(false);
     }
-    public async Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken)
+    public async Task<PageFormControlEventResult> DispatchButtonClickAsync(Guid documentId, int focusTargetId,
+        IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken)
     {
         lock (sync)
         {
@@ -515,13 +521,36 @@ public sealed class ProcessPageRenderer : IPageRenderer
             DocumentId = documentId,
             ExecuteInlineScripts = true,
             FocusTargetId = focusTargetId,
-            LinkEventType = "button-click"
+            LinkEventType = "button-click",
+            FormControlStates = states.ToArray()
         };
         try { RendererProtocol.Validate(request, 0); }
         catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
         return await ExchangeAsync(request, drain: true, cancellationToken, packet => packet.Message.Kind == "click-result"
-            ? packet.Message.DefaultPrevented is false
+            ? new PageFormControlEventResult(packet.Message.DefaultPrevented is false,
+                packet.Message.FormStateDeltas ?? [])
             : throw new IpcProtocolException("Renderer click reply has the wrong kind.")).ConfigureAwait(false);
+    }
+
+    public async Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId,
+        CancellationToken cancellationToken)
+    {
+        BrowserPage page;
+        lock (sync) { page = lastPage ?? throw new PageNavigationException("No renderer form snapshot is available."); }
+        var states = page.FormControls.Select(control => control.Kind switch
+        {
+            "text" or "search" or "tel" or "url" or "password" or "textarea" =>
+                new PageFormControlState(control.ControlId, control.Kind, control.Value, null, null, null, false, null),
+            "checkbox" => new PageFormControlState(control.ControlId, control.Kind, null, control.Checked, null, null, false, null),
+            "radio" => new PageFormControlState(control.ControlId, control.Kind, null, control.Checked, null, null, false,
+                FormControlStateGroups.RadioGroup(control)),
+            "select" => new PageFormControlState(control.ControlId, control.Kind, null, null,
+                control.Options.Select(option => option.Selected).ToArray(),
+                control.Options.Select(option => option.Value).ToArray(), control.Multiple, null),
+            _ => null
+        }).Where(state => state is not null).Cast<PageFormControlState>().ToArray();
+        return (await DispatchButtonClickAsync(documentId, focusTargetId, states, cancellationToken).ConfigureAwait(false))
+            .DefaultAllowed;
     }
     /// <summary>Send a data-only trusted focus/blur request to the worker owning the committed document.</summary>
     public async Task DispatchPageFocusEventAsync(Guid documentId, int focusTargetId, PageFocusEventType eventType,

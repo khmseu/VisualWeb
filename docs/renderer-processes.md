@@ -82,7 +82,7 @@ explicit development opt-outs. Controls and page support are unchanged; see the
 The worker's main thread performs native rendering and font disposal.
 Browser-side chrome remains a separate main-thread native owner.
 
-## Private stream protocol v53
+## Private stream protocol v54
 
 Each tab has its own inherited stdin/stdout pipe pair. There is no public
 socket, shared multiplexed channel or page-selected endpoint. Stdout carries
@@ -220,6 +220,18 @@ lifetime. Hidden, disabled and offscreen controls also have IDs. Exhausting the
 from focus targets and do not enable browser-value reconciliation. A fresh parse
 cannot reuse a currently retained document GUID; retained repaints must reuse the
 existing document.
+
+Version 54 adds a data-only form-state snapshot to trusted `button-click`
+requests and bounded state deltas to successful `click-result` replies. State is
+keyed by `ControlId`; it contains only supported value, checkedness, and ordered
+select option selectedness/value data. The renderer hydrates its own script
+facades before dispatch and returns state only after successful dispatch. No DOM,
+V8, or option identity crosses IPC. Both request and delta arrays are limited to
+1,024 entries, 8,192 UTF-16 code units per string, 1,024 options per control,
+and 1 MiB serialized JSON. Browser reconciliation discards stale/incompatible
+entries (the whole affected radio group if membership changes) and atomically
+applies only the completely validated compatible batch after repaint. Malformed
+or over-limit batches fail the event transaction.
 
 Forms require `OpenInNewTab` and nullable `TargetError`, separate from other form
 errors so a selected submitter can override the form/base target. Controls require

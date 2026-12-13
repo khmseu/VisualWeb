@@ -158,16 +158,22 @@ try
                     if (scriptedRenderer is null || !scriptedRenderer.HasDocument(request.DocumentId))
                     { throw new PageNavigationException("Retained document was lost; reload explicitly rather than rerunning scripts."); }
                     scriptedRenderer.CommitDocument(request.DocumentId);
-                    var allowed = request.LinkEventType == "button-click"
-                        ? scriptedRenderer.DispatchButtonClick(request.DocumentId, request.FocusTargetId, CancellationToken.None)
-                        : request.FocusTargetId > 0
-                            ? scriptedRenderer.DispatchLinkTargetEvent(request.DocumentId, request.FocusTargetId,
-                                request.LinkEventType == "click" ? PageLinkEventType.Click : PageLinkEventType.AuxClick,
-                                CancellationToken.None)
-                            : scriptedRenderer.DispatchLinkEvent(request.DocumentId, request.LinkIndex, request.Url!,
-                                request.LinkEventType == "click" ? PageLinkEventType.Click : PageLinkEventType.AuxClick,
-                                CancellationToken.None);
-                    channel.WriteAsync(new() { Kind = "click-result", Id = request.Id, DefaultPrevented = !allowed }).GetAwaiter().GetResult();
+                    var result = request.LinkEventType == "button-click"
+                        ? scriptedRenderer.DispatchButtonClickWithState(request.DocumentId, request.FocusTargetId,
+                            request.FormControlStates!, CancellationToken.None)
+                        : new PageFormControlEventResult(
+                            request.FocusTargetId > 0
+                                ? scriptedRenderer.DispatchLinkTargetEvent(request.DocumentId, request.FocusTargetId,
+                                    request.LinkEventType == "click" ? PageLinkEventType.Click : PageLinkEventType.AuxClick,
+                                    CancellationToken.None)
+                                : scriptedRenderer.DispatchLinkEvent(request.DocumentId, request.LinkIndex, request.Url!,
+                                    request.LinkEventType == "click" ? PageLinkEventType.Click : PageLinkEventType.AuxClick,
+                                    CancellationToken.None), []);
+                    channel.WriteAsync(new()
+                    {
+                        Kind = "click-result", Id = request.Id, DefaultPrevented = !result.DefaultAllowed,
+                        FormStateDeltas = result.Deltas.ToArray()
+                    }).GetAwaiter().GetResult();
                 }
                 catch (Exception exception) when (StaticPageRenderer.IsRenderFailure(exception))
                 {
