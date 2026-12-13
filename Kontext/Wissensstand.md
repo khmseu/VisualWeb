@@ -16,6 +16,11 @@ gespeichert. Implementation ist noch nicht begonnen; die HTML-Standardquelle
 war im Checkout nicht vorhanden und der direkte Abruf scheiterte an DNS.
 Phase 1 muss die Quelle aktualisieren/bestaetigen und bei fehlender
 Normenverifikation stoppen. Siehe KP-790.
+Der vorgeschriebene SpecCache-Refresh wurde versucht; `html` und `dom`
+scheiterten mit DNS-/Netzwerkfehlern. Web-Suchergebnisse lieferten zwar
+allgemeine HTML-Standardauszuege, bestaetigten aber nicht die zwei konkreten
+Adoption-Agency-Pfade. Deshalb bleibt Phase 1 blockiert; es wurden weder Tests
+noch Parsercode begonnen. Siehe KP-791.
 
 ## Aktueller Wissensstand
 

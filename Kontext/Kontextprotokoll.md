@@ -22405,3 +22405,20 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
   Standardcache aktualisieren/bestaetigen; bei fehlender Verifikation stoppen.
   Nach jeder Atlas-Phase Summary, Reviewstatus und Commit-Nachricht vorlegen
   und Commit sowie ausdrueckliche Fortsetzung abwarten.
+
+### KP-791 - HDF-011 Phase 1 durch fehlende Standardquelle blockiert
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin.
+- Verifikation: `dotnet run --project tools/SpecCache -- specs/manifest.json`
+  wurde mit dem konfigurierten .NET SDK versucht. HTML- und DOM-Quellen
+  scheiterten ebenso wie die meisten anderen veralteten/fehlenden Quellen an
+  `Resource temporarily unavailable` bei DNS/HTTPS; einige Eintraege waren
+  bereits fresh. Der direkte WHATWG-Abruf war ebenfalls durch DNS blockiert.
+- Alternative Recherche: Web-Suchergebnisse enthielten allgemeine aktuelle
+  HTML-Standardauszuege zur Definition des Form-Pointers und zum Open-Elements-
+  Stack, aber keine hinreichend exakten normativen Schritte fuer die beiden
+  betroffenen Adoption-Agency-Zweige. Sie ersetzen daher nicht die in KP-790
+  verlangte Normenverifikation.
+- Ergebnis: Kein Test, Parsercode oder Supportverhalten geaendert. Phase 1
+  bleibt vor dem TDD-Schritt blockiert, bis die konkrete HTML-Standardquelle
+  verifiziert werden kann.
