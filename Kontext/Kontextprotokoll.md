@@ -22379,3 +22379,29 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
   diese Phase erstellt.
 - Artefakt: `plans/hdf-013-dirty-value-phase-3-complete.md`.
 - Vorgeschlagene Commit-Nachricht: `docs(forms): document dirty value support`.
+
+### KP-790 - Naechstes HDF-011-Inkrement genehmigt
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin.
+- Statusabgleich: Nach Commit `7f1af99 docs(kontext): record dirty value plan push`
+  war `main` sauber und mit `origin/main` synchron. Keine staged oder
+  uncommitted Dateien; der Atlas-Workflow wurde fortgesetzt.
+- Recherche: Der genehmigte
+  [HTML/DOM-Abschlussplan](../plans/html-dom-full-completion-plan.md) hat
+  HDF-011 Phase 1 (Parser-Recovery) weiterhin in Arbeit. `HtmlParser.cs`
+  wirft derzeit in zwei Adoption-Agency-Pfaden `UnsupportedHtmlException`,
+  wenn das Entfernen des aktiven Form-Pointer-Elements aus dem Open-Element-
+  Stack erforderlich waere; die Phase-1-Testliste nennt Adoption mit aktivem
+  Form-Pointer explizit. Der lokale HTML-Standardcache war im Arbeitscheckout
+  nicht vorhanden, und der direkte WHATWG-Abruf scheiterte an DNS.
+- Beschluss: Der Nutzer genehmigte einen dreiphasigen, begrenzten Plan:
+  no-furthest-block-Pfad, inner-loop-Stackentfernung und Integration/
+  Dokumentation/Review. Der Pointer soll als eigener Parserzustand erhalten
+  bleiben; konkrete normative Details muessen vor Implementation anhand einer
+  verifizierten HTML-Standardquelle bestaetigt werden.
+- Artefakt:
+  [adoption-form-pointer-plan.md](../plans/adoption-form-pointer-plan.md).
+- Gate: Plan gespeichert; Phase 1 nicht begonnen. Vor Implementation HTML
+  Standardcache aktualisieren/bestaetigen; bei fehlender Verifikation stoppen.
+  Nach jeder Atlas-Phase Summary, Reviewstatus und Commit-Nachricht vorlegen
+  und Commit sowie ausdrueckliche Fortsetzung abwarten.

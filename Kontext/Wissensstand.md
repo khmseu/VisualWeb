@@ -6,6 +6,17 @@
 - Bestaetigter Projektordner: `/bigdata/KAI/projects/VisualWeb`.
 - Dokumentationsdatum: 2026-11-24, Zeitzone Europe/Berlin (UTC+01:00).
 
+**Atlas-Fortsetzung (2026-12-13):** Der Arbeitsbaum war sauber und `main` mit
+`origin/main` synchron bei `7f1af99`. Der Nutzer genehmigte als naechsten
+begrenzten HDF-011-Schritt die zwei Adoption-Agency-Pfade, die das Entfernen
+des aktiven Form-Pointers aus dem Open-Element-Stack derzeit explizit
+ablehnen. Der Plan
+[adoption-form-pointer-plan.md](../plans/adoption-form-pointer-plan.md) ist
+gespeichert. Implementation ist noch nicht begonnen; die HTML-Standardquelle
+war im Checkout nicht vorhanden und der direkte Abruf scheiterte an DNS.
+Phase 1 muss die Quelle aktualisieren/bestaetigen und bei fehlender
+Normenverifikation stoppen. Siehe KP-790.
+
 ## Aktueller Wissensstand
 
 **Neue HTML/DOM-Abschlussplanung (2026-11-25; KP-635 bis KP-637):**
