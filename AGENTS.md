@@ -18,8 +18,9 @@
    tooling and Engine.Net/Html/Dom/Css/Text/Layout/Paint/Content are implemented;
    Core.Primitives remains a placeholder; Engine.Scripting has a bounded
    ClearScript/V8 host and live DOM foundation. PageRendering optionally executes
-   post-parse inline classics; browser page scripts are disabled by default.
-   IPC and VisualWeb.Renderer are implemented.
+   post-parse inline classics and import-free modules, plus bounded retained
+   page events; browser page scripts are disabled by default. IPC and
+   VisualWeb.Renderer are implemented.
    VisualWeb.Browser CLI requires supported confinement for per-tab process rendering
    by default; local/unsandboxed development requires explicit trusted-content opt-out;
    shared static rendering policy lives in VisualWeb.PageRendering.
@@ -36,6 +37,23 @@
 5. Check the [approved roadmap](plans/browser-foundation-plan.md) and
    [decisions](docs/adr/0001-browser-foundation.md). Do not implement later phases
    as part of unrelated work.
+
+## Copilot instructions and agent profiles
+
+- Read [repository Copilot instructions](.github/copilot-instructions.md) when
+  working in a Copilot environment.
+- The [agent profile index](.github/agents/README.md) describes the repository's
+  role-specific profiles and their provenance and environment limitations.
+  Consult a profile when invoking that agent: [Atlas](.github/agents/Atlas.agent.md),
+  [Prometheus](.github/agents/Prometheus.agent.md),
+  [Oracle](.github/agents/Oracle-subagent.agent.md),
+  [Explorer](.github/agents/Explorer-subagent.agent.md),
+  [Sisyphus](.github/agents/Sisyphus-subagent.agent.md),
+  [Code Review](.github/agents/Code-Review-subagent.agent.md), or
+  [Frontend Engineer](.github/agents/Frontend-Engineer-subagent.agent.md).
+- Agent profiles describe role-specific workflows for environments that support
+  them; their orchestration preferences are not additional repository-wide
+  requirements. Follow this guide and the applicable repository instructions.
 
 ## Conventions
 
@@ -181,6 +199,42 @@
   and caught-failure latching.
 - Do not add automatic input/load events, on* handlers, AbortSignal, or
   persistent listeners on resize.
+
+### HDF-013 — Form state and reset activation
+
+- Read the [deferred-feature register](plans/html-dom-deferred.md), [browser
+  shell guide](docs/browser-shell.md), [scripting guide](docs/scripting.md),
+  and [renderer process guide](docs/renderer-processes.md) before changing
+  form-state or activation behavior.
+- The bounded state bridge and reset activation are implemented through IPC
+  v55. For opted-in pages, browser-owned state is hydrated by stable per-document
+  `ControlId` before trusted type=button/reset clicks; only bounded primitive
+  deltas/identities cross IPC. DOM nodes, form-owner identities, V8 objects and
+  callbacks remain renderer-local.
+- Preserve the exact current script-visible subset: `value` for text/search/
+  tel/url/password/textarea, `checked` for checkbox/radio, and ordered select
+  selection including duplicate option values. Do not silently add types or
+  imply complete HTML value sanitization, dirty/default semantics or Web IDL.
+  State changes do not synthesize content-attribute mutations or
+  MutationRecords.
+- A reset activation dispatches trusted bubbling cancelable `click` first. If
+  allowed, dispatch trusted bubbling cancelable `reset` at the current
+  renderer-local form owner; cancellation suppresses the reset default. Click
+  and reset share the event task, deadline, DOM/listener/microtask budgets and
+  per-document event bound. Scriptless reset behavior remains unchanged.
+- Reset defaults use the bounded list of resettable `ControlId`s returned for
+  that form, not a new FormId contract. After repaint, apply defaults only to
+  still-present compatible controls; ignore stale/missing/replaced IDs. Preflight
+  complete returned lists before browser-state mutation or publication.
+- Preserve stale state-delta discard and atomicity: discard incompatible controls
+  and an entire radio group when its membership/identity is incompatible; validate
+  and preflight all remaining deltas before applying any. Malformed/over-limit
+  sets fail visibly and must not publish partial browser state or a new frame.
+- The next approved HDF-013 work is bounded shell-edit `input`/`change` events;
+  determine exact per-control change commit points before implementing them.
+  Submit events/defaults, `requestSubmit`, script submission, POST, FormData
+  and automatic `beforeinput`/general input events remain unsupported. Do not
+  implement later HDF-013 work as part of this slice.
 
 ### Phase 11h — Document readiness
 
