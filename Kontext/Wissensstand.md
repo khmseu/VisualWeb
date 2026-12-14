@@ -915,14 +915,15 @@ Engine.Layout 1.006 Tests bestanden; der frische Solution-Build bestand ohne
 Warnungen/Fehler, und Formatverifikation war sauber. Der vollstaendige
 Solution-Testlauf wurde nach etwa 16 Minuten wegen wiederholter Browser-
 Prozessrenderer-V8-Deadlines/Timeouts abgebrochen; er hat kein Gesamtergebnis,
-und diese Fehler wurden nicht gegen den Basiscommit verifiziert. Die Aenderungen
-sind mit `44e29f1e` nach `origin/main` gepusht. Die CI dieses Commits fand drei
-veraltete Engine.Scripting-Tests, die SVG/MathML-Kontextfragmente weiterhin als
-unsupported erwarteten; die angepassten Tests bestanden gezielt 3/3, und ein
-erneuter Solution-Build bestand ohne Warnungen/Fehler. Der Folgecommit fuer
-diese CI-Korrektur steht noch aus. Trunk meldete ausserdem vier Markdown-
-Lintbefunde in bestehenden HDF-013-Planen und ein Prettier-Problem in
-`specs/manifest.json`; diese Dateien waren nicht Teil des HDF-005-Commits.
+und diese Fehler wurden nicht gegen den Basiscommit verifiziert. Die Umsetzung
+und nachfolgende Skripttestkorrektur sind mit `44e29f1e` und `8011b72e` nach
+`origin/main` gepusht; Working Tree und Upstream sind sauber/synchron.
+Die finalen Linux x64/arm64 CI-Testjobs bestanden. Windows x64/arm64-Smokes
+und Testjobs bestanden nach einem erfolgreichen Rerun des Windows arm64-Jobs.
+CodeQL/Push-Workflow bestanden. Trunk blieb wegen vier MD041-Meldungen in
+HDF-013-Planen und Prettier in `specs/manifest.json` rot; diese Dateien liegen
+ausserhalb beider HDF-005-Commits. Die Dev-Environment-Prebuild-Workflow war
+beim letzten Statusabruf noch in Arbeit (KP-807).
 Ein begrenzter Folgeansatz und dessen offene Fragen stehen in
 [KP-771](./Kontextprotokoll.md#kp-771---hdf-013-identitaeten-gepusht-und-abgleich-vorgeschlagen).
 Die inkrementelle Reihenfolge fuer Phase 2 ist genehmigt; Detailregeln fuer

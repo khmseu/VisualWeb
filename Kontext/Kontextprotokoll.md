@@ -22802,3 +22802,27 @@ FullyQualifiedName~ButtonClickEventTests` ergab 159 bestanden, 12 fehlgeschlagen
   Commit geaendert.
 - **Offen:** Die beiden Testdatei-Aenderungen sind noch nicht committed oder
   gepusht; Folge-CI nach dieser Korrektur laeuft noch nicht.
+
+### KP-807 - HDF-005-CI und Push abgeschlossen
+
+- Dokumentiert am: 2026-12-14, Europe/Berlin. Quelle: Git `44e29f1e` und
+  `8011b72e`; GitHub Actions-Runs `49236661650`, `49236661878`,
+  `49236660336` und `49236660633`.
+- **Belegt:** `44e29f1e` implementiert den genehmigten bounded
+  Foreign-Content-Slice; `8011b72e` korrigiert die drei dadurch veralteten
+  Engine.Scripting-Testannahmen. Lokale fokussierte Regressionen bestanden
+  3/3, Solution-Build und Formatverifikation bestanden. Die Scripting-
+  Gesamtsuite wurde lokal nach mehr als sieben Minuten ohne Resultate beendet.
+- **Belegt:** Im finalen CI-Lauf bestanden Linux x64/arm64 Build-, Test-,
+  Browser- und Smoke-Jobs. Windows x64 bestand; Windows arm64 scheiterte
+  einmal an einem 30-Sekunden-Timeout bei
+  `ShellTests.CrossOriginFormWaitsForConfirmationWithoutRevealingQueryInAddressBar`,
+  bestand aber beim gezielten Job-Rerun vollstaendig. Push/CodeQL war
+  erfolgreich. Trunk blieb an MD041 in vier HDF-013-Planen und Prettier in
+  `specs/manifest.json` fehlerhaft; diese Dateien wurden von den HDF-005-
+  Commits nicht geaendert. Ein Basiscommit-Trunk-Fehlernachweis wurde nicht
+  erhoben.
+- **Belegt:** Beide HDF-005-Commits sind gepusht; lokaler Branch und
+  `origin/main` standen auf 0 ahead/behind, und der Working Tree war sauber.
+- **Offen:** Der Dev-Environment-Prebuild-Lauf `49236660633` war beim letzten
+  Statusabruf noch in Arbeit. Der lokale Volltestlauf hat kein Gesamtergebnis.
