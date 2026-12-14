@@ -6,6 +6,27 @@
 - Bestaetigter Projektordner: `/bigdata/KAI/projects/VisualWeb`.
 - Dokumentationsdatum: 2026-11-24, Zeitzone Europe/Berlin (UTC+01:00).
 
+**.NET-11-Versuch (2026-12-13; KP-792):** Auf Nutzerwunsch wird die
+Migration auf dem Branch `experiment/net11` erprobt, nicht auf `main`.
+SDK-Pin, Ziel-Frameworks, CI und Renderer-Pfade wurden angepasst.
+Ein isoliertes SDK 11.0.101 baute die Solution; der erste Testlauf zeigte
+sechs Base64-Regressionen durch strengere .NET-11-Padding-Bits. Die Korrektur
+erhaelt das bisherige Forgiving-Base64-Verhalten; alle 753 Netzwerktests
+bestehen danach. Abschliessender Build und Formatpruefung bestanden.
+Linux-x64-Confinement-, Ressourcen-, V8- und Multiprozess-Smoketests bestanden.
+Der volle Testlauf wurde nach mehreren Browser-Deadlinefehlern unter hoher Last
+abgebrochen; zwei betroffene Szenarien bestanden isoliert erneut. Vollstaendige
+Browser- und Windows-/ARM64-Pruefungen bleiben offen; keine plattformuebergreifende
+Freigabe. Das isolierte SDK ist nicht systemweit installiert.
+
+**Pull-Request-Auftrag (2026-12-14; KP-793):** Der Nutzer moechte den
+.NET-11-Versuch als Pull Request einreichen. Ein SDK 11.0.101 ist inzwischen
+auf dem aktuellen PATH verfuegbar. Der erneute Solution-Testlauf bestand bis
+einschliesslich 13 Nicht-Browser-Testprojekte, wurde nach Browser-V8-Deadline-
+Fehlern abgebrochen und ist nicht gruen. Bei isolierter Wiederholung bestanden
+zwei Varianten, eine Prozessvariante scheiterte erneut an der V8-Deadline.
+Ursache und plattformuebergreifende Validierung bleiben offen.
+
 **Atlas-Fortsetzung (2026-12-13):** Der Arbeitsbaum war sauber und `main` mit
 `origin/main` synchron bei `7f1af99`. Der Nutzer genehmigte als naechsten
 begrenzten HDF-011-Schritt die zwei Adoption-Agency-Pfade, die das Entfernen

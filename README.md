@@ -15,7 +15,7 @@ RTL/auto directionality and general form events remain unsupported.
 
 ## Getting started
 
-Install the .NET 10 SDK selected by [global.json](global.json), then run from
+Install the .NET 11 SDK selected by [global.json](global.json), then run from
 the repository root:
 
 ```sh
@@ -30,7 +30,7 @@ Launch the offline welcome page in the recommended confined CLI mode with the pi
 ```sh
 dotnet run --project src/Apps/VisualWeb.Browser -- \
   --multiprocess \
-  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net10.0/VisualWeb.Renderer.dll \
+  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net11.0/VisualWeb.Renderer.dll \
   --font tests/Engine.Text.Tests/Data/NotoSans.ttf
 ```
 

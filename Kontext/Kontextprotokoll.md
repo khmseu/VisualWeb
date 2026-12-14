@@ -22422,3 +22422,43 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
 - Ergebnis: Kein Test, Parsercode oder Supportverhalten geaendert. Phase 1
   bleibt vor dem TDD-Schritt blockiert, bis die konkrete HTML-Standardquelle
   verifiziert werden kann.
+
+### KP-792 - .NET-11-Migration erproben
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin; Quelle: aktueller Nutzerauftrag
+  dieser Sitzung. **Nutzerangabe:** Projekt auf einem Branch versuchsweise
+  nach .NET 11 migrieren; kein Commit oder Push beauftragt.
+- **Belegt:** Branch `experiment/net11` aus sauberem `main` erstellt;
+  SDK 11.0.101 und `net11.0` fuer Projekte, CI und laufende Startanweisungen
+  eingestellt. Das maschinenweite SDK blieb unveraendert; ein temporaeres,
+  anhand offizieller Metadaten SHA-512-geprueftes SDK wurde im Projekt genutzt.
+- **Belegt:** Der erste Solution-Build bestand. Sechs bestehende Data-URL-
+  Fixtures scheiterten danach, weil .NET 11 unbenutzte Base64-Padding-Bits
+  strenger behandelt. Der Decoder normalisiert diese Bits nach vorhandener
+  Eingabepruefung, um bisheriges Forgiving-Base64-Verhalten zu erhalten;
+  danach bestanden alle 753 Netzwerktests.
+- **Belegt:** Nach Korrektur bestanden der erneute Solution-Build mit null
+  Warnungen/Fehlern, die Solution-Formatpruefung und alle 753 Netzwerktests.
+  Linux x64: Sandbox-Denial- und Ressourcenproben, V8 lokal und confined,
+  SDL-Dummy und unsandboxed Multiprozess-Browser mit Inline-Scripts bestanden.
+- **Offen:** Der erste Solution-Testlauf hatte die sechs anschliessend
+  behobenen Netzwerkfehler und mehrere Browser-Prozess-Deadlinefehler bei
+  hoher Systemlast; er wurde im Browserteil abgebrochen. Zwei zuvor betroffene
+  Browser-Szenarien bestanden mit vier Varianten isoliert. Die Ursache der
+  anderen Deadlinefehler ist nicht abschliessend nachgewiesen. Vollstaendige
+  Browser-, Windows- und ARM64-Validierung bleiben offen. Dies ist ein
+  Migrationsversuch, keine Freigabe zur Ablosung des bisherigen LTS-Ziels.
+
+### KP-793 - Pull Request fuer .NET 11
+
+- Dokumentiert am: 2026-12-14, Europe/Berlin; Quelle: aktueller Nutzerauftrag.
+  **Nutzerangabe:** Fuer den .NET-11-Versuch einen Pull Request erstellen.
+- **Belegt:** Branch und Aenderungen aus KP-792 sind vorhanden; SDK 11.0.101
+  ist jetzt auf dem PATH verfuegbar. Der erneute Solution-Testlauf bestand alle
+  13 Nicht-Browser-Testprojekte, einschliesslich aller 753 Netzwerktests.
+  Im Browserprojekt traten erneut V8-Deadlinefehler auf; der Lauf wurde
+  daraufhin abgebrochen und ist nicht vollstaendig.
+- **Belegt:** Die isolierte Wiederholung zweier betroffener Tests ergab zwei
+  bestandene Varianten und einen erneuten V8-Deadlinefehler in
+  `ParserContinuationNotifiesBeforeNextClassicAndReadiness(process: True)`.
+  Die Ursache ist offen; Windows-/ARM64-Pruefungen sind nicht lokal erfolgt.

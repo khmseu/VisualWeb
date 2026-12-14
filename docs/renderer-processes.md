@@ -20,7 +20,7 @@ Build the solution first, then run from the repository root:
 dotnet build VisualWeb.slnx
 dotnet run --no-build --project src/Apps/VisualWeb.Browser -- \
   --multiprocess \
-  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net10.0/VisualWeb.Renderer.dll \
+  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net11.0/VisualWeb.Renderer.dll \
   --font tests/Engine.Text.Tests/Data/NotoSans.ttf
 ```
 
@@ -28,7 +28,7 @@ The renderer DLL or native apphost path and font are trusted operator choices,
 not page-controlled options. Keep the renderer's runtime configuration,
 dependencies and native assets beside it. DLL launches use the host beside the
 active .NET runtime, not whichever `dotnet` appears first on `PATH`; this avoids
-accidentally launching .NET 10 workers with an unrelated .NET 8 installation.
+accidentally launching .NET 11 workers with an unrelated .NET 8 installation.
 Custom runtime layouts can supply the `ProcessPageRenderer` API's explicit
 `dotnetPath`; native apphosts need no host lookup. Self-contained/single-file
 distribution has not been certified.
@@ -394,7 +394,7 @@ with an explicit unsandboxed development opt-out (not a confinement test):
 ```sh
 dotnet run --no-build --project src/Apps/VisualWeb.Browser -- \
   --development-multiprocess --allow-unsandboxed-development \
-  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net10.0/VisualWeb.Renderer.dll \
+  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net11.0/VisualWeb.Renderer.dll \
   --font tests/Engine.Text.Tests/Data/NotoSans.ttf --smoke --backend dummy
 ```
 

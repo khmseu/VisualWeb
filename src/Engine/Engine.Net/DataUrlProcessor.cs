@@ -75,6 +75,16 @@ internal static class DataUrlProcessor
                 throw Invalid("Data URL has invalid forgiving-base64 content.");
             }
 
+            // Forgiving base64 ignores unused trailing bits; .NET 11 requires them to be zero.
+            var remainder = text.Length % 4;
+            if (remainder is 2 or 3)
+            {
+                const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+                var last = alphabet.IndexOf(text[^1]);
+                var mask = remainder == 2 ? 0x30 : 0x3C;
+                text = text[..^1] + alphabet[last & mask];
+            }
+
             body = Convert.FromBase64String(text.PadRight((text.Length + 3) / 4 * 4, '='));
             if (body.Length > limit)
             {
