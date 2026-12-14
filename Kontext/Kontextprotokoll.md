@@ -22462,3 +22462,6 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
   bestandene Varianten und einen erneuten V8-Deadlinefehler in
   `ParserContinuationNotifiesBeforeNextClassicAndReadiness(process: True)`.
   Die Ursache ist offen; Windows-/ARM64-Pruefungen sind nicht lokal erfolgt.
+- **Belegt:** Der Migrationscommit `b138debb` wurde auf `experiment/net11`
+  gepusht und [PR #27](https://github.com/khmseu/VisualWeb/pull/27) mit
+  ausdruecklichem Hinweis auf die ausstehenden Nachweise erstellt.

@@ -26,6 +26,8 @@ einschliesslich 13 Nicht-Browser-Testprojekte, wurde nach Browser-V8-Deadline-
 Fehlern abgebrochen und ist nicht gruen. Bei isolierter Wiederholung bestanden
 zwei Varianten, eine Prozessvariante scheiterte erneut an der V8-Deadline.
 Ursache und plattformuebergreifende Validierung bleiben offen.
+Der Versuch ist als [PR #27](https://github.com/khmseu/VisualWeb/pull/27)
+eingereicht; dessen Beschreibung nennt die ausstehenden Nachweise.
 
 **Atlas-Fortsetzung (2026-12-13):** Der Arbeitsbaum war sauber und `main` mit
 `origin/main` synchron bei `7f1af99`. Der Nutzer genehmigte als naechsten
