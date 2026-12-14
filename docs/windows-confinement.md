@@ -8,7 +8,7 @@ process separation does not provide origin/site isolation.
 
 ## Requirements and use
 
-Requires Windows 10 version 1709 or later and the framework-dependent .NET 10
+Requires Windows 10 version 1709 or later and the framework-dependent .NET 11
 renderer deployment. Recommended CLI `--multiprocess` and legacy
 `--development-multiprocess` require this profile by default;
 `--require-sandbox` is a compatible redundant assertion. Public parsing invokes
@@ -94,7 +94,7 @@ copies its complete trusted deployment. Candidate outputs live under the
 ignored project-local `src/Apps/VisualWeb.Renderer/obj/windows-rid-publish/<rid>/`
 directory.
 RID build outputs are separately isolated under `obj/windows-rid-build/` so
-publishing cannot add native assets to the portable `bin/Release/net10.0`
+publishing cannot add native assets to the portable `bin/Release/net11.0`
 deployment.
 
 The workflow uses the SDK's framework-dependent publish with `--runtime <rid>
@@ -112,7 +112,7 @@ dotnet publish src/Apps/VisualWeb.Renderer/VisualWeb.Renderer.csproj `
 pwsh -NoProfile -File scripts/Validate-WindowsRendererPublish.ps1 `
   -RuntimeIdentifier $rid `
   -PublishDirectory "src/Apps/VisualWeb.Renderer/obj/windows-rid-publish/$rid" `
-  -PortableDirectory src/Apps/VisualWeb.Renderer/bin/Release/net10.0 `
+  -PortableDirectory src/Apps/VisualWeb.Renderer/bin/Release/net11.0 `
   -RequireReduction
 dotnet run --project src/Apps/VisualWeb.Browser --configuration Release --no-build -- `
   --multiprocess `
@@ -219,7 +219,7 @@ dotnet run --project tools/WindowsSandboxSmoke -- `
 dotnet run --project tools/PlatformSmoke -- windows
 dotnet run --project src/Apps/VisualWeb.Browser -- \
   --multiprocess \
-  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net10.0/VisualWeb.Renderer.dll \
+  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net11.0/VisualWeb.Renderer.dll \
   --font tests/Engine.Text.Tests/Data/NotoSans.ttf --smoke --backend windows
 ```
 

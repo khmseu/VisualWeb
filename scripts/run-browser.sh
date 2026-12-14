@@ -27,7 +27,7 @@ url="$1"
 shift
 config="${CONFIGURATION:-Debug}"
 font="${FONT:-tests/Engine.Text.Tests/Data/NotoSans.ttf}"
-renderer="src/Apps/VisualWeb.Renderer/bin/${config}/net10.0/VisualWeb.Renderer.dll"
+renderer="src/Apps/VisualWeb.Renderer/bin/${config}/net11.0/VisualWeb.Renderer.dll"
 
 dotnet build VisualWeb.slnx -c "${config}" --nologo -v quiet
 

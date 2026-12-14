@@ -11,7 +11,7 @@ swap, task and CPU limits; see [hard resource accounting](#hard-resource-account
 
 ## Run and prerequisites
 
-Requires native Linux x64 or ARM64, a framework-dependent .NET 10 installation, **bubblewrap
+Requires native Linux x64 or ARM64, a framework-dependent .NET 11 installation, **bubblewrap
 0.9.0 or newer** at `/usr/bin/bwrap`, libseccomp.so.2 with the listed syscall
 names, and permission to create unprivileged user, mount, PID, network, IPC,
 UTS and cgroup namespaces. Older/missing tools or restricted kernel policies
@@ -27,7 +27,7 @@ Build the solution, then run:
 ```sh
 dotnet run --no-build --project src/Apps/VisualWeb.Browser -- \
   --multiprocess \
-  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net10.0/VisualWeb.Renderer.dll \
+  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net11.0/VisualWeb.Renderer.dll \
   --font tests/Engine.Text.Tests/Data/NotoSans.ttf
 ```
 
@@ -224,7 +224,7 @@ dotnet run --project tools/LinuxSandboxSmoke -- \
   --resources --font tests/Engine.Text.Tests/Data/NotoSans.ttf
 dotnet run --no-build --project src/Apps/VisualWeb.Browser -- \
   --multiprocess \
-  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net10.0/VisualWeb.Renderer.dll \
+  --renderer src/Apps/VisualWeb.Renderer/bin/Debug/net11.0/VisualWeb.Renderer.dll \
   --font tests/Engine.Text.Tests/Data/NotoSans.ttf --smoke --backend dummy
 ```
 

@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
-          dotnet-version: 10.0.401
+          dotnet-version: 11.0.101
           architecture: ${{ matrix.architecture }}
       - run: dotnet build VisualWeb.slnx --configuration Release
       - name: Run fast tests
@@ -48,7 +48,7 @@ jobs:
       - name: Validate Windows renderer publish candidate
         shell: pwsh
         run: |
-          ./scripts/Validate-WindowsRendererPublish.ps1 -RuntimeIdentifier win-${{ matrix.architecture }} -PublishDirectory src/Apps/VisualWeb.Renderer/obj/windows-rid-publish/win-${{ matrix.architecture }} -PortableDirectory src/Apps/VisualWeb.Renderer/bin/Release/net10.0 -RequireReduction
+          ./scripts/Validate-WindowsRendererPublish.ps1 -RuntimeIdentifier win-${{ matrix.architecture }} -PublishDirectory src/Apps/VisualWeb.Renderer/obj/windows-rid-publish/win-${{ matrix.architecture }} -PortableDirectory src/Apps/VisualWeb.Renderer/bin/Release/net11.0 -RequireReduction
       - name: Select validated RID renderer fixture for browser tests
         shell: pwsh
         run: |
@@ -81,7 +81,7 @@ jobs:
         run: |
           $rid = "win-${{ matrix.architecture }}"
           $rendererPaths = @{
-            portable = "src/Apps/VisualWeb.Renderer/bin/Release/net10.0/VisualWeb.Renderer.dll"
+            portable = "src/Apps/VisualWeb.Renderer/bin/Release/net11.0/VisualWeb.Renderer.dll"
             rid = "src/Apps/VisualWeb.Renderer/obj/windows-rid-publish/$rid/VisualWeb.Renderer.dll"
           }
           $scenarios = @(

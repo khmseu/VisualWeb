@@ -57,7 +57,7 @@
 
 ## Conventions
 
-- .NET 10, nullable enabled, warnings as errors, file-scoped C# namespaces.
+- .NET 11, nullable enabled, warnings as errors, file-scoped C# namespaces.
 - Centralize NuGet versions in `Directory.Packages.props`; do not add unused
   SDL3, Skia, HarfBuzz or V8 packages before their implementing phases.
 - Public web-platform interfaces must cite canonical official spec URLs with

@@ -26,6 +26,18 @@ Installation ausserhalb des Repositories lief der Refresh mit Exitcode 0
 durch; alle 76 manifestierten HTML-Quellen liegen lokal vor und die Registry
 wurde aktualisiert.
 
+**.NET-11-Versuch und PR #27 (2026-12-13/14; KP-797 bis KP-798):** Auf
+Nutzerwunsch wurde .NET 11 auf `experiment/net11` erprobt und als PR
+eingereicht. Der SDK-Pin, Ziel-Frameworks, CI und Renderer-Pfade wurden
+angepasst. Die bestehende Base64-Fixture-Regression wurde behoben; anschliessend
+bestanden der Solution-Build, Formatpruefung, 753 Netzwerktests und mehrere
+Linux-x64-Sandbox-/Browser-Smokes. Der vollstaendige Testlauf wurde nach
+Browser-V8-Deadlinefehlern abgebrochen; bei isolierter Wiederholung bestanden
+zwei Varianten und eine weitere scheiterte erneut an der Deadline. Ursache,
+vollstaendige Browserabdeckung und Windows-/ARM64-Validierung bleiben offen.
+Der PR weist auf diese Luecken hin; keine plattformuebergreifende Freigabe ist
+dokumentiert.
+
 ## Aktueller Wissensstand
 
 **Neue HTML/DOM-Abschlussplanung (2026-11-25; KP-635 bis KP-637):**

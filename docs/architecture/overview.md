@@ -3,7 +3,7 @@
 ## Scope and portability
 
 VisualWeb implements a browser engine in C#, rather than wrapping an existing
-browser's rendering engine. The target is .NET 10 LTS on Windows 10+ and Linux,
+browser's rendering engine. The target is .NET 11 on Windows 10+ and Linux,
 x64 and arm64. Native library and OS-version support must be verified when each
 backend is introduced; these are target platforms, not phase-1 certifications.
 
