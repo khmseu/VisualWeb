@@ -36,6 +36,8 @@ public sealed class StaticPageRenderer : IPageRenderer
         public FormControlIdentities ControlIds { get; } = new();
         public IReadOnlyList<PageFormControl> FormControls { get; set; } = [];
         public int PageEvents { get; set; }
+        public Guid PendingSubmitActivation { get; set; }
+        public int PendingSubmitterControlId { get; set; }
         public string? Failure { get; private set; }
         public int FocusTargetId(DomElement element)
         {
@@ -279,10 +281,18 @@ public sealed class StaticPageRenderer : IPageRenderer
     public Task<PageFormControlEventResult> DispatchResetClickAsync(Guid documentId, int focusTargetId,
         IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
         Task.FromResult(DispatchResetClickWithState(documentId, focusTargetId, states, cancellationToken));
+    public Task<PageFormControlEventResult> DispatchSubmitButtonClickAsync(Guid documentId, int focusTargetId,
+        int controlId, Guid activationId, IReadOnlyList<PageFormControlState> states,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(DispatchSubmitButtonClickWithState(documentId, focusTargetId, controlId,
+            activationId, states, cancellationToken));
     public Task<PageFormControlEventResult> DispatchFormControlEventsAsync(Guid documentId, int controlId,
         IReadOnlyList<PageFormControlEventType> eventTypes, IReadOnlyList<PageFormControlState> states,
-        CancellationToken cancellationToken) =>
-        Task.FromResult(DispatchFormControlEvents(documentId, controlId, eventTypes, states, cancellationToken));
+        CancellationToken cancellationToken, Guid activationId = default) =>
+        Task.FromResult(DispatchFormControlEvents(documentId, controlId, eventTypes, states,
+            cancellationToken, activationId));
+    public Task CancelSubmitActivationAsync(Guid documentId, Guid activationId, CancellationToken cancellationToken) =>
+        Task.FromResult(CancelPendingSubmitActivation(documentId, activationId, cancellationToken));
     public Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken) =>
         Task.FromResult(DispatchButtonClick(documentId, focusTargetId, cancellationToken));
     public Task DispatchPageFocusEventAsync(Guid documentId, int focusTargetId, PageFocusEventType eventType,
@@ -371,10 +381,20 @@ public sealed class StaticPageRenderer : IPageRenderer
         IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
         DispatchControlClickWithState(documentId, focusTargetId, states, true, cancellationToken);
 
+    public PageFormControlEventResult DispatchSubmitButtonClickWithState(Guid documentId, int focusTargetId,
+        int controlId, Guid activationId, IReadOnlyList<PageFormControlState> states,
+        CancellationToken cancellationToken)
+    {
+        if (activationId == Guid.Empty || controlId is < 1 or > RendererProtocol.MaxFormControlIdsPerDocument)
+        { throw new PageNavigationException("Invalid submit activation identity."); }
+        return DispatchControlClickWithState(documentId, focusTargetId, states, false, cancellationToken,
+            submit: true, controlId: controlId, activationId: activationId);
+    }
+
     /// <summary>Dispatch browser-owned trusted input/change events at a retained supported form control.</summary>
     public PageFormControlEventResult DispatchFormControlEvents(Guid documentId, int controlId,
         IReadOnlyList<PageFormControlEventType> eventTypes, IReadOnlyList<PageFormControlState> states,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Guid activationId = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
@@ -382,7 +402,10 @@ public sealed class StaticPageRenderer : IPageRenderer
         ArgumentNullException.ThrowIfNull(eventTypes);
         ArgumentNullException.ThrowIfNull(states);
         if (eventTypes.Count is < 1 or > 2
-            || eventTypes.Any(type => type is not (PageFormControlEventType.Input or PageFormControlEventType.Change))
+            || eventTypes.Any(type => type is not (PageFormControlEventType.Input or PageFormControlEventType.Change
+                or PageFormControlEventType.Submit))
+            || eventTypes.Contains(PageFormControlEventType.Submit) && eventTypes.Count != 1
+            || eventTypes.Contains(PageFormControlEventType.Submit) != (activationId != Guid.Empty)
             || eventTypes.Distinct().Count() != eventTypes.Count
             || eventTypes.Count == 2 && (eventTypes[0] != PageFormControlEventType.Input
                 || eventTypes[1] != PageFormControlEventType.Change))
@@ -391,6 +414,10 @@ public sealed class StaticPageRenderer : IPageRenderer
             : throw new PageNavigationException("Edited document is not the committed retained document; reload explicitly.");
         if (state.Failure is { } failure) { throw new PageNavigationException(failure); }
         var host = state.Host ?? throw new PageNavigationException("Retained page script host is unavailable; reload explicitly.");
+        if (eventTypes[0] == PageFormControlEventType.Submit)
+        {
+            return DispatchFormSubmit(state, host, controlId, activationId, states, cancellationToken);
+        }
         var control = state.FormControls.FirstOrDefault(control => control.ControlId == controlId
             && control.Kind is "text" or "search" or "tel" or "url" or "password" or "textarea"
                 or "checkbox" or "radio" or "select");
@@ -428,8 +455,70 @@ public sealed class StaticPageRenderer : IPageRenderer
         }
     }
 
+    private static PageFormControlEventResult DispatchFormSubmit(DocumentState state, V8ScriptHost host,
+        int submitterControlId, Guid activationId, IReadOnlyList<PageFormControlState> states,
+        CancellationToken cancellationToken)
+    {
+        if (state.PendingSubmitActivation != activationId
+            || state.PendingSubmitterControlId != submitterControlId)
+        { throw new PageNavigationException("Submit activation continuation is stale or mismatched."); }
+        state.PendingSubmitActivation = Guid.Empty;
+        state.PendingSubmitterControlId = 0;
+        var control = state.FormControls.FirstOrDefault(item => item.ControlId == submitterControlId
+            && item.Kind is "submit" or "button");
+        var target = state.ControlIds.TryGetElement(submitterControlId, out var currentTarget)
+            ? currentTarget : null;
+        var form = target is null ? null : DomFormControls.FormOwner(target);
+        if (control is null || control.Disabled
+            || target is null || !target.IsConnected || target.OwnerDocument != state.Parsed.Document
+            || target.GetAttribute("disabled") is not null || PageForms.IsDisabledByFieldset(target)
+            || !(target.LocalName == "button" && DomFormControls.ButtonType(target) == "submit"
+                || target.LocalName == "input" && DomFormControls.InputType(target) == "submit")
+            || form is null || !form.IsConnected)
+        { return new(false, []); }
+        var scriptStates = PrepareFormStates(state, states);
+        if (state.PageEvents >= MaxPageEventsPerDocument)
+        {
+            const string limit = "Per-document trusted page event limit exceeded; page script host invalidated. Reload explicitly.";
+            state.Fail(limit);
+            throw new ScriptLimitException(limit);
+        }
+        state.PageEvents++;
+        try
+        {
+            var result = host.DispatchTrustedFormSubmit(form, scriptStates, cancellationToken);
+            var deltas = result.Deltas.Select(delta => new PageFormControlState(
+                delta.ControlId, delta.Kind, delta.Value, delta.Checked, delta.SelectedOptions,
+                delta.OptionValues, delta.Multiple, delta.RadioGroup, delta.OptionOrderChanged)).ToArray();
+            try { RendererProtocol.ValidateFormControlStates(deltas); }
+            catch (IpcProtocolException exception)
+            { throw new PageNavigationException("Invalid renderer form-state delta: " + exception.Message); }
+            return new(result.DefaultAllowed, deltas);
+        }
+        catch (Exception exception)
+        {
+            state.Fail("Page script host invalidated by a failed submit event; reload explicitly. " + exception.Message);
+            throw;
+        }
+    }
+
+    public bool CancelPendingSubmitActivation(Guid documentId, Guid activationId,
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        var state = committed?.Source.DocumentId == documentId ? committed
+            : throw new PageNavigationException("Submit activation document is not the committed retained document.");
+        if (activationId == Guid.Empty) { throw new PageNavigationException("Invalid submit activation identity."); }
+        if (state.PendingSubmitActivation != activationId) { return false; }
+        state.PendingSubmitActivation = Guid.Empty;
+        state.PendingSubmitterControlId = 0;
+        return true;
+    }
+
     private PageFormControlEventResult DispatchControlClickWithState(Guid documentId, int focusTargetId,
-        IReadOnlyList<PageFormControlState> states, bool reset, CancellationToken cancellationToken)
+        IReadOnlyList<PageFormControlState> states, bool reset, CancellationToken cancellationToken,
+        bool submit = false, int controlId = 0, Guid activationId = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
@@ -439,12 +528,15 @@ public sealed class StaticPageRenderer : IPageRenderer
         if (state.Failure is { } failure) { throw new PageNavigationException(failure); }
         var host = state.Host ?? throw new PageNavigationException("Retained page script host is unavailable; reload explicitly.");
         if (!(reset ? state.FormControls.Any(control => control.Kind == "reset" && control.FocusTargetId == focusTargetId)
-                : state.Buttons.Contains(focusTargetId))
+                : submit
+                    ? state.FormControls.Any(control => control.ControlId == controlId
+                        && control.FocusTargetId == focusTargetId && control.Kind is "submit" or "button")
+                    : state.Buttons.Contains(focusTargetId))
             || !state.FocusTargets.TryGetValue(focusTargetId, out var target)
             || !target.IsConnected || target.OwnerDocument != state.Parsed.Document
             || target.GetAttribute("disabled") is not null || PageForms.IsDisabledByFieldset(target)
-            || !(target.LocalName == "button" && DomFormControls.ButtonType(target) == (reset ? "reset" : "button")
-                || target.LocalName == "input" && DomFormControls.InputType(target) == (reset ? "reset" : "button")))
+            || !(target.LocalName == "button" && DomFormControls.ButtonType(target) == (reset ? "reset" : submit ? "submit" : "button")
+                || target.LocalName == "input" && DomFormControls.InputType(target) == (reset ? "reset" : submit ? "submit" : "button")))
         { throw new PageNavigationException("Clicked button no longer matches an enabled retained rendered button."); }
         var scriptStates = PrepareFormStates(state, states);
         if (state.PageEvents >= MaxPageEventsPerDocument)
@@ -454,6 +546,11 @@ public sealed class StaticPageRenderer : IPageRenderer
             throw new ScriptLimitException(limit);
         }
         state.PageEvents++;
+        if (submit)
+        {
+            state.PendingSubmitActivation = activationId;
+            state.PendingSubmitterControlId = controlId;
+        }
         try
         {
             DomElement? ResetOwner()
@@ -472,6 +569,11 @@ public sealed class StaticPageRenderer : IPageRenderer
             }
             var result = host.DispatchTrustedClick(target, scriptStates, cancellationToken,
                 reset ? ResetOwner : null, reset ? (form, token) => CollectResetControlIds(state, form, token) : null);
+            if (submit && !result.DefaultAllowed)
+            {
+                state.PendingSubmitActivation = Guid.Empty;
+                state.PendingSubmitterControlId = 0;
+            }
             var deltas = result.Deltas.Select(delta => new PageFormControlState(
                 delta.ControlId, delta.Kind, delta.Value, delta.Checked, delta.SelectedOptions,
                 delta.OptionValues, delta.Multiple, delta.RadioGroup, delta.OptionOrderChanged)).ToArray();
@@ -485,6 +587,11 @@ public sealed class StaticPageRenderer : IPageRenderer
         }
         catch (Exception exception)
         {
+            if (submit)
+            {
+                state.PendingSubmitActivation = Guid.Empty;
+                state.PendingSubmitterControlId = 0;
+            }
             state.Fail("Page script host invalidated by a failed button event; reload explicitly. " + exception.Message);
             throw;
         }

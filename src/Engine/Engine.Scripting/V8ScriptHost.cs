@@ -629,6 +629,64 @@ public sealed class V8ScriptHost : IDisposable
         catch { poisoned = true; throw; }
     }
 
+    /// <summary>Hydrate bounded control state and dispatch a trusted bubbling, cancelable submit Event at its form.</summary>
+    public ScriptFormControlEventResult DispatchTrustedFormSubmit(DomElement form,
+        IReadOnlyList<ScriptFormControlState> states, CancellationToken cancellationToken = default)
+    {
+        CheckUsable();
+        ArgumentNullException.ThrowIfNull(form);
+        ArgumentNullException.ThrowIfNull(states);
+        if (!documentLifecycle || !initialDocumentExecuted)
+        { throw new InvalidOperationException("Trusted submit events require a completed initial document lifecycle."); }
+        dom!.CheckTarget(form);
+        if (form.LocalName != "form") { throw new InvalidOperationException("Trusted submit target is not a form."); }
+        dom.HydrateSelectStates(states);
+        if (states.Count > 1024) { throw new ScriptLimitException("Form-state control count limit exceeded."); }
+        var ids = new HashSet<int>();
+        var payload = JsonSerializer.Serialize(states.Select(state =>
+        {
+            if (state.ControlId is < 1 or > 4096 || !ids.Add(state.ControlId))
+            { throw new ScriptLimitException("Invalid or duplicate form-state control identity."); }
+            return new
+            {
+                id = state.ControlId,
+                handle = dom.TargetIdentity(state.Element),
+                state.Kind,
+                state.Value,
+                state.Checked,
+                selectedOptions = state.SelectedOptions,
+                state.OptionValues,
+                state.Multiple,
+                state.RadioGroup
+            };
+        }));
+        try
+        {
+            return Run(() =>
+            {
+                var hydrated = formStateHydrator!.InvokeAsFunction(payload);
+                if (hydrated is not int count || count != states.Count)
+                { throw new InvalidOperationException("Private form-state hydration returned an invalid result."); }
+                using var receiver = wrapNode!.InvokeAsFunction(dom.TargetIdentity(form)) as ScriptObject
+                    ?? throw new InvalidOperationException("Private DOM wrapper lookup failed.");
+                var status = events!.InvokeAsFunction("submit", receiver);
+                CheckEvents("checkpoint");
+                CheckMicrotasks("checkpoint");
+                if (status is not int code || code is not (0 or 3))
+                { throw new InvalidOperationException("Private submit dispatch returned an invalid status."); }
+                var result = formStateReader!.InvokeAsFunction();
+                if (result is not string json)
+                { throw new InvalidOperationException("Private form-state reader returned a non-primitive result."); }
+                var deltas = JsonSerializer.Deserialize<ScriptFormControlStateDelta[]>(json,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                    ?? throw new InvalidOperationException("Private form-state reader returned invalid JSON.");
+                return new ScriptFormControlEventResult(code == 0,
+                    deltas.Concat(dom.ReadSelectStateDeltas()).ToArray());
+            }, cancellationToken);
+        }
+        catch { poisoned = true; throw; }
+    }
+
     /// <summary>Dispatch one trusted, bubbling, cancelable plain <c>auxclick</c> Event at a bound-document element.</summary>
     /// <remarks>Spec: pointerevents4; <see href="https://www.w3.org/TR/pointerevents4/#click-auxclick-and-contextmenu">click and auxclick events</see>.
     /// This bounded hook does not implement PointerEvent or pointer metadata.</remarks>

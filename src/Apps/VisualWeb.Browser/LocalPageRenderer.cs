@@ -69,10 +69,19 @@ internal sealed class LocalPageRenderer : IPageRenderer
     public Task<PageFormControlEventResult> DispatchResetClickAsync(Guid documentId, int focusTargetId,
         IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
         Invoke(renderer => renderer.DispatchResetClickWithState(documentId, focusTargetId, states, cancellationToken));
+    public Task<PageFormControlEventResult> DispatchSubmitButtonClickAsync(Guid documentId, int focusTargetId,
+        int controlId, Guid activationId, IReadOnlyList<PageFormControlState> states,
+        CancellationToken cancellationToken) =>
+        Invoke(renderer => renderer.DispatchSubmitButtonClickWithState(documentId, focusTargetId,
+            controlId, activationId, states, cancellationToken));
     public Task<PageFormControlEventResult> DispatchFormControlEventsAsync(Guid documentId, int controlId,
         IReadOnlyList<PageFormControlEventType> eventTypes, IReadOnlyList<PageFormControlState> states,
+        CancellationToken cancellationToken, Guid activationId = default) =>
+        Invoke(renderer => renderer.DispatchFormControlEvents(documentId, controlId, eventTypes,
+            states, cancellationToken, activationId));
+    public Task CancelSubmitActivationAsync(Guid documentId, Guid activationId,
         CancellationToken cancellationToken) =>
-        Invoke(renderer => renderer.DispatchFormControlEvents(documentId, controlId, eventTypes, states, cancellationToken));
+        Invoke(renderer => renderer.CancelPendingSubmitActivation(documentId, activationId, cancellationToken));
 
     public Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId, CancellationToken cancellationToken) =>
         Invoke(renderer => renderer.DispatchButtonClick(documentId, focusTargetId, cancellationToken));

@@ -214,13 +214,20 @@ text, script assignment and shell edits establish dirty ownership, and the
 existing validated reset identities clear that local dirty state. This is not
 full HTML form-state conformance: other input types/sanitizers,
 `defaultValue`, checked/selected dirty state, broader reset semantics,
-`beforeinput`, and submission behavior remain deferred. Coverage estimates
+`beforeinput`, `SubmitEvent`/submitter exposure, `requestSubmit`, script
+submission, POST and `FormData` remain deferred. Opted-in submit-button
+activation additionally dispatches trusted click and submit Events around
+browser-side validation and the existing bounded GET default; cancellation
+suppresses the subsequent default while successful handler state is reconciled
+after repaint. This is not full form-submission conformance. Coverage estimates
 remain unchanged.
 See [bounded MutationObserver](scripting.md#bounded-mutationobserver).
 Opted-in reset-control activation additionally dispatches a trusted click and
 conditional cancelable reset before bounded browser-owned reset defaults; this
 is not general HTML form reset or submission conformance. See
 [reset control activation](scripting.md#reset-control-activation).
+See [submit activation](scripting.md#submit-activation-hdf-013) for the separate
+bounded user-activation continuation.
 Native-only direct-target `DomAttributeObserver`,
 `DomCharacterDataObserver` and `DomChildListObserver` provide bounded per-type
 queues. `DomMutationObserver` provides an optional single queue for all three

@@ -82,7 +82,7 @@ explicit development opt-outs. Controls and page support are unchanged; see the
 The worker's main thread performs native rendering and font disposal.
 Browser-side chrome remains a separate main-thread native owner.
 
-## Private stream protocol v56
+## Private stream protocol v57
 
 Each tab has its own inherited stdin/stdout pipe pair. There is no public
 socket, shared multiplexed channel or page-selected endpoint. Stdout carries
@@ -249,6 +249,14 @@ state kinds, request identity, and existing aggregate form-state limits are
 strictly checked. The renderer retains the event target and DOM/V8 objects
 locally; browser edits and script deltas are reconciled transactionally after
 retained repaint.
+
+Version 57 adds a submit-button click request with a per-activation nonce, a
+`submit` control-event continuation carrying the same nonce, and an explicit
+activation-cancel request. The browser validates the post-click state before
+dispatching `submit`; only the renderer that owns the pending nonce can dispatch
+or cancel that continuation. Submit-event results contain bounded state deltas,
+and renderer-local event targets/DOM/V8 objects never cross IPC. Malformed,
+stale, or mismatched identities fail closed.
 
 Forms require `OpenInNewTab` and nullable `TargetError`, separate from other form
 errors so a selected submitter can override the form/base target. Controls require

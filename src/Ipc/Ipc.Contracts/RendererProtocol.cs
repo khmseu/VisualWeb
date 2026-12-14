@@ -572,6 +572,8 @@ public sealed record RendererMessage
     /// <summary>Control-event requests only: document-local control identity and ordered trusted event types.</summary>
     public int FormControlId { get; init; }
     public string[]? FormControlEventTypes { get; init; }
+    /// <summary>Submit-activation messages only: opaque browser-generated continuation identity.</summary>
+    public Guid ActivationId { get; init; }
     /// <summary>Parser-pause script exchange only: monotonically increasing request ID within one render.</summary>
     public int ScriptRequestId { get; init; }
     /// <summary>Parser-pause script exchange only: absolute HTTP(S) URL selected by the renderer-local parser.</summary>
@@ -602,13 +604,15 @@ public static class RendererProtocol
     private const string FocusResultKind = "focus-result";
     private const string ControlEventKind = "control-event";
     private const string ControlEventResultKind = "control-event-result";
+    private const string SubmitActivationCancelKind = "submit-activation-cancel";
+    private const string SubmitActivationCancelResultKind = "submit-activation-cancel-result";
     private const string RevealKind = "reveal";
     private const string ScriptRequestKind = "script-request";
     private const string ScriptResponseKind = "script-response";
     private const string ClickEventType = "click";
     private const string AuxClickEventType = "auxclick";
 
-    public const int Version = 56;
+    public const int Version = 57;
     public const double MaxScrollHeight = 10_000_000;
     public const int MaxHeaderBytes = 32 * 1024 * 1024;
     public const int MaxPixels = 4_194_304;
@@ -680,7 +684,8 @@ public static class RendererProtocol
         if ((message.Kind is not (RenderKind or RevealKind) && (message.ScrollY != 0 || message.ScrollX != 0))
             || (message.Kind != FrameKind && (message.ScrollHeight != 0 || message.ScrollWidth != 0)))
         { throw new IpcProtocolException("Scroll fields belong only to render/reveal requests and frame replies respectively."); }
-        if ((message.Kind is not (RenderKind or ClickKind or FocusKind or ControlEventKind or RevealKind or ScriptRequestKind or ScriptResponseKind)
+        if ((message.Kind is not (RenderKind or ClickKind or FocusKind or ControlEventKind or RevealKind
+                or SubmitActivationCancelKind or ScriptRequestKind or ScriptResponseKind)
                 && (message.DocumentId != Guid.Empty || message.ExecuteInlineScripts))
             || (message.Kind != RenderKind && (message.CommittedDocumentId != Guid.Empty || message.ReuseDocument)))
         { throw new IpcProtocolException("Document policy fields belong only to render or click requests."); }
@@ -690,21 +695,35 @@ public static class RendererProtocol
         { throw new IpcProtocolException("Form-state deltas belong only to event results."); }
         if (message.Kind != ClickResultKind && message.ResetControlIds is not null)
         { throw new IpcProtocolException("Reset control identities belong only to click results."); }
-        if ((message.Kind != ControlEventKind && (message.FormControlId != 0 || message.FormControlEventTypes is not null))
+        if ((message.Kind is not (ControlEventKind or ClickKind)
+                && (message.FormControlId != 0 || message.FormControlEventTypes is not null))
             || (message.Kind == ControlEventKind && (message.FormControlId is < 1 or > MaxFormControlIdsPerDocument
-                || message.FormControlEventTypes is null)))
+                || message.FormControlEventTypes is null))
+            || (message.Kind == ClickKind && (message.LinkEventType == "submit-click"
+                ? message.FormControlId is < 1 or > MaxFormControlIdsPerDocument
+                : message.FormControlId != 0 || message.FormControlEventTypes is not null)))
         { throw new IpcProtocolException("Form-control event fields belong only to valid control-event requests."); }
-        if ((message.Kind != ClickKind && (message.LinkIndex != 0 || message.LinkEventType is not null))
-            || (message.Kind == ClickKind && (message.LinkEventType is not (ClickEventType or AuxClickEventType or "button-click" or "reset-click")
+        if ((message.Kind is not (ClickKind or ControlEventKind or SubmitActivationCancelKind) && message.ActivationId != Guid.Empty)
+            || (message.Kind == ClickKind && (message.LinkEventType == "submit-click"
+                ? message.ActivationId == Guid.Empty
+                : message.ActivationId != Guid.Empty))
+            || (message.Kind == ControlEventKind
+                && (message.FormControlEventTypes?.Contains("submit", StringComparer.Ordinal) == true
+                    ? message.ActivationId == Guid.Empty
+                    : message.ActivationId != Guid.Empty))
+            || (message.Kind == SubmitActivationCancelKind && message.ActivationId == Guid.Empty)
+            || (message.Kind != ClickKind && (message.LinkIndex != 0 || message.LinkEventType is not null))
+            || (message.Kind == ClickKind && (message.LinkEventType is not (ClickEventType or AuxClickEventType or "button-click" or "reset-click" or "submit-click")
                 || message.FocusTargetId is < 0 or > MaxFocusTargetIdsPerDocument
-                || message.LinkEventType is "button-click" or "reset-click" && message.FocusTargetId == 0
+                || message.LinkEventType is "button-click" or "reset-click" or "submit-click" && message.FocusTargetId == 0
                 || message.FocusTargetId > 0 && (message.LinkIndex != 0 || message.Url is not null)))
             || (message.Kind is not (ClickKind or FocusKind)
                 && (message.FocusTargetId != 0 || message.FocusEventType is not null))
             || (message.Kind == ClickKind && message.FocusEventType is not null)
             || (message.Kind == FocusKind && (message.FocusTargetId is < 1 or > MaxFocusTargetIdsPerDocument
                 || message.FocusEventType is not ("focus" or "blur")))
-            || (message.Kind == ClickResultKind ? message.DefaultPrevented is null : message.DefaultPrevented is not null))
+            || (message.Kind is ClickResultKind or ControlEventResultKind
+                ? message.DefaultPrevented is null : message.DefaultPrevented is not null))
         { throw new IpcProtocolException("Event fields belong only to their matching requests and replies."); }
         if (message.Kind == HelloKind)
         {
@@ -791,8 +810,10 @@ public static class RendererProtocol
                 if (payloadLength != 0 || message.DocumentId == Guid.Empty || !message.ExecuteInlineScripts
                     || message.FocusTargetId == 0 && (message.LinkIndex is < 0 or >= MaxLinkTargets
                         || string.IsNullOrEmpty(message.Url) || message.Url.Length > MaxTextCharacters)
-                    || message.LinkEventType is "button-click" or "reset-click" && message.FormControlStates is null
-                    || message.LinkEventType is not ("button-click" or "reset-click") && message.FormControlStates is not null
+                    || message.LinkEventType is "button-click" or "reset-click" or "submit-click"
+                        && message.FormControlStates is null
+                    || message.LinkEventType is not ("button-click" or "reset-click" or "submit-click")
+                        && message.FormControlStates is not null
                     || message.FormControlStates?.Any(state => state.OptionOrderChanged) == true
                     || message.Html is not null || message.Diagnostics is not null || message.StatusCode != 0
                     || message.Width != 0 || message.Height != 0 || message.Scale != 0
@@ -805,7 +826,8 @@ public static class RendererProtocol
             case ControlEventKind:
                 if (payloadLength != 0 || message.DocumentId == Guid.Empty || !message.ExecuteInlineScripts
                     || message.FormControlEventTypes is not { Length: >= 1 and <= 2 } eventTypes
-                    || eventTypes.Any(type => type is not ("input" or "change"))
+                    || eventTypes.Any(type => type is not ("input" or "change" or "submit"))
+                    || eventTypes.Contains("submit", StringComparer.Ordinal) && eventTypes.Length != 1
                     || eventTypes.Distinct(StringComparer.Ordinal).Count() != eventTypes.Length
                     || eventTypes.Length == 2 && (eventTypes[0] != "input" || eventTypes[1] != "change")
                     || message.FormControlStates is not { } states || states.Any(state => state.OptionOrderChanged)
@@ -816,6 +838,15 @@ public static class RendererProtocol
                     || message.SandboxProfile is not null)
                 { throw new IpcProtocolException("Invalid renderer form-control event request fields or limits."); }
                 ValidateFormControlStates(message.FormControlStates);
+                break;
+            case SubmitActivationCancelKind:
+                if (payloadLength != 0 || message.DocumentId == Guid.Empty || !message.ExecuteInlineScripts
+                    || message.ActivationId == Guid.Empty || message.Url is not null || message.Html is not null
+                    || message.Diagnostics is not null || message.StatusCode != 0 || message.Width != 0
+                    || message.Height != 0 || message.Scale != 0 || message.PixelWidth != 0
+                    || message.PixelHeight != 0 || message.Stride != 0 || message.Title is not null
+                    || message.Status is not null || message.Error is not null || message.SandboxProfile is not null)
+                { throw new IpcProtocolException("Invalid submit-activation cancellation request."); }
                 break;
             case FocusKind:
                 if (payloadLength != 0 || message.DocumentId == Guid.Empty || !message.ExecuteInlineScripts
@@ -886,9 +917,18 @@ public static class RendererProtocol
                     || message.Width != 0 || message.Height != 0 || message.Scale != 0 || message.PixelWidth != 0
                     || message.PixelHeight != 0 || message.Stride != 0 || message.Title is not null
                     || message.Status is not null || message.Error is not null || message.SandboxProfile is not null
+                    || message.DefaultPrevented is null
                     || message.FormStateDeltas is null)
                 { throw new IpcProtocolException("Invalid renderer form-control event result."); }
                 ValidateFormControlStates(message.FormStateDeltas);
+                break;
+            case SubmitActivationCancelResultKind:
+                if (payloadLength != 0 || message.DocumentId != Guid.Empty || message.Url is not null
+                    || message.Html is not null || message.Diagnostics is not null || message.StatusCode != 0
+                    || message.Width != 0 || message.Height != 0 || message.Scale != 0 || message.PixelWidth != 0
+                    || message.PixelHeight != 0 || message.Stride != 0 || message.Title is not null
+                    || message.Status is not null || message.Error is not null || message.SandboxProfile is not null)
+                { throw new IpcProtocolException("Invalid submit-activation cancellation reply."); }
                 break;
             case ErrorKind:
                 if (payloadLength != 0 || string.IsNullOrEmpty(message.Error) || message.Error.Length > MaxTextCharacters)

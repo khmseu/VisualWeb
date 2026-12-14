@@ -120,7 +120,8 @@ try
         while (channel.ReadAsync().GetAwaiter().GetResult() is { } packet)
         {
             var request = packet.Message;
-            if (request.Kind is not ("render" or "click" or "focus" or "control-event" or "reveal") || request.Id <= lastId)
+            if (request.Kind is not ("render" or "click" or "focus" or "control-event"
+                or "submit-activation-cancel" or "reveal") || request.Id <= lastId)
             {
                 throw new IpcProtocolException("Expected a new monotonically identified render or click request.");
             }
@@ -161,6 +162,9 @@ try
                     var result = request.LinkEventType == "reset-click"
                         ? scriptedRenderer.DispatchResetClickWithState(request.DocumentId, request.FocusTargetId,
                             request.FormControlStates!, CancellationToken.None)
+                        : request.LinkEventType == "submit-click"
+                        ? scriptedRenderer.DispatchSubmitButtonClickWithState(request.DocumentId, request.FocusTargetId,
+                            request.FormControlId, request.ActivationId, request.FormControlStates!, CancellationToken.None)
                         : request.LinkEventType == "button-click"
                         ? scriptedRenderer.DispatchButtonClickWithState(request.DocumentId, request.FocusTargetId,
                             request.FormControlStates!, CancellationToken.None)
@@ -198,20 +202,41 @@ try
                     {
                         "input" => PageFormControlEventType.Input,
                         "change" => PageFormControlEventType.Change,
+                        "submit" => PageFormControlEventType.Submit,
                         _ => throw new IpcProtocolException("Invalid renderer form-control event type.")
                     }).ToArray();
                     var result = scriptedRenderer.DispatchFormControlEvents(request.DocumentId, request.FormControlId,
-                        eventTypes, request.FormControlStates!, CancellationToken.None);
+                        eventTypes, request.FormControlStates!, CancellationToken.None, request.ActivationId);
                     channel.WriteAsync(new()
                     {
                         Kind = "control-event-result",
                         Id = request.Id,
+                        DefaultPrevented = !result.DefaultAllowed,
                         FormStateDeltas = result.Deltas.ToArray()
                     }).GetAwaiter().GetResult();
                 }
                 catch (Exception exception) when (StaticPageRenderer.IsRenderFailure(exception))
                 {
                     channel.WriteAsync(new() { Kind = "error", Id = request.Id, Error = Bounded(exception.Message) }).GetAwaiter().GetResult();
+                }
+                continue;
+            }
+            if (request.Kind == "submit-activation-cancel")
+            {
+                try
+                {
+                    if (scriptedRenderer is null || !scriptedRenderer.HasDocument(request.DocumentId))
+                    { throw new PageNavigationException("Retained document was lost; reload explicitly rather than rerunning scripts."); }
+                    scriptedRenderer.CommitDocument(request.DocumentId);
+                    scriptedRenderer.CancelPendingSubmitActivation(request.DocumentId, request.ActivationId,
+                        CancellationToken.None);
+                    channel.WriteAsync(new() { Kind = "submit-activation-cancel-result", Id = request.Id })
+                        .GetAwaiter().GetResult();
+                }
+                catch (Exception exception) when (StaticPageRenderer.IsRenderFailure(exception))
+                {
+                    channel.WriteAsync(new() { Kind = "error", Id = request.Id, Error = Bounded(exception.Message) })
+                        .GetAwaiter().GetResult();
                 }
                 continue;
             }

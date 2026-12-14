@@ -18,6 +18,165 @@ public sealed class ButtonClickEventTests
     private static LoadedPage Document(string html) => new(BrowserUrl.Parse("https://example.com/start"), html, 200, []);
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void SubmitActivationHonorsValidationOverrides(bool process, bool submitterOverride)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document($$"""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f {{(submitterOverride ? "" : "novalidate")}}>
+              <input name=value required><button {{(submitterOverride ? "formnovalidate" : "")}}>Go</button>
+            </form>
+            <script>
+            document.getElementById('f').addEventListener('submit', e => {
+                e.preventDefault(); document.title='submitted';
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "button").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "submitted" || tab.Error is not null || source.Requests.Count > 1);
+        Assert.Null(tab.Error);
+        Assert.Equal("submitted", tab.Title);
+        Assert.Single(source.Requests);
+    }
+
+    [Theory]
+    [InlineData(false, "click")]
+    [InlineData(true, "click")]
+    [InlineData(false, "submit")]
+    [InlineData(true, "submit")]
+    [InlineData(false, "none")]
+    [InlineData(true, "none")]
+    public void SubmitActivationDispatchesOrderedEventsAndUsesFinalState(bool process, string cancel)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document($$"""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f action="/result"><input id=field name=value value=initial required><button id=go>Go</button></form>
+            <script>
+            let log=[];
+            document.getElementById('go').addEventListener('click', e => {
+                log.push('click:'+e.isTrusted+':'+e.bubbles+':'+e.cancelable+':'+e.composed);
+                document.getElementById('field').value='clicked';
+                if ('{{cancel}}' === 'click') e.preventDefault();
+                document.title=log.join(',');
+            });
+            document.getElementById('f').addEventListener('submit', e => {
+                log.push('submit:'+e.isTrusted+':'+e.bubbles+':'+e.cancelable+':'+e.composed);
+                document.getElementById('field').value='submitted';
+                if ('{{cancel}}' === 'submit') e.preventDefault();
+                document.title=log.join(',');
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "button").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title != "Start" || tab.Error is not null || source.Requests.Count > 1);
+        Assert.Null(tab.Error);
+        var expected = "click:true:true:true:true"
+            + (cancel == "click" ? "" : ",submit:true:true:true:false");
+        Assert.Equal(expected, tab.Title);
+        if (cancel == "none")
+        {
+            PumpUntil(controller, () => source.Requests.Count > 1 || tab.Error is not null);
+            Assert.Null(tab.Error);
+            Assert.Equal("https://example.com/result?value=submitted", source.Requests[1].Url.Href);
+        }
+        else
+        {
+            Assert.Single(source.Requests);
+            Assert.Equal(cancel == "click" ? "clicked" : "submitted", controller.FormControlValue(tab.Id, 0));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void SubmitValidationRunsAfterClickAndBeforeSubmit(bool process, bool fillInClick)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document($$"""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input id=field name=value required><button id=go>Go</button></form>
+            <script>
+            document.getElementById('go').addEventListener('click', () => {
+                {{(fillInClick ? "document.getElementById('field').value='fixed';" : "")}}
+                document.title='clicked';
+            });
+            document.getElementById('f').addEventListener('submit', e => {
+                e.preventDefault(); document.title='submitted';
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var button = controller.Page(tab.Id)!.FormControls.Single(c => c.Kind == "button").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Title == "submitted" || tab.Error is not null || source.Requests.Count > 1);
+        Assert.Single(source.Requests);
+        if (fillInClick)
+        {
+            Assert.Null(tab.Error);
+            Assert.Equal("submitted", tab.Title);
+            Assert.Equal("fixed", controller.FormControlValue(tab.Id, 0));
+        }
+        else
+        {
+            Assert.Contains("required", tab.Error);
+            Assert.NotEqual("submitted", tab.Title);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SubmitListenerFailureKeepsPublishedFrame(bool process)
+    {
+        var source = new ControllerTests.Source();
+        using var controller = new BrowserController(() => source, () => Renderer(process, true));
+        var tab = controller.CreateTab(controller.Session.CreateWindow().Id);
+        controller.Navigate(tab.Id, "https://example.com/start");
+        source.Requests[0].Completion.SetResult(Document("""
+            <!doctype html><title>Start</title>
+            <style>*{margin:0} input,button{display:block;height:20px}</style>
+            <form id=f><input name=value value=initial><button>Go</button></form>
+            <script>
+            document.getElementById('f').addEventListener('submit', () => {
+                document.title='unpublished'; throw Error('failure');
+            });
+            </script>
+            """));
+        PumpUntil(controller, () => !tab.IsLoading && controller.Page(tab.Id) is not null);
+        var previous = controller.Page(tab.Id)!;
+        var button = previous.FormControls.Single(c => c.Kind == "button").Rect!;
+        Assert.True(controller.ActivateLink(tab.Id, button.X + 1, button.Y + 1, Viewport, dispatchClickEvent: true));
+        PumpUntil(controller, () => tab.Error is not null || source.Requests.Count > 1);
+        Assert.NotNull(tab.Error);
+        Assert.Single(source.Requests);
+        Assert.Same(previous, controller.Page(tab.Id));
+        Assert.Equal("Start", tab.Title);
+    }
+
+    [Theory]
     [InlineData(false, "none", "click:true:true:true,reset:true:true:true", "initial")]
     [InlineData(true, "none", "click:true:true:true,reset:true:true:true", "initial")]
     [InlineData(false, "click", "click:true:true:true", "edited")]
@@ -1269,7 +1428,10 @@ public sealed class ButtonClickEventTests
         Assert.Equal(firstLine, controller.TextareaFirstLine(tab.Id, t));
         var submit = controls.ToList().FindIndex(c => c.Kind == "button");
         Assert.True(controller.FocusControl(tab.Id, submit));
-        Assert.Contains("minlength", Assert.Throws<PageNavigationException>(() => controller.ActivateFocusedLink(tab.Id)).Message);
+        Assert.True(controller.ActivateFocusedLink(tab.Id));
+        PumpUntil(controller, () => tab.Error is not null || source.Requests.Count > 1);
+        Assert.Contains("minlength", tab.Error);
+        Assert.Single(source.Requests);
     }
 
     [Theory]
@@ -1683,6 +1845,8 @@ public sealed class ButtonClickEventTests
         Assert.Single(source.Requests);
         Assert.True(controller.FocusControl(tab.Id, 2));
         Assert.True(controller.ActivateFocusedLink(tab.Id));
+        PumpUntil(controller, () => source.Requests.Count > 1 || tab.Error is not null);
+        Assert.Null(tab.Error);
         Assert.Equal("https://example.com/save?q=a&go=yes", source.Requests[^1].Url.Href);
     }
 
@@ -1820,6 +1984,8 @@ public sealed class ButtonClickEventTests
         Assert.Single(source.Requests);
         Assert.True(controller.FocusControl(tab.Id, 2));
         Assert.True(controller.ActivateFocusedLink(tab.Id));
+        PumpUntil(controller, () => source.Requests.Count > 1 || tab.Error is not null);
+        Assert.Null(tab.Error);
         Assert.Equal("https://example.com/save?q=a&go=yes", source.Requests[^1].Url.Href);
     }
 

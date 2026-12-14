@@ -86,6 +86,16 @@ public sealed class BrowserController : IDisposable
         internal int ClickFocusTargetId { get; init; }
         internal bool ClickButton { get; init; }
         internal bool ClickReset { get; init; }
+        internal bool ClickSubmit { get; init; }
+        internal int SubmitterControlId { get; init; }
+        internal Guid SubmitActivationId { get; init; }
+        internal Task<PageFormControlEventResult>? SubmitEvent { get; set; }
+        internal Task? SubmitActivationCancel { get; set; }
+        internal bool SubmitActivationCleanupOnly { get; set; }
+        internal string? SubmitActivationFailure { get; set; }
+        internal PageFormControlEventResult? SubmitClickResult { get; set; }
+        internal BrowserPage? SubmitClickPage { get; set; }
+        internal Content? SubmitStagedContent { get; set; }
         internal int ClickLinkIndex { get; init; }
         internal bool ClickActivatesNewTab { get; init; }
         internal bool ClickForceNewTab { get; init; }
@@ -1722,6 +1732,13 @@ public sealed class BrowserController : IDisposable
             ResetForm(id, owner, control.Form);
             return true;
         }
+        if ((control.Kind is "submit" or "button") && owner.Renderer.DispatchesLinkClicks
+            && owner.Document is { } submitDocument && owner.Viewport is { } submitViewport
+            && control.FocusTargetId > 0)
+        {
+            return StartButtonClick(id, submitDocument, submitViewport, control.FocusTargetId,
+                previousFocusTarget, submitterControlId: control.ControlId);
+        }
         if (control.Form < 0) { return false; }
         if (control.Kind is "submit" or "button") { return Submit(id, owner, control.Form, index); }
         if (control.Kind == "select") { return true; }
@@ -1729,7 +1746,16 @@ public sealed class BrowserController : IDisposable
         for (var candidate = 0; candidate < controls.Count; candidate++)
         {
             if (controls[candidate].Form == control.Form && controls[candidate].Kind is "submit" or "button")
-            { return !controls[candidate].Disabled && Submit(id, owner, control.Form, candidate); }
+            {
+                if (controls[candidate].Disabled) { return false; }
+                if (owner.Renderer.DispatchesLinkClicks && owner.Document is { } document
+                    && owner.Viewport is { } viewport && controls[candidate].FocusTargetId > 0)
+                {
+                    return StartButtonClick(id, document, viewport, controls[candidate].FocusTargetId,
+                        previousFocusTarget, submitterControlId: controls[candidate].ControlId);
+                }
+                return Submit(id, owner, control.Form, candidate);
+            }
         }
         if (controls.Count(c => c.Form == control.Form && c.Kind is "text" or "search" or "email" or "tel" or "url" or "password" or "date" or "time" or "datetime-local" or "month" or "week" or "number" or "color") > 1) { return false; }
         return Submit(id, owner, control.Form, -1);
@@ -1761,7 +1787,8 @@ public sealed class BrowserController : IDisposable
     /// <remarks>Spec: html; <see href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm">form
     /// submission algorithm</see> and <see href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#interactively-validate-the-constraints">interactive
     /// validation</see> (required, URL, pattern, minlength, and maxlength checks). Failures throw before any request.</remarks>
-    private bool Submit(TabId id, Content owner, int formIndex, int submitter)
+    private bool Submit(TabId id, Content owner, int formIndex, int submitter,
+        bool validationAlreadySucceeded = false)
     {
         var page = owner.Page!;
         var form = page.Forms[formIndex];
@@ -1802,6 +1829,22 @@ public sealed class BrowserController : IDisposable
         var encoding = document.CharacterEncoding;
         if (encoding is not ("UTF-8" or "UTF-16BE" or "UTF-16LE" or "replacement"))
         { throw new PageNavigationException($"Form submission encoding {encoding} is unsupported; only UTF-8 is implemented."); }
+        var normalizedEmailValues = validationAlreadySucceeded
+            ? NormalizeSubmissionEmails(owner, formIndex)
+            : ValidateSubmission(owner, formIndex, submitter);
+        var limit = Session.Options.MaxAddressCharacters;
+        var query = SerializeForm(page, owner, formIndex, submitter, normalizedEmailValues, limit);
+        return NavigateLink(id, FormSubmission.ApplyQuery(action, query, limit).Href, preventHttpsDowngrade,
+            sameOriginRedirectOrigin: pageNavigationAuthorizer is null ? sameOriginRedirectOrigin : null,
+            openInNewTab: openInNewTab, authorizeRedirects: pageNavigationAuthorizer is not null,
+            targetName: targetName, preserveAddressWhileLoading: pageNavigationAuthorizer is not null,
+            rewriteDestination: rewriteDestination);
+    }
+
+    private static Dictionary<int, string> ValidateSubmission(Content owner, int formIndex, int submitter)
+    {
+        var page = owner.Page!;
+        var form = page.Forms[formIndex];
         var normalizedEmailValues = new Dictionary<int, string>();
         var skipValidation = form.NoValidate || submitter >= 0 && page.FormControls[submitter].FormNoValidate;
         for (var index = 0; index < page.FormControls.Count; index++)
@@ -1817,13 +1860,19 @@ public sealed class BrowserController : IDisposable
             if (skipValidation) { continue; }
             ValidateFormControl(owner, index, control, value);
         }
-        var limit = Session.Options.MaxAddressCharacters;
-        var query = SerializeForm(page, owner, formIndex, submitter, normalizedEmailValues, limit);
-        return NavigateLink(id, FormSubmission.ApplyQuery(action, query, limit).Href, preventHttpsDowngrade,
-            sameOriginRedirectOrigin: pageNavigationAuthorizer is null ? sameOriginRedirectOrigin : null,
-            openInNewTab: openInNewTab, authorizeRedirects: pageNavigationAuthorizer is not null,
-            targetName: targetName, preserveAddressWhileLoading: pageNavigationAuthorizer is not null,
-            rewriteDestination: rewriteDestination);
+        return normalizedEmailValues;
+    }
+    private static Dictionary<int, string> NormalizeSubmissionEmails(Content owner, int formIndex)
+    {
+        var normalized = new Dictionary<int, string>();
+        var controls = owner.Page!.FormControls;
+        for (var index = 0; index < controls.Count; index++)
+        {
+            var control = controls[index];
+            if (control.Form == formIndex && control.Kind == "email" && !control.Disabled && !control.ReadOnly)
+            { normalized[index] = FormEmail.Sanitize(Value(owner, index), control.Multiple); }
+        }
+        return normalized;
     }
     private static string SerializeForm(BrowserPage page, Content owner, int formIndex, int submitter,
         IReadOnlyDictionary<int, string> normalizedEmailValues, int limit) =>
@@ -2317,7 +2366,7 @@ public sealed class BrowserController : IDisposable
             var control = owner.Page.FormControls[index];
             if (control.Kind == "hidden" || control.Rect?.Contains(x, y) != true && !control.LabelRects.Any(rect => rect.Contains(x, y))) { continue; }
             if (forceNewTab || control.Disabled) { return false; }
-            var dispatchButton = (control.Kind == "reset"
+            var dispatchButton = (control.Kind is "reset" or "submit" or "button"
                     || control.Kind == "inert" && dispatchClickEvent && linkEventType == PageLinkEventType.Click)
                 && owner.Renderer.DispatchesLinkClicks && owner.Document is not null;
             var previousFocusTarget = ActiveFocusTarget(owner);
@@ -2380,7 +2429,7 @@ public sealed class BrowserController : IDisposable
         return true;
     }
     private bool StartButtonClick(TabId id, LoadedPage document, PageViewport viewport, int focusTargetId,
-        int previousFocusTarget, bool reset = false)
+        int previousFocusTarget, bool reset = false, int submitterControlId = 0)
     {
         Limit();
         Cancel(id, preserveFocusEvents: true, preserveFormControlEvents: true);
@@ -2392,6 +2441,9 @@ public sealed class BrowserController : IDisposable
             ClickFocusTargetId = focusTargetId,
             ClickButton = true,
             ClickReset = reset,
+            ClickSubmit = submitterControlId > 0,
+            SubmitterControlId = submitterControlId,
+            SubmitActivationId = submitterControlId > 0 ? Guid.NewGuid() : Guid.Empty,
             FocusEvents = previousFocusTarget >= 0
                 ? FocusTransitionEvents(content[id], previousFocusTarget, focusTargetId) : null
         });
@@ -2707,6 +2759,284 @@ public sealed class BrowserController : IDisposable
             }
         }
     }
+
+    private void AdvanceSubmitActivation(Operation operation, Func<PageViewport?> viewport)
+    {
+        var finished = true;
+        var navigate = false;
+        var submitterIndex = -1;
+        var submitFormIndex = -1;
+        string? validationError = null;
+        try
+        {
+            var current = Session.Contains(operation.Tab)
+                && Session.Tab(operation.Tab).Generation == operation.Generation;
+            var document = operation.Load.GetAwaiter().GetResult();
+            if (operation.SubmitActivationCleanupOnly)
+            {
+                if (operation.SubmitActivationCancel is { IsCompletedSuccessfully: false } priorCleanup)
+                {
+                    if (priorCleanup.IsFaulted) { _ = priorCleanup.Exception; }
+                    operation.SubmitActivationCancel = null;
+                }
+                if (operation.ClickDispatchStarted && Session.Contains(operation.Tab)
+                    && content[operation.Tab].Document?.DocumentId == document.DocumentId)
+                {
+                    ScheduleSubmitActivationCancellation(operation,
+                        content[operation.Tab].Renderer, document.DocumentId);
+                }
+                if (operation.SubmitActivationCancel is { } cleanup)
+                {
+                    if (!cleanup.IsCompleted) { finished = false; return; }
+                    cleanup.GetAwaiter().GetResult();
+                }
+                if (current && !operation.Cancellation.IsCancellationRequested
+                    && content[operation.Tab].Document?.DocumentId == document.DocumentId
+                    && operation.SubmitActivationFailure is { } failure)
+                { Report(operation.Tab, "Page submit activation failed: " + failure, finishNavigation: false); }
+                return;
+            }
+            if (!current || operation.Cancellation.IsCancellationRequested)
+            {
+                if (operation.ClickWithState is { IsFaulted: true } stale) { _ = stale.Exception; }
+                if (operation.SubmitEvent is { IsFaulted: true } staleSubmit) { _ = staleSubmit.Exception; }
+                if (StartSubmitActivationCleanup(operation, null))
+                { finished = false; return; }
+                return;
+            }
+            var owner = content[operation.Tab];
+            if (owner.Document?.DocumentId != document.DocumentId || owner.Page is not { } previousPage)
+            { throw new PageNavigationException("Submit activation document is no longer committed."); }
+            var submitterControl = previousPage.FormControls.FirstOrDefault(control =>
+                control.ControlId == operation.SubmitterControlId
+                && control.FocusTargetId == operation.ClickFocusTargetId
+                && (control.Kind is "submit" or "button") && !control.Disabled);
+            if (submitterControl is null)
+            { throw new PageNavigationException("Submitter no longer matches an enabled committed submit button."); }
+            if (operation.ClickWithState is null)
+            {
+                operation.ClickDispatchStarted = true;
+                operation.ClickWithState = owner.Renderer.DispatchSubmitButtonClickAsync(document.DocumentId,
+                    operation.ClickFocusTargetId, operation.SubmitterControlId, operation.SubmitActivationId,
+                    SnapshotScriptFormState(owner), operation.Cancellation.Token);
+            }
+            if (!operation.ClickWithState.IsCompleted) { finished = false; return; }
+            var clickResult = operation.SubmitClickResult ?? operation.ClickWithState.GetAwaiter().GetResult();
+            if (operation.SubmitClickResult is null)
+            {
+                ValidateFormStateDeltas(owner, clickResult.Deltas);
+                operation.SubmitClickResult = clickResult;
+            }
+            if (operation.SubmitClickPage is null)
+            {
+                if (operation.Render is null)
+                {
+                    var size = viewport() ?? owner.Viewport;
+                    if (size is null) { finished = false; return; }
+                    operation.Viewport = size.Value with
+                    {
+                        ScrollX = owner.ScrollX,
+                        ScrollY = owner.ScrollY,
+                        ScrollOffsets = SnapshotScrollOffsets(owner)
+                    };
+                    operation.Renderer = owner.Renderer;
+                    operation.Render = owner.Renderer.RenderRetainedAsync(document, operation.Viewport.Value,
+                        operation.Cancellation.Token);
+                }
+                if (!operation.Render.IsCompleted) { finished = false; return; }
+                operation.SubmitClickPage = operation.Render.GetAwaiter().GetResult();
+                operation.Render = null;
+                operation.SubmitStagedContent = StageFormState(owner, previousPage,
+                    operation.SubmitClickPage, clickResult.Deltas);
+            }
+            var staged = operation.SubmitStagedContent
+                ?? throw new InvalidOperationException("Submit activation did not retain its click state.");
+            var clickPage = operation.SubmitClickPage
+                ?? throw new InvalidOperationException("Submit activation did not retain its click frame.");
+            var stagedSubmitterIndex = staged.Page!.FormControls.ToList().FindIndex(control =>
+                control.ControlId == operation.SubmitterControlId && (control.Kind is "submit" or "button"));
+            if (!clickResult.DefaultAllowed)
+            {
+                PublishSubmitCandidate(operation, staged, clickPage);
+                return;
+            }
+            if (stagedSubmitterIndex < 0 || staged.Page.FormControls[stagedSubmitterIndex].Disabled
+                || staged.Page.FormControls[stagedSubmitterIndex].Form < 0)
+            {
+                if (!CancelSubmitActivation(owner, document.DocumentId, operation))
+                { finished = false; return; }
+                PublishSubmitCandidate(operation, staged, clickPage);
+                return;
+            }
+            var stagedSubmitter = staged.Page.FormControls[stagedSubmitterIndex];
+            submitFormIndex = stagedSubmitter.Form;
+            try { _ = ValidateSubmission(staged, submitFormIndex, stagedSubmitterIndex); }
+            catch (PageNavigationException exception) { validationError = exception.Message; }
+            if (validationError is not null)
+            {
+                if (!CancelSubmitActivation(owner, document.DocumentId, operation))
+                { finished = false; return; }
+                PublishSubmitCandidate(operation, staged, clickPage);
+                Report(operation.Tab, validationError, finishNavigation: false);
+                return;
+            }
+            if (operation.SubmitEvent is null)
+            {
+                operation.SubmitEvent = owner.Renderer.DispatchFormControlEventsAsync(document.DocumentId,
+                    operation.SubmitterControlId, [PageFormControlEventType.Submit],
+                    SnapshotScriptFormState(staged), operation.Cancellation.Token, operation.SubmitActivationId);
+            }
+            if (!operation.SubmitEvent.IsCompleted) { finished = false; return; }
+            var submitResult = operation.SubmitEvent.GetAwaiter().GetResult();
+            ValidateFormStateDeltas(staged, submitResult.Deltas);
+            if (operation.Render is null)
+            {
+                var size = viewport() ?? owner.Viewport;
+                if (size is null) { finished = false; return; }
+                operation.Viewport = size.Value with
+                {
+                    ScrollX = owner.ScrollX,
+                    ScrollY = owner.ScrollY,
+                    ScrollOffsets = SnapshotScrollOffsets(owner)
+                };
+                operation.Render = owner.Renderer.RenderRetainedAsync(document, operation.Viewport.Value,
+                    operation.Cancellation.Token);
+            }
+            if (!operation.Render.IsCompleted) { finished = false; return; }
+            var finalPage = operation.Render.GetAwaiter().GetResult();
+            var finalStaged = StageFormState(staged, clickPage, finalPage, submitResult.Deltas);
+            var finalSubmitterIndex = finalPage.FormControls.ToList().FindIndex(control =>
+                control.ControlId == operation.SubmitterControlId && (control.Kind is "submit" or "button"));
+            if (submitResult.DefaultAllowed && finalSubmitterIndex >= 0
+                && !finalPage.FormControls[finalSubmitterIndex].Disabled
+                && finalPage.FormControls[finalSubmitterIndex].Form == submitFormIndex)
+            {
+                navigate = true;
+                submitterIndex = finalSubmitterIndex;
+            }
+            PublishSubmitCandidate(operation, finalStaged, finalPage);
+        }
+        catch (OperationCanceledException)
+        {
+            var failure = Session.Contains(operation.Tab) && !operation.Cancellation.IsCancellationRequested
+                ? "Page submit activation canceled." : null;
+            if (operation.SubmitActivationCleanupOnly)
+            {
+                if (Session.Contains(operation.Tab) && !operation.Cancellation.IsCancellationRequested
+                    && content[operation.Tab].Document?.DocumentId == operation.Load.Result.DocumentId)
+                { Report(operation.Tab, "Submit activation cleanup was canceled.", finishNavigation: false); }
+            }
+            else if (StartSubmitActivationCleanup(operation, failure))
+            { finished = false; return; }
+            else if (failure is not null)
+            { Report(operation.Tab, failure, finishNavigation: false); }
+        }
+        catch (Exception exception) when (IsPageFailure(exception))
+        {
+            if (operation.SubmitActivationCleanupOnly)
+            {
+                if (Session.Contains(operation.Tab) && !operation.Cancellation.IsCancellationRequested
+                    && content[operation.Tab].Document?.DocumentId == operation.Load.Result.DocumentId)
+                { Report(operation.Tab, "Submit activation cleanup failed: " + exception.Message, finishNavigation: false); }
+            }
+            else if (StartSubmitActivationCleanup(operation, exception.Message))
+            { finished = false; return; }
+            else if (Session.Contains(operation.Tab) && !operation.Cancellation.IsCancellationRequested
+                && content[operation.Tab].Document?.DocumentId == operation.Load.Result.DocumentId)
+            { Report(operation.Tab, "Page submit activation failed: " + exception.Message, finishNavigation: false); }
+        }
+        finally
+        {
+            if (finished)
+            {
+                operations.Remove(operation);
+                operation.Cancellation.Dispose();
+                operation.ReleaseCandidate();
+            }
+        }
+        if (!navigate || !Session.Contains(operation.Tab)) { return; }
+        try
+        {
+            var owner = content[operation.Tab];
+            var control = owner.Page?.FormControls.ElementAtOrDefault(submitterIndex);
+            if (control is null || control.Form < 0)
+            { throw new PageNavigationException("Current submitter no longer has a form owner."); }
+            _ = Submit(operation.Tab, owner, control.Form, submitterIndex, validationAlreadySucceeded: true);
+        }
+        catch (Exception exception) when (IsPageFailure(exception))
+        { Report(operation.Tab, exception.Message); }
+    }
+
+    private bool StartSubmitActivationCleanup(Operation operation, string? failure)
+    {
+        if (!operation.ClickDispatchStarted || operation.SubmitActivationId == Guid.Empty) { return false; }
+        operation.SubmitActivationCleanupOnly = true;
+        operation.SubmitActivationFailure = failure;
+        if (Session.Contains(operation.Tab)
+            && content[operation.Tab].Document?.DocumentId == operation.Load.Result.DocumentId)
+        {
+            ScheduleSubmitActivationCancellation(operation, content[operation.Tab].Renderer,
+                operation.Load.Result.DocumentId);
+        }
+        return true;
+    }
+
+    private static void ScheduleSubmitActivationCancellation(Operation operation, IPageRenderer renderer,
+        Guid documentId)
+    {
+        if (operation.SubmitActivationCancel is null)
+        {
+            operation.SubmitActivationCancel = renderer.CancelSubmitActivationAsync(
+                documentId, operation.SubmitActivationId, CancellationToken.None);
+        }
+    }
+
+    private bool CancelSubmitActivation(Content owner, Guid documentId, Operation operation)
+    {
+        operation.SubmitActivationCancel ??= owner.Renderer.CancelSubmitActivationAsync(documentId,
+            operation.SubmitActivationId, operation.Cancellation.Token);
+        if (!operation.SubmitActivationCancel.IsCompleted) { return false; }
+        operation.SubmitActivationCancel.GetAwaiter().GetResult();
+        return true;
+    }
+
+    private void PublishSubmitCandidate(Operation operation, Content staged, BrowserPage rendered)
+    {
+        var owner = content[operation.Tab];
+        var document = operation.Load.GetAwaiter().GetResult();
+        var tab = Session.Tab(operation.Tab);
+        var previousFocusTarget = ActiveFocusTarget(owner);
+        owner.Renderer.CommitDocument(document.DocumentId);
+        PublishControlState(owner, staged);
+        owner.Document = document;
+        owner.Page = rendered;
+        owner.ScrollX = Math.Min(operation.Viewport!.Value.ScrollX,
+            Math.Max(0, rendered.ScrollWidth - operation.Viewport.Value.Width));
+        owner.ScrollY = Math.Min(operation.Viewport.Value.ScrollY,
+            Math.Max(0, rendered.ScrollHeight - operation.Viewport.Value.Height));
+        owner.NestedScrollOffsets.Clear();
+        foreach (var container in rendered.ScrollContainers)
+        { owner.NestedScrollOffsets[container.Index] = container.Offset; }
+        owner.Viewport = operation.Viewport.Value with
+        {
+            ScrollX = owner.ScrollX,
+            ScrollY = owner.ScrollY,
+            ScrollOffsets = SnapshotScrollOffsets(owner)
+        };
+        tab.History.SetCurrentHorizontalScrollPosition(owner.ScrollX);
+        tab.History.SetCurrentScrollPosition(owner.ScrollY);
+        tab.AddressText = document.Url.ToDisplayString();
+        tab.Title = rendered.Title;
+        tab.Status = rendered.Status;
+        tab.Error = null;
+        tab.IsLoading = false;
+        owner.ResizeFailed = false;
+        ClearTextSelection(owner);
+        RestoreFocusedTarget(owner, rendered);
+        if (previousFocusTarget != ActiveFocusTarget(owner))
+        { QueueFocusTransition(operation.Tab, owner, previousFocusTarget, ActiveFocusTarget(owner)); }
+        Changed?.Invoke(operation.Tab);
+    }
     private static bool DispatchPendingFocusEvents(Operation operation, IPageRenderer renderer, LoadedPage document)
     {
         while (operation.FocusEventIndex < operation.FocusEvents!.Count)
@@ -2810,6 +3140,11 @@ public sealed class BrowserController : IDisposable
     [SuppressMessage("Sonar", "S3776:Cognitive Complexity of methods should not be too high", Justification = "This bounded navigation state machine keeps cancellation, candidate renderer ownership, render publication, and history commit transactional in one audited sequence.")]
     private void Advance(Operation operation, Func<PageViewport?> viewport)
     {
+        if (operation.ClickSubmit)
+        {
+            AdvanceSubmitActivation(operation, viewport);
+            return;
+        }
         if (operation.FormControlEvents is not null)
         {
             AdvanceFormControlEvent(operation, viewport);
@@ -3298,6 +3633,50 @@ public sealed class BrowserController : IDisposable
                 else { owner.SelectedOptions[item.Index] = selected.Count == 0 ? -1 : selected.Min(); }
             }
         }
+    }
+
+    private static Content StageFormState(Content source, BrowserPage previous, BrowserPage rendered,
+        IReadOnlyList<PageFormControlState> deltas)
+    {
+        var staged = new Content(source.Source, source.Renderer) { Page = previous };
+        CopyControlState(source, staged);
+        ReconcileControls(staged, previous, rendered);
+        var plan = PreflightFormStateDeltas(staged, previous, rendered, deltas);
+        staged.Page = rendered;
+        ApplyFormStateDeltas(staged, plan);
+        return staged;
+    }
+
+    private static void CopyControlState(Content source, Content target)
+    {
+        target.Fields.Clear();
+        target.Dirty.Clear();
+        target.TextareaFirstLines.Clear();
+        target.TextareaLines.Clear();
+        target.CheckedStates.Clear();
+        target.SelectedOptions.Clear();
+        target.ActiveSelectOptions.Clear();
+        target.MultipleSelectedOptions.Clear();
+        target.MultipleSelectRangeAnchors.Clear();
+        target.ListboxFirstOptions.Clear();
+        foreach (var item in source.Fields) { target.Fields.Add(item.Key, item.Value); }
+        foreach (var index in source.Dirty) { target.Dirty.Add(index); }
+        foreach (var item in source.TextareaFirstLines) { target.TextareaFirstLines.Add(item.Key, item.Value); }
+        foreach (var item in source.TextareaLines) { target.TextareaLines.Add(item.Key, item.Value); }
+        foreach (var item in source.CheckedStates) { target.CheckedStates.Add(item.Key, item.Value); }
+        foreach (var item in source.SelectedOptions) { target.SelectedOptions.Add(item.Key, item.Value); }
+        foreach (var item in source.ActiveSelectOptions) { target.ActiveSelectOptions.Add(item.Key, item.Value); }
+        foreach (var item in source.MultipleSelectedOptions)
+        { target.MultipleSelectedOptions.Add(item.Key, new(item.Value)); }
+        foreach (var item in source.MultipleSelectRangeAnchors)
+        { target.MultipleSelectRangeAnchors.Add(item.Key, item.Value); }
+        foreach (var item in source.ListboxFirstOptions) { target.ListboxFirstOptions.Add(item.Key, item.Value); }
+    }
+
+    private static void PublishControlState(Content target, Content staged)
+    {
+        CopyControlState(staged, target);
+        target.Page = staged.Page;
     }
 
     // Unnamed radios are independent, matching SelectRadio's group semantics.

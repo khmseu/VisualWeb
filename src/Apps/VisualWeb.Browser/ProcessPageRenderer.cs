@@ -513,6 +513,39 @@ public sealed class ProcessPageRenderer : IPageRenderer
         IReadOnlyList<PageFormControlState> states, CancellationToken cancellationToken) =>
         await DispatchControlClickAsync(documentId, focusTargetId, states, true, cancellationToken).ConfigureAwait(false);
 
+    public async Task<PageFormControlEventResult> DispatchSubmitButtonClickAsync(Guid documentId,
+        int focusTargetId, int controlId, Guid activationId, IReadOnlyList<PageFormControlState> states,
+        CancellationToken cancellationToken)
+    {
+        lock (sync)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (!executeInlineScripts) { throw new PageNavigationException("Page button events require the inline-script opt-in."); }
+            if (documentId == Guid.Empty || documentId != committedDocumentId)
+            { throw new PageNavigationException("Clicked document is not the committed retained document; reload explicitly."); }
+        }
+        var request = new RendererMessage
+        {
+            Kind = "click",
+            Id = 1,
+            DocumentId = documentId,
+            ExecuteInlineScripts = true,
+            FocusTargetId = focusTargetId,
+            LinkEventType = "submit-click",
+            FormControlId = controlId,
+            ActivationId = activationId,
+            FormControlStates = states.ToArray()
+        };
+        try { RendererProtocol.Validate(request, 0); }
+        catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
+        return await ExchangeAsync(request, drain: true, cancellationToken, packet =>
+            packet.Message.Kind == "click-result" && packet.Message.DefaultPrevented is not null
+                && packet.Message.FormStateDeltas is { } deltas && packet.Message.ResetControlIds is null
+                ? new PageFormControlEventResult(packet.Message.DefaultPrevented is false, deltas)
+                : throw new IpcProtocolException("Renderer submit-click reply has the wrong kind."))
+            .ConfigureAwait(false);
+    }
+
     private async Task<PageFormControlEventResult> DispatchControlClickAsync(Guid documentId, int focusTargetId,
         IReadOnlyList<PageFormControlState> states, bool reset, CancellationToken cancellationToken)
     {
@@ -545,7 +578,7 @@ public sealed class ProcessPageRenderer : IPageRenderer
 
     public async Task<PageFormControlEventResult> DispatchFormControlEventsAsync(Guid documentId, int controlId,
         IReadOnlyList<PageFormControlEventType> eventTypes, IReadOnlyList<PageFormControlState> states,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Guid activationId = default)
     {
         lock (sync)
         {
@@ -565,17 +598,48 @@ public sealed class ProcessPageRenderer : IPageRenderer
             {
                 PageFormControlEventType.Input => "input",
                 PageFormControlEventType.Change => "change",
+                PageFormControlEventType.Submit => "submit",
                 _ => throw new ArgumentOutOfRangeException(nameof(eventTypes))
             }).ToArray(),
+            ActivationId = activationId,
             FormControlStates = states.ToArray()
         };
         try { RendererProtocol.Validate(request, 0); }
         catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
         return await ExchangeAsync(request, drain: true, cancellationToken, packet =>
             packet.Message.Kind == "control-event-result" && packet.Message.FormStateDeltas is { } deltas
-                ? new PageFormControlEventResult(true, deltas)
+                && packet.Message.DefaultPrevented is { } prevented
+                ? new PageFormControlEventResult(!prevented, deltas)
                 : throw new IpcProtocolException("Renderer form-control event reply has the wrong kind."))
             .ConfigureAwait(false);
+    }
+
+    public async Task CancelSubmitActivationAsync(Guid documentId, Guid activationId,
+        CancellationToken cancellationToken)
+    {
+        lock (sync)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (!executeInlineScripts) { throw new PageNavigationException("Submit activation requires the inline-script opt-in."); }
+            if (documentId == Guid.Empty || documentId != committedDocumentId)
+            { throw new PageNavigationException("Submit activation document is not the committed retained document."); }
+        }
+        var request = new RendererMessage
+        {
+            Kind = "submit-activation-cancel",
+            Id = 1,
+            DocumentId = documentId,
+            ExecuteInlineScripts = true,
+            ActivationId = activationId
+        };
+        try { RendererProtocol.Validate(request, 0); }
+        catch (IpcProtocolException exception) { throw new PageNavigationException(exception.Message); }
+        await ExchangeAsync(request, drain: true, cancellationToken, packet =>
+        {
+            if (packet.Message.Kind != "submit-activation-cancel-result")
+            { throw new IpcProtocolException("Renderer submit-activation cancellation reply has the wrong kind."); }
+            return true;
+        }).ConfigureAwait(false);
     }
 
     public async Task<bool> DispatchButtonClickAsync(Guid documentId, int focusTargetId,

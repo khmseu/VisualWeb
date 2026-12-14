@@ -688,8 +688,9 @@ unsupported/empty `dirname` or non-LTR directionality, select `size` above 12 (i
 unsupported document encodings, HTTPS form downgrades not upgraded by HSTS,
 required empty fields, edited too-short/overlong values, pattern mismatches,
 unsupported pattern syntax, or query/URL limit overflow. Form-level `novalidate` and a selected submit button's `formnovalidate` skip supported constraint checks; address/scheme and origin protections still apply. `formaction` is supported, while the other submitter overrides remain unsupported.
-There is no POST, constraint-validation UI, `submit`/`keydown` events,
-`requestSubmit`, script submission, autofill, IME preedit, or clipboard selection range support.
+There is no POST, constraint-validation UI, `SubmitEvent`/submitter exposure,
+`keydown` events, `requestSubmit`, script submission, autofill, IME preedit, or
+clipboard selection range support.
 The trusted click path hydrates and reconciles only supported script-visible
 value/checked/select state; its exact subset and stale-delta rules are in the
 [scripting guide](scripting.md#typebutton-activation). Text edits emit `input`
@@ -698,9 +699,17 @@ selections emit `input` then `change` on commit. Pristine text/search/tel/url/
 password values follow the `value` attribute, and pristine textarea values
 follow descendant text; script assignment and shell edits establish dirty
 ownership, which the existing validated reset identities clear when applying
-reset defaults. Other input types/sanitizers, `.defaultValue`, checked/selected
-dirty state, broader reset semantics, `beforeinput`, submit events/defaults,
-`requestSubmit` and script submission remain deferred.
+reset defaults. For opted-in pages, enabled submit-button pointer/Enter/Space
+activation dispatches trusted `click`, validates the resulting staged state in
+the browser, then dispatches a trusted bubbling/cancelable plain `submit` Event
+at the current form owner. Canceling click suppresses validation and submit;
+canceling submit suppresses navigation. Successful handler mutations remain
+visible after repaint when either default is canceled or validation blocks
+submission. An allowed event continues through the existing bounded GET
+submission path. This does not expose `SubmitEvent` or `submitter`, nor enable
+`requestSubmit`, script submission, POST, or `FormData`. Other input
+types/sanitizers, `.defaultValue`, checked/selected dirty state, broader reset
+semantics, and `beforeinput` remain deferred.
 
 ## Navigation and page policy
 
@@ -1015,9 +1024,11 @@ Both types use plain Events without PointerEvent metadata. See the
 Phase 4 adds the same plain click for enabled rendered `type=button` controls,
 including outside forms, using a distinct data-only IPC request. Focus blur/focus
 events precede pointer clicks; stale, disabled or changed targets are rejected.
-IPC v56 carries bounded `input`/`change` control-event requests and validated
-state deltas; the browser serializes per-tab event operations and retains user
-edits across intervening same-document cancellations. IPC v54 hydrates bounded
+IPC v57 carries bounded `input`/`change`/`submit` control-event requests and
+validated state deltas. The submit activation nonce and pending continuation are
+renderer-local; the browser sends the matching continuation/cancel request over
+IPC. The browser serializes per-tab event operations and retains user edits
+across intervening same-document cancellations. IPC v54 hydrates bounded
 script-visible value/checked/select state before click
 dispatch and reconciles validated deltas after successful repaint. Stale
 incompatible controls (and a radio group whose membership changed) are dropped;

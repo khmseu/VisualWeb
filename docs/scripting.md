@@ -407,9 +407,30 @@ still-present compatible identities, ignoring missing or replaced controls.
 Canceled reset retains compatible listener state deltas; an allowed reset
 overrides them for reset controls. Listener mutations repaint on success.
 Invalid lists or failed callbacks/limits publish neither partial state nor a new
-frame/history. Scriptless behavior is unchanged. No general form reset API,
-submit activation or full HTML reset algorithms are added. Applying browser
+frame/history. Scriptless behavior is unchanged. No general form reset API or
+full HTML reset algorithms are added. Applying browser
 reset defaults does not synthesize edit `input`/`change` events.
+
+## Submit activation (HDF-013)
+
+For explicitly opted-in pages, activation of an enabled submit button dispatches
+a trusted bubbling, cancelable `click` at the retained button. If allowed, the
+browser reconciles the click's bounded state deltas after repaint and performs
+the existing browser-side GET constraint checks on that staged state. A valid
+submitter then continues through a nonce-bound renderer request to dispatch a
+trusted bubbling, cancelable, non-composed plain `submit` Event at its current
+form owner. An allowed event proceeds to the existing bounded GET default;
+canceling either event suppresses the subsequent default. Handler mutations
+remain eligible for publication after successful repaint when click or submit
+is canceled, or validation blocks submission. Listener/limit failures,
+incompatible state, and failed repaint do not publish partial results.
+
+The event is a plain `Event`, not `SubmitEvent`; no `submitter` property is
+exposed. Submission remains user-activation-only: `requestSubmit`, script
+submission, POST, `FormData`, and broader form APIs remain unsupported. Static
+and script-disabled behavior is unchanged. The IPC v57 request carries only
+bounded control state and the activation nonce; DOM targets, form owners and
+V8 objects stay in the renderer.
 
 ## Focused-link click dispatch (pass 6)
 

@@ -22429,7 +22429,7 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
 - Nutzerangabe: Der Nutzer bat darum zu pruefen, ob der SpecCache-Refresh
   funktioniert.
 - Ausgangslage: Der unveraenderte Aufruf `dotnet run --project tools/SpecCache
-  -- specs/manifest.json` startete nicht, da `global.json` .NET SDK 10.0.401
+-- specs/manifest.json` startete nicht, da `global.json` .NET SDK 10.0.401
   mit `rollForward: latestPatch` verlangt, waehrend nur SDK 11.0.100 installiert
   war.
 - Vorgehen: Das offizielle .NET-Installationsskript installierte SDK 10.0.401
@@ -22591,3 +22591,74 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
 - **Belegt:** Der Migrationscommit `b138debb` wurde auf `experiment/net11`
   gepusht und [PR #27](https://github.com/khmseu/VisualWeb/pull/27) mit
   ausdruecklichem Hinweis auf die ausstehenden Nachweise erstellt.
+
+### KP-799 - HDF-013 Submit-Fortsetzung unvollstaendig
+
+- Dokumentiert am: 2026-12-14, Europe/Berlin; Quelle: aktueller Nutzerauftrag.
+  **Beschluss:** Renderer-eigene begrenzte Aktivierungs-/Continuation-Nonce
+  und temporaerer Browserzustand; die bestehende GET-Validierung bleibt im
+  Browser. Vor der Validierungs-/Submit-Entscheidung darf kein Zwischenstand
+  publiziert werden. Dokument- und Submitteridentitaet und Cleanup muessen
+  auf allen Pfaden strikt sein.
+- **Belegt:** Die zwoelf vorhandenen Submit-Varianten wurden unveraendert
+  uebernommen. `dotnet test tests/VisualWeb.Browser.Tests --no-restore --filter
+FullyQualifiedName~ButtonClickEventTests` ergab 159 bestanden, 12 fehlgeschlagen.
+  Vier weitere lokale/Prozess-Varianten fuer `novalidate` und `formnovalidate`
+  wurden hinzugefuegt und schlugen gezielt alle fehl. Submit-Implementierung
+  und vollstaendige Verifikation stehen noch aus; kein Commit oder Push.
+- **Naechster Schritt:** Click, temporaeren Repaint/Abgleich, browserseitige
+  Validierung und nonce-gebundene Submit-Fortsetzung transaktional umsetzen,
+  einschliesslich IPC, Fehler-/Stale-/Abbruch-Cleanup und Identitaetspruefung.
+  Anschliessend gezielte Tests, Suite, Build, Format und zugehoerige Guides
+  aktualisieren. Die Entscheidung ist keine Aussage, dass dies bereits
+  implementiert oder getestet ist.
+
+### KP-800 - Submit-Cancellation-Klaerung und Validierungsextraktion
+
+- Dokumentiert am: 2026-12-14, Europe/Berlin; Quelle: aktueller Nutzerauftrag.
+  **Beschluss:** Cancellation unterdrueckt nur die Default-Aktion und rollt
+  Handler-Mutationen nicht zurueck. Click-Cancellation, ungueltige Validierung
+  und Submit-Cancellation publizieren nach erfolgreichem Repaint die jeweils
+  ausgefuehrten Handler-Aenderungen. Listener-/Limitfehler, fehlerhafte Deltas
+  sowie fehlgeschlagener Repaint/Commit duerfen keine Teilstaende publizieren.
+- **Belegt:** `BrowserController.Submit` nutzt nun eine extrahierte
+  browserseitige Validierungsfunktion; die bestehende scriptlose Reihenfolge
+  blieb unveraendert. Browser-Projekt-Build bestand mit null Warnungen und
+  Fehlern, drei gezielte bestehende Formularregressionen bestanden.
+  Die Nonce-Fortsetzung und die Submit-Ereignisse sind noch nicht implementiert.
+- **Offen:** Lokale/Prozess-Continuation, geteilte Task-/Eventbudgets,
+  Zwischenzustand, Cleanup und transaktionale Publikation fehlen weiterhin;
+  die Submit-Tests sind nicht gruen. Keine neue Architekturentscheidung ist
+  hierzu festgestellt worden.
+
+### KP-801 - HDF-013 Submit-Aktivierung implementiert und isoliert geprueft
+
+- Dokumentiert am: 2026-12-14, Europe/Berlin; Quelle: aktueller Chat,
+  Arbeitsbaum und aufgezeichnete Build-/Testlaeufe. KP-799/KP-800 beschreiben
+  die damalige Planung; dieser Eintrag aktualisiert den Implementierungsstand.
+- **Beschlossen:** Der bestaetigte Umfang bleibt opted-in submit-button
+  Aktivierung mit trusted `click`, browserseitiger GET-Validierung,
+  nonce-gebundenem trusted plain `submit` Event und bestehendem GET-Default.
+  Cancellation unterdrueckt nur die nachfolgende Default-Aktion; erfolgreiche
+  Handler-Mutationen bleiben nach Repaint erhalten. `SubmitEvent`/submitter,
+  `requestSubmit`, Skript-Submission, POST und `FormData` bleiben ausserhalb.
+- **Belegt:** Der fehlende private `submit`-Dispatcher wurde ergaenzt. Browser
+  und Renderer implementieren lokale/Prozess-Continuation, IPC v57,
+  Aktivierungs-Cleanup, staged state reconciliation, browserseitige Validierung
+  und transaktionale Publikation. Focus-Events fuer submit-Buttons laufen nun innerhalb
+  derselben Aktivierungsoperation; asynchrone Tests warten auf den erwarteten
+  GET-Request bzw. Validierungsfehler. Guides, Standards-Inventar,
+  Deferred-Register und `AGENTS.md` sind nachgefuehrt.
+- **Verifikation:** `dotnet build VisualWeb.slnx --no-restore` bestand mit
+  0 Warnungen/Fehlern. Gezielte Browser-Regressionen: 44/44; isolierter Filter
+  der im Volltest auffaelligen Tests: 21/21; IPC: 208/208;
+  Engine.Scripting: 632/632. `dotnet format VisualWeb.slnx
+--verify-no-changes --no-restore --exclude third_party` bestand. Der
+  `dotnet test VisualWeb.slnx --no-build` Lauf endete mit 9 Fehlern in
+  `VisualWeb.Browser.Tests` (1.599/1.608 bestanden): acht Process-Renderer
+  V8-Deadlinefehler und eine Cross-Origin-History-Assertion. Der isolierte
+  21-Test-Filter, einschliesslich dieser Cross-Origin-Assertion, bestand; die
+  Volltestfehler konnten damit nicht als Regressionsfehler bestaetigt werden.
+- **Offen:** Volltest unter weniger konkurrierender Last erneut bestaetigen.
+  Zum Dokumentationszeitpunkt sind Aenderungen uncommitted; der Nutzerauftrag
+  zum Commit und Push ist noch nicht ausgefuehrt.

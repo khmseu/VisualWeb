@@ -86,7 +86,7 @@ public sealed class ProtocolTests
     [Fact]
     public void ScrollFieldsRoundTripAndRemainScopedToTheirMessageKinds()
     {
-        Assert.Equal(56, RendererProtocol.Version);
+        Assert.Equal(57, RendererProtocol.Version);
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 52 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 50 }, 0));
         Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(Request with { Version = 47 }, 0));
@@ -930,7 +930,7 @@ public sealed class ProtocolTests
     public void EffectiveBaseFieldIsRequiredOnlyForFrameReplies()
     {
         var hello = JsonSerializer.Deserialize<RendererMessage>(
-            """{"Version":56,"Kind":"hello","Id":0}""")!;
+            """{"Version":57,"Kind":"hello","Id":0}""")!;
         RendererProtocol.Validate(hello, 0);
 
         var json = JsonNode.Parse(JsonSerializer.Serialize(LinkFrame))!.AsObject();
@@ -942,7 +942,7 @@ public sealed class ProtocolTests
     [Fact]
     public void GroupedLinkRectsAreRequiredBoundedAndDataOnly()
     {
-        Assert.Equal(56, RendererProtocol.Version);
+        Assert.Equal(57, RendererProtocol.Version);
         Assert.Equal(64, RendererProtocol.MaxLinkRects);
         var link = LinkFrame.LinkTargets![0];
         var rect = link.Rects[0];
@@ -1246,6 +1246,7 @@ public sealed class ProtocolTests
         {
             Kind = "control-event-result",
             Id = 2,
+            DefaultPrevented = false,
             FormStateDeltas = [state with { Value = "script value" }]
         };
         RendererProtocol.Validate(result, 0);
@@ -1275,6 +1276,79 @@ public sealed class ProtocolTests
             JsonSerializer.Serialize((await reader.ReadAsync(Cancellation))!.Message));
         Assert.Equal(JsonSerializer.Serialize(result),
             JsonSerializer.Serialize((await reader.ReadAsync(Cancellation))!.Message));
+    }
+
+    [Fact]
+    public async Task SubmitActivationMessagesAreStrictlyScopedAndBounded()
+    {
+        var activationId = Guid.NewGuid();
+        var state = new PageFormControlState(7, "text", "value", null, null, null, false, null);
+        var click = new RendererMessage
+        {
+            Kind = "click",
+            Id = 1,
+            DocumentId = Request.DocumentId,
+            ExecuteInlineScripts = true,
+            FocusTargetId = 8,
+            LinkEventType = "submit-click",
+            FormControlId = 7,
+            ActivationId = activationId,
+            FormControlStates = [state]
+        };
+        var submit = new RendererMessage
+        {
+            Kind = "control-event",
+            Id = 2,
+            DocumentId = Request.DocumentId,
+            ExecuteInlineScripts = true,
+            FormControlId = 7,
+            FormControlEventTypes = ["submit"],
+            ActivationId = activationId,
+            FormControlStates = [state]
+        };
+        var submitResult = new RendererMessage
+        {
+            Kind = "control-event-result",
+            Id = 2,
+            DefaultPrevented = false,
+            FormStateDeltas = [state]
+        };
+        var cancel = new RendererMessage
+        {
+            Kind = "submit-activation-cancel",
+            Id = 3,
+            DocumentId = Request.DocumentId,
+            ExecuteInlineScripts = true,
+            ActivationId = activationId
+        };
+        var cancelResult = new RendererMessage { Kind = "submit-activation-cancel-result", Id = 3 };
+        foreach (var message in new[] { click, submit, submitResult, cancel, cancelResult })
+        { RendererProtocol.Validate(message, 0); }
+
+        foreach (var invalid in new[]
+        {
+            click with { ActivationId = Guid.Empty },
+            click with { FormControlId = 0 },
+            submit with { ActivationId = Guid.Empty },
+            submit with { FormControlEventTypes = ["input"], ActivationId = activationId },
+            cancel with { ActivationId = Guid.Empty },
+            cancel with { FormControlId = 7 },
+            cancelResult with { ActivationId = activationId }
+        })
+        { Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(invalid, 0)); }
+        Assert.Throws<IpcProtocolException>(() => RendererProtocol.Validate(cancel, 1));
+
+        using var wire = new MemoryStream();
+        var writer = new RendererChannel(Stream.Null, wire);
+        foreach (var message in new[] { click, submit, submitResult, cancel, cancelResult })
+        { await writer.WriteAsync(message, cancellationToken: Cancellation); }
+        wire.Position = 0;
+        var reader = new RendererChannel(wire, Stream.Null);
+        foreach (var message in new[] { click, submit, submitResult, cancel, cancelResult })
+        {
+            Assert.Equal(JsonSerializer.Serialize(message),
+                JsonSerializer.Serialize((await reader.ReadAsync(Cancellation))!.Message));
+        }
     }
 
     [Fact]

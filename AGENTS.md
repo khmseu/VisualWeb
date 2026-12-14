@@ -206,8 +206,9 @@
   shell guide](docs/browser-shell.md), [scripting guide](docs/scripting.md),
   and [renderer process guide](docs/renderer-processes.md) before changing
   form-state or activation behavior.
-- The bounded state bridge, reset activation, and trusted shell-edit
-  `input`/`change` events are implemented through IPC v56. For opted-in pages,
+- The bounded state bridge, reset activation, trusted shell-edit
+  `input`/`change` events, and submit-button activation are implemented through
+  IPC v57. For opted-in pages,
   browser-owned state is hydrated by stable per-document
   `ControlId` before trusted type=button/reset clicks; only bounded primitive
   deltas/identities cross IPC. Text controls dispatch `input` after actual
@@ -229,15 +230,28 @@
   that form, not a new FormId contract. After repaint, apply defaults only to
   still-present compatible controls; ignore stale/missing/replaced IDs. Preflight
   complete returned lists before browser-state mutation or publication.
+- An enabled submit button's opted-in user activation dispatches trusted `click`,
+  performs existing browser-side GET validation on the staged post-click state,
+  then dispatches a trusted bubbling/cancelable plain `submit` Event at the
+  current renderer-local form owner. Only an uncanceled event proceeds to the
+  existing bounded GET default. A nonce ties the renderer-local continuation to
+  the button activation; only bounded state and that identity cross IPC. Keep
+  successful handler mutations when click/submit is canceled or validation
+  blocks submission, but publish them only after a successful repaint. Listener,
+  limit, identity, delta, or repaint failures must not publish partial state.
+  Stale/canceled continuations must clear their pending nonce when the committed
+  renderer remains available.
 - Preserve stale state-delta discard and atomicity: discard incompatible controls
   and an entire radio group when its membership/identity is incompatible; validate
   and preflight all remaining deltas before applying any. Malformed/over-limit
   sets fail visibly and must not publish partial browser state or a new frame.
 - HDF-013 increment 3 adds bounded shell-edit `input`/`change` events; text
   commits on blur, while checkable/select changes commit with the selection.
-  Submit events/defaults, `beforeinput`, `requestSubmit`, script submission, POST, FormData
-  and automatic `beforeinput`/general input events remain unsupported. Do not
-  implement later HDF-013 work as part of this slice.
+  Increment 4 adds opted-in submit-button `click`/`submit` events around the
+  existing bounded GET default. `SubmitEvent`/submitter exposure, `beforeinput`,
+  `requestSubmit`, script submission, POST, `FormData`, and automatic
+  `beforeinput`/general input events remain unsupported. Do not implement later
+  HDF-013 work as part of this slice.
 
 ### Phase 11h — Document readiness
 

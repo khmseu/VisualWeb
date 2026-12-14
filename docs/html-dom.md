@@ -765,7 +765,8 @@ the host's shared text budget without entering JavaScript. Unscoped direct libra
 without automatically scheduling script delivery. Retained trusted event listeners
 share observer delivery with their existing event task. Browser-owned form state
 does not produce DOM records; HDF-013 adds bounded trusted `input`/`change`
-events for shell edits. Complete native form-state integration remains deferred.
+events for shell edits and opted-in submit-button `click`/`submit` activation
+events. Complete native form-state integration remains deferred.
 Full MutationObserver conformance, native event machinery, remaining Range content operations and other
 unlisted Range script bindings, shadow DOM, namespace-aware APIs, most special
 element behavior and full generated Web IDL are deferred. Additional

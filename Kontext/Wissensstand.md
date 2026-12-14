@@ -865,6 +865,30 @@ Konfliktregeln fuer Typ-, Options- und Ownerwechsel bleiben fuer Phase 2 zu
 spezifizieren. Phase 1 ist implementiert, geprueft und als `d499963f` gepusht;
 Einzelheiten und Testgrenzen stehen in
 [KP-770](./Kontextprotokoll.md#kp-770---hdf-013-kontrollidentitaeten-implementiert).
+**Aktueller Status:** HDF-013 Increment 4 implementiert eine begrenzte,
+renderer-lokale Submit-Continuation mit Browser-Validierung und bestehendem
+GET-Default. Opted-in Submit-Button-Aktivierung dispatcht trusted `click`,
+validiert den nach Click gestagten Zustand und dispatcht bei gueltigem
+Submitter ein trusted plain `submit`-Event. Cancellation unterdrueckt nur die
+Default-Aktion; Handler-Mutationen werden nach erfolgreichem Repaint erhalten.
+Fehlerhafte Deltas, Listener-/Limitfehler sowie fehlgeschlagener Repaint/Commit
+publizieren keinen Teilstand. IPC v57 uebertraegt nur Zustand und Aktivierungs-Nonce; DOM/V8/Form-Owner
+bleiben renderer-lokal. `SubmitEvent`/submitter, `requestSubmit`,
+Skript-Submission, POST und `FormData` bleiben offen. Build: 0
+Warnungen/Fehler. Fokussierte Browser-Regressionen: 44/44; isolierter Filter
+der im Volltest auffaelligen Tests: 21/21; IPC: 208/208;
+Engine.Scripting: 632/632. Formatverifikation bestand. Der Volltest
+`dotnet test VisualWeb.slnx --no-build` endete mit 9 Fehlern in
+`VisualWeb.Browser.Tests` (1.599/1.608 bestanden): acht Process-Renderer
+V8-Deadlinefehler und eine Cross-Origin-History-Assertion. Der isolierte Filter
+bestand einschliesslich dieser Assertion; Ursachen unter Volltestlast sind
+nicht abschliessend belegt.
+Die frueheren Planungs-/Unvollstaendigkeitsstaende sind historisch in
+[KP-799](./Kontextprotokoll.md#kp-799---hdf-013-submit-fortsetzung-unvollstaendig)
+und [KP-800](./Kontextprotokoll.md#kp-800---submit-cancellation-klaerung-und-validierungsextraktion)
+dokumentiert; den aktuellen Stand haelt
+[KP-801](./Kontextprotokoll.md#kp-801---hdf-013-submit-aktivierung-implementiert-und-isoliert-geprueft)
+fest.
 Ein begrenzter Folgeansatz und dessen offene Fragen stehen in
 [KP-771](./Kontextprotokoll.md#kp-771---hdf-013-identitaeten-gepusht-und-abgleich-vorgeschlagen).
 Die inkrementelle Reihenfolge fuer Phase 2 ist genehmigt; Detailregeln fuer
