@@ -133,7 +133,13 @@ broader page interaction is still missing:
   bounded fallback dimensions and unsupported form semantics fail visibly.
   Visible enabled supported controls also activate through visible text in an
   explicit `<label for>` or the first supported labelable descendant; nested
-  interactive descendants remain independent and no DOM form events are sent.
+  interactive descendants remain independent. On opted-in pages, reset activation
+  dispatches trusted `click` then `reset` before restoring defaults; submit-button
+  activation dispatches trusted `click`, performs bounded validation, and then
+  dispatches trusted `submit` before the existing GET default. Cancellation
+  suppresses the default while retaining successful handler mutations after
+  repaint. These are plain Events; `SubmitEvent`/submitter and general form-event
+  behavior remain unsupported.
   Label hit metadata is bounded to 64 rectangles per control and 4096 per frame.
   Reset controls are shell-owned: pointer activation or Enter on the focused
   reset control restores all controls owned by its form to their initial values
@@ -588,8 +594,12 @@ script-visible form state and APIs, parser-inserted form-owner state,
 form-associated custom elements, custom-element reactions, and other browser
 APIs; the browser-shell form state is a separate bounded shell-owned subset.
 The opted-in script facade now includes bounded `HTMLElement.hidden`
-reflection, but not the `hidden=until-found` reveal lifecycle or its
-`beforematch` behavior.
+reflection. HDF-014 adds bounded `hidden=until-found` layout and same-document
+fragment reveal of connected hidden ancestors, dispatching trusted
+`beforematch` target-outward on opted-in pages before removing remaining
+hidden-until-found states and repainting; scriptless pages remove those states
+without event dispatch. Find-in-page, scroll-to-text and general
+content-visibility behavior remain unsupported.
 Parser template construction remains a narrow static subset: table/select
 algorithms beyond the documented bounded combinations, foreign content,
 plugin/resource behavior and broad script bindings are deferred. Only the
@@ -781,8 +791,10 @@ rules, and hidden scripts/styles remain active. Button labels omit computed
 explicitly because popup visibility is not yet separate from option selection
 and submission. The first matching DOM ID, or named anchor when no ID matches,
 blocks later duplicates from becoming fragment scroll targets even if hidden.
-Visible `hidden=until-found`, its reveal/`beforematch` behavior, and specialized
-`<embed hidden>` layout remain unsupported. See the
+The bounded `hidden=until-found` layout and same-document fragment
+reveal/`beforematch` behavior are implemented; find-in-page, scroll-to-text,
+general content-visibility and specialized `<embed hidden>` layout remain
+unsupported. See the
 [hidden rendering scope](../docs/css.md#cascade-and-computed-values)
 and [layout boundaries](../docs/text-layout.md#layout-entry-point).
 Widget and ancestor fragment targets use rendered geometry; protocol limits

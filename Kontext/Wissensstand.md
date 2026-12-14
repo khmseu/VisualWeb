@@ -889,6 +889,16 @@ und [KP-800](./Kontextprotokoll.md#kp-800---submit-cancellation-klaerung-und-val
 dokumentiert; den aktuellen Stand haelt
 [KP-801](./Kontextprotokoll.md#kp-801---hdf-013-submit-aktivierung-implementiert-und-isoliert-geprueft)
 fest.
+Commit `8816f1b7` wurde gepusht; `main` ist sauber und synchron mit
+`origin/main` (0/0). Ein frischer Solution-Build bestand mit null
+Warnungen/Fehlern; der zuvor dokumentierte Volltest bleibt wegen neun
+Browser-Testfehlern nicht gruen. Die Statuskorrektur in
+[`plans/Missing.md`](../plans/Missing.md) behebt ueberholte Aussagen zu
+HDF-013/014. Der genehmigte Abschlussplan sieht danach Phase 5/HDF-005 vor:
+`DomElement.NamespaceUri` ist noch stets HTML, und SVG/MathML-Parserkontexte
+werden explizit abgelehnt. Die Phasenfreigabe beschliesst weder die konkrete
+namespace-aware DOM/Parser-Architektur noch den exakten Fixture-Umfang; vor
+Implementierung ist diese Detailentscheidung offen (KP-802).
 Ein begrenzter Folgeansatz und dessen offene Fragen stehen in
 [KP-771](./Kontextprotokoll.md#kp-771---hdf-013-identitaeten-gepusht-und-abgleich-vorgeschlagen).
 Die inkrementelle Reihenfolge fuer Phase 2 ist genehmigt; Detailregeln fuer

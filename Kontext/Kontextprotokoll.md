@@ -22662,3 +22662,29 @@ FullyQualifiedName~ButtonClickEventTests` ergab 159 bestanden, 12 fehlgeschlagen
 - **Offen:** Volltest unter weniger konkurrierender Last erneut bestaetigen.
   Zum Dokumentationszeitpunkt sind Aenderungen uncommitted; der Nutzerauftrag
   zum Commit und Push ist noch nicht ausgefuehrt.
+
+### KP-802 - Submit-Aktivierung gepusht; HDF-005-Scope offen
+
+- Dokumentiert am: 2026-12-14, Europe/Berlin. Quelle: aktuelle
+  Unterhaltung, Git-Status/Commit/Push und direkt gelesene Projektdateien.
+- **Nutzerangabe:** Nach dem Commit staged und uncommitted Dateien pushen und
+  anschliessend fortfahren.
+- **Belegt:** `8816f1b7` (`feat(forms): dispatch submit activation events`)
+  ist auf `origin/main` gepusht; Worktree ist sauber und Branch-Divergenz 0/0.
+  Der Commit-Hook formatierte `Kontext/Kontextprotokoll.md` und
+  `plans/html-dom-deferred.md` vor Commit-Abschluss; danach blieben keine
+  Folgeaenderungen uebrig. Ein frischer `dotnet build VisualWeb.slnx` bestand
+  mit 0 Warnungen/Fehlern. Die fokussierten Tests und der fehlgeschlagene
+  Volltest bleiben wie in KP-801 dokumentiert.
+- **Belegt:** `plans/Missing.md` enthielt nach den bereits implementierten
+  HDF-013/014-Aenderungen noch veraltete Aussagen zu Formereignissen und
+  `hidden=until-found`; die Eintraege werden in dieser Fortsetzung korrigiert.
+- **Naechster Planpunkt:** Der genehmigte
+  [HTML/DOM-Abschlussplan](../plans/html-dom-full-completion-plan.md) fuehrt
+  nach Phase 4 zu Phase 5, HDF-005. `DomElement.NamespaceUri` ist derzeit
+  konstant HTML; der Parser lehnt SVG/MathML-Dokument- und Fragmentkontexte ab.
+- **Offen:** Der Plan verlangt eine separat begrenzte namespace-aware
+  DOM/Parser-Architektur und einen exakten Fixture-Umfang; diese Detailfreigabe
+  ist nicht durch die Genehmigung der Phasenreihenfolge erfolgt. Vor Codearbeit
+  ist zu entscheiden, ob zuerst nur der native DOM-Namespace-Unterbau oder ein
+  gemeinsam spezifizierter SVG/MathML-Parserausschnitt umgesetzt wird.
