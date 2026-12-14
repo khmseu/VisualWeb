@@ -22399,8 +22399,8 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
   Dokumentation/Review. Der Pointer soll als eigener Parserzustand erhalten
   bleiben; konkrete normative Details muessen vor Implementation anhand einer
   verifizierten HTML-Standardquelle bestaetigt werden.
-- Artefakt:
-  [adoption-form-pointer-plan.md](../plans/adoption-form-pointer-plan.md).
+- Artefakt (seit KP-794 entfernt):
+  `plans/adoption-form-pointer-plan.md`.
 - Gate: Plan gespeichert; Phase 1 nicht begonnen. Vor Implementation HTML
   Standardcache aktualisieren/bestaetigen; bei fehlender Verifikation stoppen.
   Nach jeder Atlas-Phase Summary, Reviewstatus und Commit-Nachricht vorlegen
@@ -22423,11 +22423,136 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
   bleibt vor dem TDD-Schritt blockiert, bis die konkrete HTML-Standardquelle
   verifiziert werden kann.
 
-### KP-792 - .NET-11-Migration erproben
+### KP-792 - SpecCache-Refresh erfolgreich nach SDK-Installation
 
-- Dokumentiert am: 2026-12-13, Europe/Berlin; Quelle: aktueller Nutzerauftrag
-  dieser Sitzung. **Nutzerangabe:** Projekt auf einem Branch versuchsweise
-  nach .NET 11 migrieren; kein Commit oder Push beauftragt.
+- Dokumentiert am: 2026-12-13, UTC.
+- Nutzerangabe: Der Nutzer bat darum zu pruefen, ob der SpecCache-Refresh
+  funktioniert.
+- Ausgangslage: Der unveraenderte Aufruf `dotnet run --project tools/SpecCache
+  -- specs/manifest.json` startete nicht, da `global.json` .NET SDK 10.0.401
+  mit `rollForward: latestPatch` verlangt, waehrend nur SDK 11.0.100 installiert
+  war.
+- Vorgehen: Das offizielle .NET-Installationsskript installierte SDK 10.0.401
+  temporaer unter `/tmp/dotnet-sdk`; Repository- und SDK-Pin-Konfiguration
+  blieben unveraendert. Anschliessend lief
+  `/tmp/dotnet-sdk/dotnet run --project tools/SpecCache -- specs/manifest.json`
+  erfolgreich durch.
+- Verifikation: Exitcode 0; der Tool-Output meldete Downloads fuer die
+  registrierten Standards/API-Quellen, darunter `html` und `dom`. Die
+  Registry `specs/manifest.json` wurde aktualisiert; 76 HTML-Dateien sind in
+  `specs/cache/` vorhanden. Die Cachedateien sind git-ignoriert.
+- Abgrenzung: Der Refresh beseitigt den fehlenden/veralteten Cache als
+  Netzwerkblocker, ist aber keine inhaltliche Normenpruefung. Der genaue
+  HDF-011 Adoption-Agency-Ablauf bleibt vor Implementation zu verifizieren;
+  siehe KP-790 und KP-791. Keine Parseraenderung oder Tests ausgefuehrt.
+
+### KP-793 - HDF-011 Adoption-Agency-Zielpfade sind nicht erreichbar
+
+- Dokumentiert am: 2026-12-13, UTC.
+- Nutzerangabe: Der Nutzer bat, das aktuelle Vorhaben anhand des
+  Kontextprotokolls fortzusetzen.
+- Belegt: Die nach KP-792 aktualisierte Quelle `specs/cache/html.html`
+  definiert unter `#special` das HTML-`form`-Element als Special-Element.
+  Unter `#adoptionAgency` wird das Furthest Block Element als das erste
+  Special-Element nach dem Formatierungselement im Open-Element-Stack bestimmt.
+  Die Parserkonstante `SpecialTags` enthaelt `form`
+  (`src/Engine/Engine.Html/HtmlParser.cs`, `SpecialTags`), und die beiden
+  `Unsupported`-Guards liegen im No-Furthest-Block-Pfad beziehungsweise im
+  Inner-Loop-Entfernen.
+- Schlussfolgerung: Ist der aktive Form-Pointer noch im Stack oberhalb des
+  Formatierungselements, wird seine Form als Furthest Block ausgewaehlt,
+  falls sie die erste Special-Form ist; anderenfalls liegt sie nach dem
+  Furthest Block. Der No-Furthest-Block-Zweig kann sie daher nicht entfernen,
+  und der Inner-Loop, der vom Furthest Block zum Formatierungselement
+  zuruecklaeuft, erreicht sie nicht. Die Guards sind unter dieser
+  Parserinvariante unerreichbar; die planmaessigen branch-erreichenden
+  Regressionen koennen nicht bestaetigt werden.
+- Verifikation: Der bestehende Test
+  `AdoptionWithFormAsFurthestBlockKeepsFormPointerUntilEndTag` bestand isoliert
+  mit SDK 10.0.401. Das bestaetigt den existierenden Furthest-Block-Fall,
+  nicht die generelle Unerreichbarkeit durch Tests allein; diese folgt aus
+  Standarddefinition und Tagklassifikation.
+- Ergebnis: Keine Parser- oder Testaenderung. Der Plan
+  `plans/adoption-form-pointer-plan.md` wurde mit diesem Gate-Ergebnis
+  ergaenzt und in KP-794 auf Nutzerbitte entfernt. Phase 2 blieb zu diesem
+  Zeitpunkt ausgesetzt.
+
+### KP-794 - Aktive-Form-Pointer-Guardplan verworfen
+
+- Dokumentiert am: 2026-12-13, UTC.
+- Nutzerangabe: „ok, then drop the active-form-pointer guard path plans, and
+  continue.“
+- Beschluss: Der spezielle Plan fuer die zwei unerreichbaren Guard-Pfade wird
+  geschlossen und aus `plans/` entfernt. Der allgemeine, bereits genehmigte
+  HDF-011-Phase-1-Rahmen bleibt in Arbeit; der naechste konkrete
+  Implementierungsumfang soll aus den verbleibenden table/foster-Pfaden
+  bestimmt werden.
+- Aenderungen: `plans/adoption-form-pointer-plan.md` entfernt; der
+  HDF-011-Testumfang in `plans/html-dom-full-completion-plan.md` verlangt
+  keine Regression fuer diese Pfade mehr. Der Verlauf und die normative
+  Unerreichbarkeitsanalyse aus KP-793 bleiben erhalten.
+- Implementierung: Keine Parser- oder Testdateien geaendert; der zuvor
+  bestandene isolierte Test
+  `AdoptionWithFormAsFurthestBlockKeepsFormPointerUntilEndTag` bleibt der
+  letzte Verhaltensnachweis fuer den Form-Pointer-Adoption-Fall.
+- Offen: Naechsten tatsaechlich erreichbaren HDF-011-Parserfehler fuer
+  foster-parented table content oder insertion locations eng festlegen.
+
+### KP-795 - HDF-011 Table/Foster-Fallback-Audit ohne erreichbaren Fehler
+
+- Dokumentiert am: 2026-12-13, UTC.
+- Nutzerangabe: Der Nutzer waehlte die Pruefung der verbleibenden
+  HDF-011-Table/Foster-Pfade mit Umsetzung des naechsten erreichbaren Fixes.
+- Belegt: Die verbleibenden expliziten Parserfehler wurden im
+  `HtmlParser.cs` gegen die Tokenklassifikation, Modi und Open-Stack-
+  Invarianten geprueft. In-Table-Starttokens werden entweder ueber den
+  begrenzten In-Body-Pfad verarbeitet oder in den strukturellen Switch
+  geroutet; die vorhandenen fail-closed Fallbacks fuer unhandled table starts,
+  Foster-Textpositionen und `targetIndex == 0` ergaben keinen reproduzierbaren
+  erreichbaren HTML-only-Fall. SVG/MathML und Frameset bleiben ausserhalb
+  dieses Umfangs.
+- Verifikation: `dotnet test tests/Engine.Html.Tests/Engine.Html.Tests.csproj`
+  bestand mit SDK 10.0.401: 7.925 bestanden, 0 fehlgeschlagen, 0 uebersprungen.
+  Keine Parser- oder Testdatei geaendert.
+- Ergebnis: Kein standards-backed erreichbarer Fix im konkret geprueften
+  table/foster-Fallback-Umfang gefunden. Der HDF-011-Rahmen bleibt offen fuer
+  eine breitere Parser-Inventur oder einen belegten Regressionfall.
+
+### KP-796 - Breitere HDF-011-Inventur ohne erreichbaren HTML-only Fehler
+
+- Dokumentiert am: 2026-12-13, UTC.
+- Nutzerangabe: Nach dem Table/Foster-Audit waehlte der Nutzer die breitere
+  Pruefung weiterer HDF-011-Parserverhalten.
+- Belegt: Die Inventur verglich die expliziten Tree-Builder-
+  `UnsupportedHtmlException`-Pfade mit Fragmentkontext-Ausnahmen,
+  Tokenklassifikation, Table-/Template-/Select-Insertion-Modes und
+  `SpecialTags`. Fremdinhalt (SVG/MathML) sowie Frameset-/Frame-Kontexte sind
+  dokumentierte Grenzen. Die verbleibenden Table-Mode-Default- und
+  Foster-Location-Throws sind Fail-Closed-Invarianten; aus der aktuellen
+  HTML-only Tokenmenge und Open-Stack-Aufbaupfaden wurde kein erreichbarer
+  Fall abgeleitet. Die Adoption-Form-Guards sind aus dem in KP-793
+  dokumentierten Grund ebenfalls nicht erreichbar. Es gibt keinen neuen
+  standardsbasierten Fix im geprueften Bereich.
+- Verifikation: Vollstaendige `Engine.Html.Tests` bestanden mit SDK 10.0.401:
+  7.925 bestanden, 0 fehlgeschlagen, 0 uebersprungen. Keine Parser- oder
+  Testdatei geaendert.
+- Dokumentation: Veraltete Aussagen zu aktiven unsupported Table-Starts und
+  Adoption-Guard-Fehlern wurden in `src/Engine/Engine.Html/README.md`,
+  `docs/html-dom.md`, `docs/standards.md`, `plans/Missing.md`,
+  `plans/html-dom-deferred.md` und `plans/html-dom-full-completion-plan.md`
+  praezisiert. Fail-Closed-Code bleibt unveraendert; der dedizierte
+  Form-Guard-Plan wurde gemaess KP-794 entfernt.
+- Ergebnis: HDF-011 bleibt als uebergeordnete Phase offen, jedoch ohne einen
+  konkret reproduzierten nicht-foreign Parserfehler. Eine neue
+  Implementierung braucht repräsentative Fixture-Evidenz oder einen separat
+  beschlossenen Umfang; Frame-/Frameset-/SVG-/MathML-Verhalten wird hierdurch
+  nicht erweitert.
+
+### KP-797 - .NET-11-Migration erproben
+
+- Dokumentiert am: 2026-12-13, Europe/Berlin; Quelle: Nutzerauftrag im
+  damaligen Arbeitsverlauf. **Nutzerangabe:** Projekt auf einem Branch
+  versuchsweise nach .NET 11 migrieren; kein Commit oder Push beauftragt.
 - **Belegt:** Branch `experiment/net11` aus sauberem `main` erstellt;
   SDK 11.0.101 und `net11.0` fuer Projekte, CI und laufende Startanweisungen
   eingestellt. Das maschinenweite SDK blieb unveraendert; ein temporaeres,
@@ -22449,11 +22574,12 @@ VisualWeb.slnx --no-build -m:1` bestand; Browser-Testprojekt meldete
   Browser-, Windows- und ARM64-Validierung bleiben offen. Dies ist ein
   Migrationsversuch, keine Freigabe zur Ablosung des bisherigen LTS-Ziels.
 
-### KP-793 - Pull Request fuer .NET 11
+### KP-798 - Pull Request fuer .NET 11
 
-- Dokumentiert am: 2026-12-14, Europe/Berlin; Quelle: aktueller Nutzerauftrag.
-  **Nutzerangabe:** Fuer den .NET-11-Versuch einen Pull Request erstellen.
-- **Belegt:** Branch und Aenderungen aus KP-792 sind vorhanden; SDK 11.0.101
+- Dokumentiert am: 2026-12-14, Europe/Berlin; Quelle: Nutzerauftrag im
+  damaligen Arbeitsverlauf. **Nutzerangabe:** Fuer den .NET-11-Versuch einen
+  Pull Request erstellen.
+- **Belegt:** Branch und Aenderungen aus KP-797 sind vorhanden; SDK 11.0.101
   ist jetzt auf dem PATH verfuegbar. Der erneute Solution-Testlauf bestand alle
   13 Nicht-Browser-Testprojekte, einschliesslich aller 753 Netzwerktests.
   Im Browserprojekt traten erneut V8-Deadlinefehler auf; der Lauf wurde

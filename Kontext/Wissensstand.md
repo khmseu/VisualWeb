@@ -6,44 +6,37 @@
 - Bestaetigter Projektordner: `/bigdata/KAI/projects/VisualWeb`.
 - Dokumentationsdatum: 2026-11-24, Zeitzone Europe/Berlin (UTC+01:00).
 
-**.NET-11-Versuch (2026-12-13; KP-792):** Auf Nutzerwunsch wird die
-Migration auf dem Branch `experiment/net11` erprobt, nicht auf `main`.
-SDK-Pin, Ziel-Frameworks, CI und Renderer-Pfade wurden angepasst.
-Ein isoliertes SDK 11.0.101 baute die Solution; der erste Testlauf zeigte
-sechs Base64-Regressionen durch strengere .NET-11-Padding-Bits. Die Korrektur
-erhaelt das bisherige Forgiving-Base64-Verhalten; alle 753 Netzwerktests
-bestehen danach. Abschliessender Build und Formatpruefung bestanden.
-Linux-x64-Confinement-, Ressourcen-, V8- und Multiprozess-Smoketests bestanden.
-Der volle Testlauf wurde nach mehreren Browser-Deadlinefehlern unter hoher Last
-abgebrochen; zwei betroffene Szenarien bestanden isoliert erneut. Vollstaendige
-Browser- und Windows-/ARM64-Pruefungen bleiben offen; keine plattformuebergreifende
-Freigabe. Das isolierte SDK ist nicht systemweit installiert.
+**Aktueller HDF-011-Stand (2026-12-13; KP-790 bis KP-796):** Der zuvor
+genehmigte aktive-Form-Pointer-Guard-Inkrement wurde nach erneuter
+Normenpruefung als unerreichbar verworfen; der Nutzer bat, die spezifischen
+Plaene zu entfernen und fortzufahren. Der Subplan ist geloescht, der
+HDF-011-Abschnitt des uebergeordneten Browser-Grundlagenplans bleibt in
+Arbeit. Eine breitere Quellenpruefung der HTML-only Tokenklassifikation und
+aller expliziten Tree-Builder-Failures fand keinen erreichbaren,
+standardsbasierten Fehler innerhalb dieses Umfangs. Mehrere zuvor als aktiv
+beschriebene Tabellenstarts/Foster-Insertionen sind nur defensive Fail-Closed-
+Guards; foreign content und Frameset bleiben explizit deferred. Parsercode
+und Tests blieben unveraendert. README, HTML-/Standards-Guides und
+HDF-011-Roadmap wurden mit dieser Abgrenzung synchronisiert. Engine.Html.Tests
+bestand mit 7.925 Tests. Siehe KP-795 und KP-796.
 
-**Pull-Request-Auftrag (2026-12-14; KP-793):** Der Nutzer moechte den
-.NET-11-Versuch als Pull Request einreichen. Ein SDK 11.0.101 ist inzwischen
-auf dem aktuellen PATH verfuegbar. Der erneute Solution-Testlauf bestand bis
-einschliesslich 13 Nicht-Browser-Testprojekte, wurde nach Browser-V8-Deadline-
-Fehlern abgebrochen und ist nicht gruen. Bei isolierter Wiederholung bestanden
-zwei Varianten, eine Prozessvariante scheiterte erneut an der V8-Deadline.
-Ursache und plattformuebergreifende Validierung bleiben offen.
-Der Versuch ist als [PR #27](https://github.com/khmseu/VisualWeb/pull/27)
-eingereicht; dessen Beschreibung nennt die ausstehenden Nachweise.
+**SpecCache-Stand (KP-792):** Der erste Refresh-Aufruf scheiterte am nicht
+installierten, von `global.json` gepinnten .NET SDK 10.0.401. Nach temporaerer
+Installation ausserhalb des Repositories lief der Refresh mit Exitcode 0
+durch; alle 76 manifestierten HTML-Quellen liegen lokal vor und die Registry
+wurde aktualisiert.
 
-**Atlas-Fortsetzung (2026-12-13):** Der Arbeitsbaum war sauber und `main` mit
-`origin/main` synchron bei `7f1af99`. Der Nutzer genehmigte als naechsten
-begrenzten HDF-011-Schritt die zwei Adoption-Agency-Pfade, die das Entfernen
-des aktiven Form-Pointers aus dem Open-Element-Stack derzeit explizit
-ablehnen. Der Plan
-[adoption-form-pointer-plan.md](../plans/adoption-form-pointer-plan.md) ist
-gespeichert. Implementation ist noch nicht begonnen; die HTML-Standardquelle
-war im Checkout nicht vorhanden und der direkte Abruf scheiterte an DNS.
-Phase 1 muss die Quelle aktualisieren/bestaetigen und bei fehlender
-Normenverifikation stoppen. Siehe KP-790.
-Der vorgeschriebene SpecCache-Refresh wurde versucht; `html` und `dom`
-scheiterten mit DNS-/Netzwerkfehlern. Web-Suchergebnisse lieferten zwar
-allgemeine HTML-Standardauszuege, bestaetigten aber nicht die zwei konkreten
-Adoption-Agency-Pfade. Deshalb bleibt Phase 1 blockiert; es wurden weder Tests
-noch Parsercode begonnen. Siehe KP-791.
+**.NET-11-Versuch und PR #27 (2026-12-13/14; KP-797 bis KP-798):** Auf
+Nutzerwunsch wurde .NET 11 auf `experiment/net11` erprobt und als PR
+eingereicht. Der SDK-Pin, Ziel-Frameworks, CI und Renderer-Pfade wurden
+angepasst. Die bestehende Base64-Fixture-Regression wurde behoben; anschliessend
+bestanden der Solution-Build, Formatpruefung, 753 Netzwerktests und mehrere
+Linux-x64-Sandbox-/Browser-Smokes. Der vollstaendige Testlauf wurde nach
+Browser-V8-Deadlinefehlern abgebrochen; bei isolierter Wiederholung bestanden
+zwei Varianten und eine weitere scheiterte erneut an der Deadline. Ursache,
+vollstaendige Browserabdeckung und Windows-/ARM64-Validierung bleiben offen.
+Der PR weist auf diese Luecken hin; keine plattformuebergreifende Freigabe ist
+dokumentiert.
 
 ## Aktueller Wissensstand
 

@@ -98,8 +98,10 @@ the existing Data-tokenizer/in-body behavior; in-body `frame` and `frameset`
 starts ignored by fragment recovery report errors without creating nodes.
 `frameset` fragment contexts remain unsupported.
 Other end tags not handled by table-specific rules use the generic fostered
-in-body fallback in table, table-body and row modes; unsupported table starts
-remain explicit failures.
+in-body fallback in table, table-body and row modes. The table-mode default
+start-tag branch fails closed for unhandled special tokens; the current
+supported HTML-only starts are handled by table rules or the bounded fostered
+in-body path.
 In ordinary in-body parsing, `caption`, `col`, `colgroup`, `tbody`, `thead`,
 `tfoot`, `tr`, `td` and `th` starts report a parse error and are ignored.
 This also applies inside a select and in select-context fragments. Unmatched
@@ -136,8 +138,9 @@ no custom-element reactions or scripting.
 Table starts inside captions use the bounded in-body table rules; closing the
 nested table restores caption mode in documents and caption fragments.
 `plaintext` starts switch to the literal-text tokenizer state for the remainder
-of the input. Other unimplemented table start tags requiring foster parenting
-remain unsupported.
+of the input. Unhandled special start tokens still fail explicitly rather than
+producing an approximate tree; the current source audit found no reachable
+supported HTML-only token for that fallback.
 Legacy doctypes preserve public/system identifiers and recover
 with explicit diagnostics, using the complete HTML initial-mode tables for
 no-quirks/limited-quirks/quirks classification. No DTD resources are loaded and

@@ -431,9 +431,10 @@ An in-scope form end generates implied end tags and removes the pointed-to form
 from the open stack, leaving misnested descendants open with a diagnostic.
 Other in-body end-tag closures may pop the pointed-to form from the open stack
 while leaving the form pointer set; later form starts remain ignored until a
-form end clears it. Adoption's form-removal guards are unreachable in the
+form end clears it. Adoption's form-removal guard paths are unreachable in the
 current HTML-only stack because `form` is special and becomes the furthest
-block rather than a removed intermediate node; the guards remain in place.
+block rather than a removed intermediate node. The code guards remain
+defensive; no separate parser behavior is required for them.
 Formatting-element start/end tags, including `a`, and `span`
 start/end tags use bounded in-body foster parenting in table, column-group,
 table-body and row modes, including existing bounded nested-anchor and
@@ -453,8 +454,9 @@ table-body and row modes. This creates static DOM elements only; plugin,
 external-resource behavior remain unsupported. Fragment parsing with these
 contexts uses the same bounded in-body handling.
 Other end tags not covered by table-specific rules use the generic fostered
-in-body fallback in table, table-body and row modes; unsupported table starts
-remain explicit failures.
+in-body fallback in table, table-body and row modes. The default table-mode
+branch still fails closed for unhandled special starts; a source audit found
+no reachable supported HTML-only token for that fallback.
 `select` starts and unmatched end tags in those modes also use bounded fostered
 in-body handling; an open select uses the existing bounded select-token rules.
 `ruby`, `rb`, `rtc`, `rp` and `rt` start/end tags use the same path, retaining

@@ -77,7 +77,11 @@ record of its completed, bounded scope.
      set before changing insertion modes.
      In-body `base`, `basefont`, `bgsound`, `link` and `meta` starts use
      in-head insertion without active-formatting reconstruction.
-     Other unsupported paths remain.
+     Other unsupported paths remain. Source audits on 2026-12-13 found no
+     reachable supported HTML-only input for the explicit table-mode,
+     foster-parent or active-form-pointer adoption fallbacks under the current
+     token-mode and open-stack invariants. HDF-011 remains open for broader
+     inventory or a representative regression.
      On 2026-12-07 the user approved a narrow exception for `frame` fragment
      contexts only; the [detail plan](frame-fragment-context-plan.md) covers
      native parsing, recovery/limits and existing Range fragment integration.
@@ -92,9 +96,9 @@ record of its completed, bounded scope.
      [Engine.Dom](../src/Engine/Engine.Dom/),
      [HTML tests](../tests/Engine.Html.Tests/) and
      [DOM tests](../tests/Engine.Dom.Tests/).
-   - **Tests:** Table foster-parent starts and insertion locations, adoption
-     involving the active form pointer, fragment contexts, exact limits and
-     cancellation; applicable whole pinned fixture families.
+   - **Tests:** Table foster-parent starts and insertion locations, fragment
+     contexts, exact limits and cancellation; applicable whole pinned fixture
+     families.
    - **Steps:** Inventory the remaining explicit failures and relevant fixture
      cases; implement each supported HTML recovery path with the shared TDD
      cycle. Keep foreign-content and frameset contexts for their later phases;
