@@ -6,21 +6,25 @@
 - Bestaetigter Projektordner: `/bigdata/KAI/projects/VisualWeb`.
 - Dokumentationsdatum: 2026-11-24, Zeitzone Europe/Berlin (UTC+01:00).
 
-**Atlas-Fortsetzung (2026-12-13):** Der Arbeitsbaum war sauber und `main` mit
-`origin/main` synchron bei `7f1af99`. Der Nutzer genehmigte als naechsten
-begrenzten HDF-011-Schritt die zwei Adoption-Agency-Pfade, die das Entfernen
-des aktiven Form-Pointers aus dem Open-Element-Stack derzeit explizit
-ablehnen. Der Plan
-[adoption-form-pointer-plan.md](../plans/adoption-form-pointer-plan.md) ist
-gespeichert. Implementation ist noch nicht begonnen; die HTML-Standardquelle
-war im Checkout nicht vorhanden und der direkte Abruf scheiterte an DNS.
-Phase 1 muss die Quelle aktualisieren/bestaetigen und bei fehlender
-Normenverifikation stoppen. Siehe KP-790.
-Der vorgeschriebene SpecCache-Refresh wurde versucht; `html` und `dom`
-scheiterten mit DNS-/Netzwerkfehlern. Web-Suchergebnisse lieferten zwar
-allgemeine HTML-Standardauszuege, bestaetigten aber nicht die zwei konkreten
-Adoption-Agency-Pfade. Deshalb bleibt Phase 1 blockiert; es wurden weder Tests
-noch Parsercode begonnen. Siehe KP-791.
+**Aktueller HDF-011-Stand (2026-12-13; KP-790 bis KP-796):** Der zuvor
+genehmigte aktive-Form-Pointer-Guard-Inkrement wurde nach erneuter
+Normenpruefung als unerreichbar verworfen; der Nutzer bat, die spezifischen
+Plaene zu entfernen und fortzufahren. Der Subplan ist geloescht, der
+HDF-011-Abschnitt des uebergeordneten Browser-Grundlagenplans bleibt in
+Arbeit. Eine breitere Quellenpruefung der HTML-only Tokenklassifikation und
+aller expliziten Tree-Builder-Failures fand keinen erreichbaren,
+standardsbasierten Fehler innerhalb dieses Umfangs. Mehrere zuvor als aktiv
+beschriebene Tabellenstarts/Foster-Insertionen sind nur defensive Fail-Closed-
+Guards; foreign content und Frameset bleiben explizit deferred. Parsercode
+und Tests blieben unveraendert. README, HTML-/Standards-Guides und
+HDF-011-Roadmap wurden mit dieser Abgrenzung synchronisiert. Engine.Html.Tests
+bestand mit 7.925 Tests. Siehe KP-795 und KP-796.
+
+**SpecCache-Stand (KP-792):** Der erste Refresh-Aufruf scheiterte am nicht
+installierten, von `global.json` gepinnten .NET SDK 10.0.401. Nach temporaerer
+Installation ausserhalb des Repositories lief der Refresh mit Exitcode 0
+durch; alle 76 manifestierten HTML-Quellen liegen lokal vor und die Registry
+wurde aktualisiert.
 
 ## Aktueller Wissensstand
 

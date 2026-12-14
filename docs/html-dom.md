@@ -318,16 +318,19 @@ after-after-frameset modes. Supported behavior includes:
   node is `table`, `tbody`, `template`, `tfoot`, `thead` or `tr`; otherwise
   they use in-body handling, preserving text inside a fostered element.
   `pre` and `listing` retain the in-body initial-line-feed suppression.
-  Other unimplemented table start tags requiring foster parenting fail
-  explicitly.
+  The table-mode default start-tag branch remains fail-closed for unhandled
+  special tokens; the current source audit found no reachable supported
+  HTML-only token for that fallback.
   `applet`, `marquee` and `object` start/end tags use their in-body
   active-formatting-marker rules and the same fostered path in table,
   table-body and row modes. This constructs static DOM elements only; plugin
   behavior and external resource loading are not added. Fragment parsing with
   these contexts uses the same bounded in-body handling.
   Other end tags not covered by table-specific rules use the generic fostered
-  in-body fallback in table, table-body and row modes; unsupported table starts
-  still fail explicitly.
+  in-body fallback in table, table-body and row modes. Unhandled special
+  start tokens fail explicitly rather than producing an approximate tree; no
+  reachable supported HTML-only token for that fallback was found in the
+  current source audit.
   Contiguous non-whitespace table-character runs (including their adjacent
   whitespace) are foster-parented before the nearest table when the current
   node is table-related. When active formatting needs reconstruction, its
@@ -350,11 +353,12 @@ implied end tags, reports misnesting if the form is not current, and removes
 only that form from the open stack. Its still-open descendants remain in the
 tree. Other in-body end-tag closures (for example `</div>` or `</dl>`) may pop
 an open form from the stack while leaving the form pointer set; new form starts
-remain ignored until a later form end clears the pointer. The adoption-agency
-guards for removing the pointed-to form are unreachable in the current HTML-only
-stack: `form` is special, so it is the furthest block if encountered before
-another special element, rather than a node removed by either guarded branch.
-Those guards remain in place; adoption is still a bounded subset. `input` stays a void
+remain ignored until a later form end clears the pointer. Under the current
+HTML-only stack, the adoption-agency guard paths for removing the pointed-to
+form are unreachable: `form` is special, so it is the furthest block if
+encountered before another special element, rather than a node removed by
+either guarded branch. No separate parser behavior is required for those
+guards. `input` stays a void
 element and `button` an ordinary element, so control text never renders as raw
 markup. The native DOM exposes `DomFormControls.FormOwner` for built-in listed
 form-associated elements. It recomputes ownership from the current tree: a

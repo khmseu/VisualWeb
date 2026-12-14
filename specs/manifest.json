@@ -6,8 +6,8 @@
       "title": "CSS Counter Styles Level 3",
       "url": "https://www.w3.org/TR/css-counter-styles-3/",
       "file": "css-counter-styles.html",
-      "fetchedAt": "2026-10-31T10:42:11.8072844+00:00",
-      "checkedAt": "2026-12-02T17:10:55.9460578+00:00",
+      "fetchedAt": "2026-12-13T21:46:49.1059067+00:00",
+      "checkedAt": "2026-12-13T21:46:49.1059067+00:00",
       "eTag": null,
       "lastModified": "2021-07-23T06:05:41+00:00"
     },
@@ -16,8 +16,8 @@
       "title": "CSS 2.2 Tables",
       "url": "https://www.w3.org/TR/CSS22/tables.html",
       "file": "css2-tables.html",
-      "fetchedAt": "2026-10-28T23:08:49.3195118+00:00",
-      "checkedAt": "2026-12-02T17:10:56.162736+00:00",
+      "fetchedAt": "2026-12-13T21:46:49.1407769+00:00",
+      "checkedAt": "2026-12-13T21:46:49.1407769+00:00",
       "eTag": null,
       "lastModified": "2016-04-08T12:57:18+00:00"
     },
@@ -26,8 +26,8 @@
       "title": "CSS 2.2 Generated Content and Lists",
       "url": "https://www.w3.org/TR/CSS22/generate.html",
       "file": "css2-lists.html",
-      "fetchedAt": "2026-10-28T18:52:07.0972018+00:00",
-      "checkedAt": "2026-12-02T17:10:56.2897753+00:00",
+      "fetchedAt": "2026-12-13T21:46:49.2347875+00:00",
+      "checkedAt": "2026-12-13T21:46:49.2347875+00:00",
       "eTag": null,
       "lastModified": "2016-04-08T12:57:18+00:00"
     },
@@ -36,9 +36,9 @@
       "title": "HTTP Strict Transport Security (HSTS)",
       "url": "https://www.rfc-editor.org/rfc/rfc6797.html",
       "file": "rfc6797.html",
-      "fetchedAt": "2026-10-06T23:01:00.4717964+00:00",
-      "checkedAt": "2026-12-09T20:31:21.1958172+00:00",
-      "eTag": "W/\u002200ca6316fe3546d2f2f25e907ae21416\u0022",
+      "fetchedAt": "2026-12-13T21:46:49.420526+00:00",
+      "checkedAt": "2026-12-13T21:46:49.420526+00:00",
+      "eTag": "\u002200ca6316fe3546d2f2f25e907ae21416\u0022",
       "lastModified": null
     },
     {
@@ -46,9 +46,9 @@
       "title": "ClearScript V8 host API and resource constraints",
       "url": "https://github.com/microsoft/ClearScript/blob/7.5.1/ClearScript/V8/V8ScriptEngine.cs",
       "file": "clearscript-v8.html",
-      "fetchedAt": "2026-11-15T00:49:36.130547+00:00",
-      "checkedAt": "2026-11-15T00:49:36.130547+00:00",
-      "eTag": "W/\u00220bca1774f698df46bda40d35f46746a0\u0022",
+      "fetchedAt": "2026-12-13T21:46:50.3290672+00:00",
+      "checkedAt": "2026-12-13T21:46:50.3290672+00:00",
+      "eTag": "W/\u0022df761c3f24e302aef02c6494ac1013dc\u0022",
       "lastModified": null
     },
     {
@@ -56,9 +56,9 @@
       "title": "ClearScript V8 heap and external allocation constraints",
       "url": "https://github.com/microsoft/ClearScript/blob/7.5.1/ClearScript/V8/V8RuntimeConstraints.cs",
       "file": "clearscript-v8-constraints.html",
-      "fetchedAt": "2026-11-15T00:49:36.9285123+00:00",
-      "checkedAt": "2026-11-15T00:49:36.9285123+00:00",
-      "eTag": "W/\u00225ceaacdcc3c5d6f304f42bc5a2433a66\u0022",
+      "fetchedAt": "2026-12-13T21:46:50.8352137+00:00",
+      "checkedAt": "2026-12-13T21:46:50.8352137+00:00",
+      "eTag": "W/\u0022108a90859988d6e7f318241a82b1c602\u0022",
       "lastModified": null
     },
     {
@@ -66,8 +66,8 @@
       "title": "Linux kernel cgroup v2 resource controllers",
       "url": "https://docs.kernel.org/admin-guide/cgroup-v2.html",
       "file": "linux-cgroup-v2.html",
-      "fetchedAt": "2026-12-09T20:31:21.5633578+00:00",
-      "checkedAt": "2026-12-09T20:31:21.5633578+00:00",
+      "fetchedAt": "2026-12-13T21:46:51.1308277+00:00",
+      "checkedAt": "2026-12-13T21:46:51.1308277+00:00",
       "eTag": null,
       "lastModified": "2026-12-06T22:49:02+00:00"
     },
@@ -76,9 +76,9 @@
       "title": "systemd transient services and scopes",
       "url": "https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html",
       "file": "systemd-run.html",
-      "fetchedAt": "2026-11-07T17:41:24.0805386+00:00",
-      "checkedAt": "2026-12-09T20:31:22.6783588+00:00",
-      "eTag": "\u0022c4ef-65c1262b7a60b\u0022",
+      "fetchedAt": "2026-12-13T21:46:51.5038684+00:00",
+      "checkedAt": "2026-12-13T21:46:51.5038684+00:00",
+      "eTag": "\u0022c4ef-65c1262b7a60b-gzip\u0022",
       "lastModified": "2026-09-22T13:31:35+00:00"
     },
     {
@@ -86,9 +86,9 @@
       "title": "systemd cgroup resource-control properties",
       "url": "https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html",
       "file": "systemd-resource-control.html",
-      "fetchedAt": "2026-11-07T17:41:31.6720536+00:00",
-      "checkedAt": "2026-12-09T20:31:22.7295235+00:00",
-      "eTag": "\u00221d7e1-65c1262c89de2\u0022",
+      "fetchedAt": "2026-12-13T21:46:51.6457762+00:00",
+      "checkedAt": "2026-12-13T21:46:51.6457762+00:00",
+      "eTag": "\u00221d7e1-65c1262c89de2-gzip\u0022",
       "lastModified": "2026-09-22T13:31:36+00:00"
     },
     {
@@ -96,9 +96,9 @@
       "title": "Bubblewrap namespace sandbox design and invocation",
       "url": "https://github.com/containers/bubblewrap/blob/v0.9.0/bwrap.xml",
       "file": "bubblewrap.html",
-      "fetchedAt": "2026-11-15T00:49:37.5309123+00:00",
-      "checkedAt": "2026-11-15T00:49:37.5309123+00:00",
-      "eTag": "W/\u002299b5ec44269c226fbddc03b2a48c1094\u0022",
+      "fetchedAt": "2026-12-13T21:46:52.0103467+00:00",
+      "checkedAt": "2026-12-13T21:46:52.0103467+00:00",
+      "eTag": "W/\u00227b74fb8cc0aa6ed8fc255347b58cc1da\u0022",
       "lastModified": null
     },
     {
@@ -106,8 +106,8 @@
       "title": "Linux kernel seccomp filter interface",
       "url": "https://docs.kernel.org/userspace-api/seccomp_filter.html",
       "file": "linux-seccomp.html",
-      "fetchedAt": "2026-12-09T20:31:22.787331+00:00",
-      "checkedAt": "2026-12-09T20:31:22.787331+00:00",
+      "fetchedAt": "2026-12-13T21:46:52.1413665+00:00",
+      "checkedAt": "2026-12-13T21:46:52.1413665+00:00",
       "eTag": null,
       "lastModified": "2026-12-06T22:59:25+00:00"
     },
@@ -116,9 +116,9 @@
       "title": "libseccomp filter rules and architecture handling",
       "url": "https://github.com/seccomp/libseccomp/blob/v2.5.5/doc/man/man3/seccomp_rule_add.3",
       "file": "libseccomp.html",
-      "fetchedAt": "2026-11-15T00:49:38.2959805+00:00",
-      "checkedAt": "2026-11-15T00:49:38.2959805+00:00",
-      "eTag": "W/\u0022e31ce11b03a2bdca3df3010585cb13fd\u0022",
+      "fetchedAt": "2026-12-13T21:46:52.4733582+00:00",
+      "checkedAt": "2026-12-13T21:46:52.4733582+00:00",
+      "eTag": "W/\u0022b2a6645c99da9e3bef2af1a561bbbc66\u0022",
       "lastModified": null
     },
     {
@@ -126,19 +126,19 @@
       "title": "Linux resource limits",
       "url": "https://man7.org/linux/man-pages/man2/getrlimit.2.html",
       "file": "linux-resource-limits.html",
-      "fetchedAt": "2026-12-09T20:31:22.9898178+00:00",
-      "checkedAt": "2026-12-09T20:31:22.9898178+00:00",
-      "eTag": "\u00229eff-661f69ea92c00\u0022",
-      "lastModified": "2026-12-06T12:55:12+00:00"
+      "fetchedAt": "2026-12-13T21:46:53.0746446+00:00",
+      "checkedAt": "2026-12-13T21:46:53.0746446+00:00",
+      "eTag": "\u00229eff-66289fa9e8bc0-gzip\u0022",
+      "lastModified": "2026-12-13T20:43:35+00:00"
     },
     {
       "id": "dotnet-host-environment",
       "title": ".NET runtime host environment variables",
       "url": "https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-environment-variables",
       "file": "dotnet-host-environment.html",
-      "fetchedAt": "2026-12-09T20:31:23.1693341+00:00",
-      "checkedAt": "2026-12-09T20:31:23.1693341+00:00",
-      "eTag": "\u0022sr6UylaPcRDLdQtwS0rm9qBCH9s=\u0022",
+      "fetchedAt": "2026-12-13T21:46:53.7942839+00:00",
+      "checkedAt": "2026-12-13T21:46:53.7942839+00:00",
+      "eTag": "\u0022sRR3jIZ92dX8Wc3UTvLFMQcbKdU=\u0022",
       "lastModified": "2026-12-04T13:05:39+00:00"
     },
     {
@@ -146,9 +146,9 @@
       "title": ".NET exact-length stream reads",
       "url": "https://learn.microsoft.com/en-us/dotnet/api/system.io.stream.readexactlyasync?view=net-10.0",
       "file": "dotnet-stream-read.html",
-      "fetchedAt": "2026-12-09T20:31:23.4505932+00:00",
-      "checkedAt": "2026-12-09T20:31:23.4505932+00:00",
-      "eTag": "\u0022xmKYkmk3YuVg\u002B2e\u002Br4mvDBDYUuY=\u0022",
+      "fetchedAt": "2026-12-13T21:46:54.0103036+00:00",
+      "checkedAt": "2026-12-13T21:46:54.0103036+00:00",
+      "eTag": "\u0022CARDDXxPXuInwyZZaM0JRLwPJ0s=\u0022",
       "lastModified": "2026-12-09T13:30:42+00:00"
     },
     {
@@ -156,9 +156,9 @@
       "title": ".NET redirected process output",
       "url": "https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.redirectstandardoutput?view=net-10.0",
       "file": "dotnet-process-pipes.html",
-      "fetchedAt": "2026-12-09T20:31:23.7940271+00:00",
-      "checkedAt": "2026-12-09T20:31:23.7940271+00:00",
-      "eTag": "\u002230dbDSqqPVx1M8YvYhmmnYjo6lg=\u0022",
+      "fetchedAt": "2026-12-13T21:46:54.4297721+00:00",
+      "checkedAt": "2026-12-13T21:46:54.4297721+00:00",
+      "eTag": "\u00229RufMbX4KDS9cF\u002BjJh9izHiE8RU=\u0022",
       "lastModified": "2026-11-11T18:15:03+00:00"
     },
     {
@@ -166,8 +166,8 @@
       "title": "Skia canvas API",
       "url": "https://api.skia.org/classSkCanvas.html",
       "file": "skia-canvas.html",
-      "fetchedAt": "2026-12-09T20:31:24.2711468+00:00",
-      "checkedAt": "2026-12-09T20:31:24.2711468+00:00",
+      "fetchedAt": "2026-12-13T21:46:54.5564999+00:00",
+      "checkedAt": "2026-12-13T21:46:54.5564999+00:00",
       "eTag": null,
       "lastModified": null
     },
@@ -176,8 +176,8 @@
       "title": "CSS 2.2 painting order",
       "url": "https://www.w3.org/TR/CSS22/zindex.html",
       "file": "css2-paint.html",
-      "fetchedAt": "2026-10-04T23:36:53.0554985+00:00",
-      "checkedAt": "2026-12-09T20:31:24.536124+00:00",
+      "fetchedAt": "2026-12-13T21:46:54.6513356+00:00",
+      "checkedAt": "2026-12-13T21:46:54.6513356+00:00",
       "eTag": null,
       "lastModified": "2016-04-08T12:57:18+00:00"
     },
@@ -186,9 +186,9 @@
       "title": "HarfBuzz shaping API",
       "url": "https://harfbuzz.github.io/harfbuzz-hb-shape.html",
       "file": "harfbuzz-shaping.html",
-      "fetchedAt": "2026-12-09T20:31:24.8480544+00:00",
-      "checkedAt": "2026-12-09T20:31:24.8480544+00:00",
-      "eTag": "\u00226b0089fa-2eaa\u0022",
+      "fetchedAt": "2026-12-13T21:46:54.7972737+00:00",
+      "checkedAt": "2026-12-13T21:46:54.7972737+00:00",
+      "eTag": "W/\u00226b0089fa-2eaa\u0022",
       "lastModified": "2026-11-20T17:57:14+00:00"
     },
     {
@@ -196,9 +196,9 @@
       "title": "HarfBuzz font API",
       "url": "https://harfbuzz.github.io/harfbuzz-hb-font.html",
       "file": "harfbuzz-font.html",
-      "fetchedAt": "2026-12-09T20:31:25.0939025+00:00",
-      "checkedAt": "2026-12-09T20:31:25.0939025+00:00",
-      "eTag": "\u00226b0089fa-5ba73\u0022",
+      "fetchedAt": "2026-12-13T21:46:54.9315805+00:00",
+      "checkedAt": "2026-12-13T21:46:54.9315805+00:00",
+      "eTag": "W/\u00226b0089fa-5ba73\u0022",
       "lastModified": "2026-11-20T17:57:14+00:00"
     },
     {
@@ -206,8 +206,8 @@
       "title": "CSS 2.2 visual formatting model",
       "url": "https://www.w3.org/TR/CSS22/visuren.html",
       "file": "css2-visual.html",
-      "fetchedAt": "2026-10-04T22:33:50.5386087+00:00",
-      "checkedAt": "2026-12-09T20:31:25.215187+00:00",
+      "fetchedAt": "2026-12-13T21:46:54.9582826+00:00",
+      "checkedAt": "2026-12-13T21:46:54.9582826+00:00",
       "eTag": null,
       "lastModified": "2016-04-08T13:44:59+00:00"
     },
@@ -216,8 +216,8 @@
       "title": "CSS 2.2 visual formatting model details",
       "url": "https://www.w3.org/TR/CSS22/visudet.html",
       "file": "css2-sizing.html",
-      "fetchedAt": "2026-10-04T22:33:50.69482+00:00",
-      "checkedAt": "2026-12-09T20:31:25.2421887+00:00",
+      "fetchedAt": "2026-12-13T21:46:54.9808565+00:00",
+      "checkedAt": "2026-12-13T21:46:54.9808565+00:00",
       "eTag": null,
       "lastModified": "2016-04-08T12:57:18+00:00"
     },
@@ -226,59 +226,59 @@
       "title": "CSS Color Module Level 4",
       "url": "https://drafts.csswg.org/css-color-4/",
       "file": "css-color.html",
-      "fetchedAt": "2026-12-09T20:31:25.9244092+00:00",
-      "checkedAt": "2026-12-09T20:31:25.9244092+00:00",
-      "eTag": "\u00226b181a0b-138f1f\u0022",
-      "lastModified": "2026-12-08T14:54:03+00:00"
+      "fetchedAt": "2026-12-13T21:46:55.4012835+00:00",
+      "checkedAt": "2026-12-13T21:46:55.4012835+00:00",
+      "eTag": "W/\u00226b1cee61-137f1c\u0022",
+      "lastModified": "2026-12-12T06:49:05+00:00"
     },
     {
       "id": "css-color-5",
       "title": "CSS Color Module Level 5",
       "url": "https://www.w3.org/TR/css-color-5/",
       "file": "css-color-5.html",
-      "fetchedAt": "2026-11-15T00:49:38.5464244+00:00",
-      "checkedAt": "2026-11-15T00:49:38.5464244+00:00",
+      "fetchedAt": "2026-12-13T21:46:55.4467533+00:00",
+      "checkedAt": "2026-12-13T21:46:55.4467533+00:00",
       "eTag": null,
-      "lastModified": "2026-11-14T16:45:20+00:00"
+      "lastModified": "2026-12-04T20:21:16+00:00"
     },
     {
       "id": "css-contain-2",
       "title": "CSS Containment Module Level 2",
       "url": "https://drafts.csswg.org/css-contain-2/",
       "file": "css-contain-2.html",
-      "fetchedAt": "2026-12-09T23:34:48.5745819+00:00",
-      "checkedAt": "2026-12-09T23:34:48.5745819+00:00",
-      "eTag": "\u00226b181a0a-d7a08\u0022",
-      "lastModified": "2026-12-08T14:54:02+00:00"
+      "fetchedAt": "2026-12-13T21:46:55.551342+00:00",
+      "checkedAt": "2026-12-13T21:46:55.551342+00:00",
+      "eTag": "W/\u00226b1cee61-d7477\u0022",
+      "lastModified": "2026-12-12T06:49:05+00:00"
     },
     {
       "id": "css-sizing",
       "title": "CSS Box Sizing Module Level 3",
       "url": "https://drafts.csswg.org/css-sizing-3/",
       "file": "css-sizing.html",
-      "fetchedAt": "2026-12-09T20:31:26.3163834+00:00",
-      "checkedAt": "2026-12-09T20:31:26.3163834+00:00",
-      "eTag": "\u00226b181a0b-8c3f9\u0022",
-      "lastModified": "2026-12-08T14:54:03+00:00"
+      "fetchedAt": "2026-12-13T21:46:55.6601662+00:00",
+      "checkedAt": "2026-12-13T21:46:55.6601662+00:00",
+      "eTag": "W/\u00226b1cee61-8be13\u0022",
+      "lastModified": "2026-12-12T06:49:05+00:00"
     },
     {
       "id": "css-backgrounds",
       "title": "CSS Backgrounds and Borders Module Level 3",
       "url": "https://drafts.csswg.org/css-backgrounds-3/",
       "file": "css-backgrounds.html",
-      "fetchedAt": "2026-12-09T20:31:26.7583169+00:00",
-      "checkedAt": "2026-12-09T20:31:26.7583169+00:00",
-      "eTag": "\u00226b181a0b-ea8af\u0022",
-      "lastModified": "2026-12-08T14:54:03+00:00"
+      "fetchedAt": "2026-12-13T21:46:55.7550017+00:00",
+      "checkedAt": "2026-12-13T21:46:55.7550017+00:00",
+      "eTag": "W/\u00226b1cee62-e9f6d\u0022",
+      "lastModified": "2026-12-12T06:49:06+00:00"
     },
     {
       "id": "http-cookies",
       "title": "RFC 6265: HTTP State Management Mechanism",
       "url": "https://www.rfc-editor.org/rfc/rfc6265.html",
       "file": "http-cookies.html",
-      "fetchedAt": "2026-10-04T17:44:37.190366+00:00",
-      "checkedAt": "2026-12-09T20:31:26.9938655+00:00",
-      "eTag": "W/\u0022fc5c94cc40419c22078c0472eebc9f74\u0022",
+      "fetchedAt": "2026-12-13T21:46:55.8653704+00:00",
+      "checkedAt": "2026-12-13T21:46:55.8653704+00:00",
+      "eTag": "\u0022fc5c94cc40419c22078c0472eebc9f74\u0022",
       "lastModified": null
     },
     {
@@ -286,9 +286,9 @@
       "title": ".NET CookieContainer",
       "url": "https://learn.microsoft.com/en-us/dotnet/api/system.net.cookiecontainer?view=net-10.0",
       "file": "dotnet-cookie-container.html",
-      "fetchedAt": "2026-12-09T20:31:27.3857069+00:00",
-      "checkedAt": "2026-12-09T20:31:27.3857069+00:00",
-      "eTag": "\u0022Yr3Ibsn6o530uj45sb3DNLfI\u002BJE=\u0022",
+      "fetchedAt": "2026-12-13T21:46:56.0663208+00:00",
+      "checkedAt": "2026-12-13T21:46:56.0663208+00:00",
+      "eTag": "\u0022zarPUnVXltFMrbZflYb/P92bDG8=\u0022",
       "lastModified": "2026-12-09T13:30:52+00:00"
     },
     {
@@ -296,9 +296,9 @@
       "title": ".NET SocketsHttpHandler",
       "url": "https://learn.microsoft.com/en-us/dotnet/api/system.net.http.socketshttphandler?view=net-10.0",
       "file": "dotnet-http-handler.html",
-      "fetchedAt": "2026-12-09T20:31:27.6049469+00:00",
-      "checkedAt": "2026-12-09T20:31:27.6049469+00:00",
-      "eTag": "\u0022jV/RgVHtOIofUKGHJS4j4n2wn2A=\u0022",
+      "fetchedAt": "2026-12-13T21:46:56.5085424+00:00",
+      "checkedAt": "2026-12-13T21:46:56.5085424+00:00",
+      "eTag": "\u0022g5Nwa5OYYJUUsilEoKuzB4PicPg=\u0022",
       "lastModified": "2026-12-09T13:30:51+00:00"
     },
     {
@@ -306,8 +306,8 @@
       "title": "Unicode Technical Standard 46: IDNA Compatibility Processing",
       "url": "https://www.unicode.org/reports/tr46/",
       "file": "unicode-idna.html",
-      "fetchedAt": "2026-10-04T17:07:21.9539744+00:00",
-      "checkedAt": "2026-12-09T20:31:27.9834685+00:00",
+      "fetchedAt": "2026-12-13T21:46:56.7239365+00:00",
+      "checkedAt": "2026-12-13T21:46:56.7239365+00:00",
       "eTag": null,
       "lastModified": "2026-09-01T21:15:42+00:00"
     },
@@ -316,8 +316,8 @@
       "title": "Unicode Standard Annex 9: Bidirectional Algorithm",
       "url": "https://www.unicode.org/reports/tr9/",
       "file": "unicode-bidi.html",
-      "fetchedAt": "2026-10-04T17:07:22.5914545+00:00",
-      "checkedAt": "2026-12-09T20:31:28.2551111+00:00",
+      "fetchedAt": "2026-12-13T21:46:56.8876655+00:00",
+      "checkedAt": "2026-12-13T21:46:56.8876655+00:00",
       "eTag": null,
       "lastModified": "2026-09-01T21:00:40+00:00"
     },
@@ -326,8 +326,8 @@
       "title": "Unicode Standard Annex 14: Line Breaking Algorithm, Unicode 17",
       "url": "https://www.unicode.org/reports/tr14/tr14-55.html",
       "file": "unicode-linebreak.html",
-      "fetchedAt": "2026-10-31T00:38:16.9230059+00:00",
-      "checkedAt": "2026-12-02T17:10:56.6758335+00:00",
+      "fetchedAt": "2026-12-13T21:46:57.0646182+00:00",
+      "checkedAt": "2026-12-13T21:46:57.0646182+00:00",
       "eTag": null,
       "lastModified": "2025-09-08T14:08:18+00:00"
     },
@@ -336,29 +336,29 @@
       "title": "WHATWG URL",
       "url": "https://url.spec.whatwg.org/",
       "file": "url.html",
-      "fetchedAt": "2026-11-16T16:08:11.2795427+00:00",
-      "checkedAt": "2026-11-16T16:08:11.2795427+00:00",
-      "eTag": "\u00226af826f4-ab237\u0022",
-      "lastModified": "2026-11-14T09:16:36+00:00"
+      "fetchedAt": "2026-12-13T21:46:57.6745938+00:00",
+      "checkedAt": "2026-12-13T21:46:57.6745938+00:00",
+      "eTag": "W/\u00226b17f99d-b7015\u0022",
+      "lastModified": "2026-12-08T12:35:41+00:00"
     },
     {
       "id": "encoding",
       "title": "WHATWG Encoding",
       "url": "https://encoding.spec.whatwg.org/",
       "file": "encoding.html",
-      "fetchedAt": "2026-12-09T20:31:29.5722912+00:00",
-      "checkedAt": "2026-12-09T20:31:29.5722912+00:00",
-      "eTag": "\u00226b006593-98c5f\u0022",
-      "lastModified": "2026-11-20T15:21:55+00:00"
+      "fetchedAt": "2026-12-13T21:46:58.308052+00:00",
+      "checkedAt": "2026-12-13T21:46:58.308052+00:00",
+      "eTag": "W/\u00226b1ab87e-98c62\u0022",
+      "lastModified": "2026-12-10T14:34:38+00:00"
     },
     {
       "id": "mime-sniffing",
       "title": "WHATWG MIME Sniffing",
       "url": "https://mimesniff.spec.whatwg.org/",
       "file": "mime-sniffing.html",
-      "fetchedAt": "2026-12-09T20:31:30.654738+00:00",
-      "checkedAt": "2026-12-09T20:31:30.654738+00:00",
-      "eTag": "\u00226b106822-3b337\u0022",
+      "fetchedAt": "2026-12-13T21:46:58.8217017+00:00",
+      "checkedAt": "2026-12-13T21:46:58.8217017+00:00",
+      "eTag": "W/\u00226b106822-3b337\u0022",
       "lastModified": "2026-12-02T18:49:06+00:00"
     },
     {
@@ -366,9 +366,9 @@
       "title": "WHATWG Fetch",
       "url": "https://fetch.spec.whatwg.org/",
       "file": "fetch.html",
-      "fetchedAt": "2026-12-09T20:31:32.0819746+00:00",
-      "checkedAt": "2026-12-09T20:31:32.0819746+00:00",
-      "eTag": "\u00226b17fecf-1cd9e9\u0022",
+      "fetchedAt": "2026-12-13T21:46:59.4887444+00:00",
+      "checkedAt": "2026-12-13T21:46:59.4887444+00:00",
+      "eTag": "W/\u00226b17fecf-1cd9e9\u0022",
       "lastModified": "2026-12-08T12:57:51+00:00"
     },
     {
@@ -376,8 +376,8 @@
       "title": "Upgrade Insecure Requests",
       "url": "https://www.w3.org/TR/upgrade-insecure-requests/",
       "file": "upgrade-insecure-requests.html",
-      "fetchedAt": "2026-10-16T01:54:01.0451297+00:00",
-      "checkedAt": "2026-11-24T23:58:12.5108353+00:00",
+      "fetchedAt": "2026-12-13T21:46:59.5136876+00:00",
+      "checkedAt": "2026-12-13T21:46:59.5136876+00:00",
       "eTag": null,
       "lastModified": "2017-10-02T10:53:57+00:00"
     },
@@ -386,48 +386,48 @@
       "title": "Content Security Policy Level 3",
       "url": "https://www.w3.org/TR/CSP3/",
       "file": "csp3.html",
-      "fetchedAt": "2026-11-15T00:49:38.7645738+00:00",
-      "checkedAt": "2026-11-15T00:49:38.7645738+00:00",
+      "fetchedAt": "2026-12-13T21:46:59.573341+00:00",
+      "checkedAt": "2026-12-13T21:46:59.573341+00:00",
       "eTag": null,
-      "lastModified": "2026-10-27T09:11:13+00:00"
+      "lastModified": "2026-12-08T13:19:55+00:00"
     },
     {
       "id": "public-suffix-list",
       "title": "Public Suffix List",
       "url": "https://publicsuffix.org/list/",
       "file": "public-suffix-list.html",
-      "fetchedAt": "2026-10-15T18:23:19.2822886+00:00",
-      "checkedAt": "2026-11-15T00:49:38.9146768+00:00",
-      "eTag": "\u002289611f1c94c39134f92f4a88d6a4980f\u0022",
-      "lastModified": "2026-10-07T07:28:29+00:00"
+      "fetchedAt": "2026-12-13T21:46:59.6130128+00:00",
+      "checkedAt": "2026-12-13T21:46:59.6130128+00:00",
+      "eTag": "W/\u00220a739772c717d5b594800629f66557a4\u0022",
+      "lastModified": "2026-12-12T19:33:33+00:00"
     },
     {
       "id": "html",
       "title": "WHATWG HTML",
       "url": "https://html.spec.whatwg.org/",
       "file": "html.html",
-      "fetchedAt": "2026-12-09T20:31:35.1067636+00:00",
-      "checkedAt": "2026-12-09T20:31:35.1067636+00:00",
-      "eTag": "\u00226b19ac5a-f54d4b\u0022",
-      "lastModified": "2026-12-09T19:30:34+00:00"
+      "fetchedAt": "2026-12-13T21:47:00.5668271+00:00",
+      "checkedAt": "2026-12-13T21:47:00.5668271+00:00",
+      "eTag": "W/\u00226b1e897b-f5813f\u0022",
+      "lastModified": "2026-12-13T12:03:07+00:00"
     },
     {
       "id": "dom",
       "title": "WHATWG DOM",
       "url": "https://dom.spec.whatwg.org/",
       "file": "dom.html",
-      "fetchedAt": "2026-12-09T20:31:37.3746445+00:00",
-      "checkedAt": "2026-12-09T20:31:37.3746445+00:00",
-      "eTag": "\u00226b17f9d6-298645\u0022",
-      "lastModified": "2026-12-08T12:36:38+00:00"
+      "fetchedAt": "2026-12-13T21:47:01.2357652+00:00",
+      "checkedAt": "2026-12-13T21:47:01.2357652+00:00",
+      "eTag": "W/\u00226b1d02f4-29093b\u0022",
+      "lastModified": "2026-12-12T08:16:52+00:00"
     },
     {
       "id": "pointerevents4",
       "title": "Pointer Events Level 4",
       "url": "https://www.w3.org/TR/pointerevents4/",
       "file": "pointerevents4.html",
-      "fetchedAt": "2026-10-19T02:44:31.4221612+00:00",
-      "checkedAt": "2026-11-24T23:58:12.7975104+00:00",
+      "fetchedAt": "2026-12-13T21:47:01.2909503+00:00",
+      "checkedAt": "2026-12-13T21:47:01.2909503+00:00",
       "eTag": null,
       "lastModified": "2026-10-08T14:41:58+00:00"
     },
@@ -436,18 +436,18 @@
       "title": "CSS Syntax Level 3",
       "url": "https://drafts.csswg.org/css-syntax-3/",
       "file": "css-syntax.html",
-      "fetchedAt": "2026-12-09T20:31:37.6584532+00:00",
-      "checkedAt": "2026-12-09T20:31:37.6584532+00:00",
-      "eTag": "\u00226b181a0a-977e2\u0022",
-      "lastModified": "2026-12-08T14:54:02+00:00"
+      "fetchedAt": "2026-12-13T21:47:01.4020332+00:00",
+      "checkedAt": "2026-12-13T21:47:01.4020332+00:00",
+      "eTag": "W/\u00226b1cee62-97108\u0022",
+      "lastModified": "2026-12-12T06:49:06+00:00"
     },
     {
       "id": "css-conditional-3",
       "title": "CSS Conditional Rules Level 3",
       "url": "https://www.w3.org/TR/css-conditional-3/",
       "file": "css-conditional-3.html",
-      "fetchedAt": "2026-10-30T23:47:10.9550384+00:00",
-      "checkedAt": "2026-12-02T17:10:56.7046316+00:00",
+      "fetchedAt": "2026-12-13T21:47:01.4307795+00:00",
+      "checkedAt": "2026-12-13T21:47:01.4307795+00:00",
       "eTag": null,
       "lastModified": "2024-08-13T02:47:17+00:00"
     },
@@ -456,8 +456,8 @@
       "title": "CSS Media Queries Level 5",
       "url": "https://www.w3.org/TR/mediaqueries-5/",
       "file": "css-mediaqueries-5.html",
-      "fetchedAt": "2026-10-19T05:14:47.0723566+00:00",
-      "checkedAt": "2026-11-24T23:58:12.826579+00:00",
+      "fetchedAt": "2026-12-13T21:47:01.4798237+00:00",
+      "checkedAt": "2026-12-13T21:47:01.4798237+00:00",
       "eTag": null,
       "lastModified": "2026-02-17T19:43:05+00:00"
     },
@@ -466,68 +466,68 @@
       "title": "CSS Cascading and Inheritance Level 5",
       "url": "https://drafts.csswg.org/css-cascade-5/",
       "file": "css-cascade.html",
-      "fetchedAt": "2026-12-09T20:31:37.9092887+00:00",
-      "checkedAt": "2026-12-09T20:31:37.9092887+00:00",
-      "eTag": "\u00226b181a0b-758ae\u0022",
-      "lastModified": "2026-12-08T14:54:03+00:00"
+      "fetchedAt": "2026-12-13T21:47:01.624061+00:00",
+      "checkedAt": "2026-12-13T21:47:01.624061+00:00",
+      "eTag": "W/\u00226b1cee62-752bb\u0022",
+      "lastModified": "2026-12-12T06:49:06+00:00"
     },
     {
       "id": "selectors",
       "title": "Selectors Level 4",
       "url": "https://drafts.csswg.org/selectors-4/",
       "file": "selectors.html",
-      "fetchedAt": "2026-12-09T20:31:38.1867302+00:00",
-      "checkedAt": "2026-12-09T20:31:38.1867302+00:00",
-      "eTag": "\u00226b181a0a-1124e9\u0022",
-      "lastModified": "2026-12-08T14:54:02+00:00"
+      "fetchedAt": "2026-12-13T21:47:01.8180395+00:00",
+      "checkedAt": "2026-12-13T21:47:01.8180395+00:00",
+      "eTag": "W/\u00226b1cee61-111b4b\u0022",
+      "lastModified": "2026-12-12T06:49:05+00:00"
     },
     {
       "id": "css-values",
       "title": "CSS Values and Units Level 4",
       "url": "https://drafts.csswg.org/css-values-4/",
       "file": "css-values.html",
-      "fetchedAt": "2026-12-09T20:31:38.5053349+00:00",
-      "checkedAt": "2026-12-09T20:31:38.5053349+00:00",
-      "eTag": "\u00226b181a0a-f0476\u0022",
-      "lastModified": "2026-12-08T14:54:02+00:00"
+      "fetchedAt": "2026-12-13T21:47:01.9399347+00:00",
+      "checkedAt": "2026-12-13T21:47:01.9399347+00:00",
+      "eTag": "W/\u00226b1cee61-ef0c7\u0022",
+      "lastModified": "2026-12-12T06:49:05+00:00"
     },
     {
       "id": "css-values-5",
       "title": "CSS Values and Units Level 5",
       "url": "https://drafts.csswg.org/css-values-5/",
       "file": "css-values-5.html",
-      "fetchedAt": "2026-11-15T00:50:53.9861973+00:00",
-      "checkedAt": "2026-11-15T00:50:53.9861973+00:00",
-      "eTag": "\u00226af8913a-efcd3\u0022",
-      "lastModified": "2026-11-14T16:50:02+00:00"
+      "fetchedAt": "2026-12-13T21:47:02.0647319+00:00",
+      "checkedAt": "2026-12-13T21:47:02.0647319+00:00",
+      "eTag": "W/\u00226b1cee61-ee668\u0022",
+      "lastModified": "2026-12-12T06:49:05+00:00"
     },
     {
       "id": "css-box",
       "title": "CSS Box Model Level 3",
       "url": "https://drafts.csswg.org/css-box-3/",
       "file": "css-box.html",
-      "fetchedAt": "2026-12-09T20:31:38.7188249+00:00",
-      "checkedAt": "2026-12-09T20:31:38.7188249+00:00",
-      "eTag": "\u00226b181a0a-2ced6\u0022",
-      "lastModified": "2026-12-08T14:54:02+00:00"
+      "fetchedAt": "2026-12-13T21:47:02.1679564+00:00",
+      "checkedAt": "2026-12-13T21:47:02.1679564+00:00",
+      "eTag": "W/\u00226b1cee62-2cebb\u0022",
+      "lastModified": "2026-12-12T06:49:06+00:00"
     },
     {
       "id": "css-display",
       "title": "CSS Display Level 3",
       "url": "https://drafts.csswg.org/css-display-3/",
       "file": "css-display.html",
-      "fetchedAt": "2026-12-09T20:31:38.9729846+00:00",
-      "checkedAt": "2026-12-09T20:31:38.9729846+00:00",
-      "eTag": "\u00226b181a0b-963fd\u0022",
-      "lastModified": "2026-12-08T14:54:03+00:00"
+      "fetchedAt": "2026-12-13T21:47:02.3576746+00:00",
+      "checkedAt": "2026-12-13T21:47:02.3576746+00:00",
+      "eTag": "W/\u00226b1cee62-95c09\u0022",
+      "lastModified": "2026-12-12T06:49:06+00:00"
     },
     {
       "id": "css-overflow",
       "title": "CSS Overflow Module Level 3",
       "url": "https://www.w3.org/TR/css-overflow-3/",
       "file": "css-overflow.html",
-      "fetchedAt": "2026-10-23T06:43:29.5625973+00:00",
-      "checkedAt": "2026-11-24T23:58:12.8537426+00:00",
+      "fetchedAt": "2026-12-13T21:47:02.3913923+00:00",
+      "checkedAt": "2026-12-13T21:47:02.3913923+00:00",
       "eTag": null,
       "lastModified": "2025-10-07T03:50:08+00:00"
     },
@@ -536,8 +536,8 @@
       "title": "CSS Overscroll Behavior Module Level 1",
       "url": "https://www.w3.org/TR/css-overscroll-1/",
       "file": "css-overscroll.html",
-      "fetchedAt": "2026-10-23T06:47:03.9565537+00:00",
-      "checkedAt": "2026-11-24T23:58:12.9908316+00:00",
+      "fetchedAt": "2026-12-13T21:47:02.4212443+00:00",
+      "checkedAt": "2026-12-13T21:47:02.4212443+00:00",
       "eTag": null,
       "lastModified": "2019-06-04T20:42:28+00:00"
     },
@@ -546,59 +546,59 @@
       "title": "CSS Inline Layout Level 3",
       "url": "https://drafts.csswg.org/css-inline-3/",
       "file": "css-inline.html",
-      "fetchedAt": "2026-12-09T20:31:39.2451637+00:00",
-      "checkedAt": "2026-12-09T20:31:39.2451637+00:00",
-      "eTag": "\u00226b181a0a-ac12e\u0022",
-      "lastModified": "2026-12-08T14:54:02+00:00"
+      "fetchedAt": "2026-12-13T21:47:02.5464852+00:00",
+      "checkedAt": "2026-12-13T21:47:02.5464852+00:00",
+      "eTag": "W/\u00226b1cee61-ab0f4\u0022",
+      "lastModified": "2026-12-12T06:49:05+00:00"
     },
     {
       "id": "css-text",
       "title": "CSS Text Level 3",
       "url": "https://drafts.csswg.org/css-text-3/",
       "file": "css-text.html",
-      "fetchedAt": "2026-12-09T20:31:39.7159008+00:00",
-      "checkedAt": "2026-12-09T20:31:39.7159008+00:00",
-      "eTag": "\u00226b181a0b-1e008f\u0022",
-      "lastModified": "2026-12-08T14:54:03+00:00"
+      "fetchedAt": "2026-12-13T21:47:02.6946789+00:00",
+      "checkedAt": "2026-12-13T21:47:02.6946789+00:00",
+      "eTag": "W/\u00226b1cee61-1df6ce\u0022",
+      "lastModified": "2026-12-12T06:49:05+00:00"
     },
     {
       "id": "css-text-decoration",
       "title": "CSS Text Decoration Module Level 3",
       "url": "https://drafts.csswg.org/css-text-decor-3/",
       "file": "css-text-decoration.html",
-      "fetchedAt": "2026-12-02T17:10:57.3015411+00:00",
-      "checkedAt": "2026-12-02T17:10:57.3015411+00:00",
-      "eTag": "\u00226b0f7a7f-3b28d\u0022",
-      "lastModified": "2026-12-02T01:55:11+00:00"
+      "fetchedAt": "2026-12-13T21:47:02.7974119+00:00",
+      "checkedAt": "2026-12-13T21:47:02.7974119+00:00",
+      "eTag": "W/\u00226b1cee62-3b1fd\u0022",
+      "lastModified": "2026-12-12T06:49:06+00:00"
     },
     {
       "id": "css-text-decoration-4",
       "title": "CSS Text Decoration Module Level 4",
       "url": "https://drafts.csswg.org/css-text-decor-4/",
       "file": "css-text-decoration-4.html",
-      "fetchedAt": "2026-11-10T18:41:57.4632271+00:00",
-      "checkedAt": "2026-11-10T18:41:57.4632271+00:00",
-      "eTag": "\u00226af32dfb-5fb10\u0022",
-      "lastModified": "2026-11-10T14:45:15+00:00"
+      "fetchedAt": "2026-12-13T21:47:02.9089447+00:00",
+      "checkedAt": "2026-12-13T21:47:02.9089447+00:00",
+      "eTag": "W/\u00226b1cee61-6300c\u0022",
+      "lastModified": "2026-12-12T06:49:05+00:00"
     },
     {
       "id": "css-fonts",
       "title": "CSS Fonts Level 4",
       "url": "https://drafts.csswg.org/css-fonts-4/",
       "file": "css-fonts.html",
-      "fetchedAt": "2026-12-09T20:31:40.0614709+00:00",
-      "checkedAt": "2026-12-09T20:31:40.0614709+00:00",
-      "eTag": "\u00226b181a0b-168fb7\u0022",
-      "lastModified": "2026-12-08T14:54:03+00:00"
+      "fetchedAt": "2026-12-13T21:47:03.114433+00:00",
+      "checkedAt": "2026-12-13T21:47:03.114433+00:00",
+      "eTag": "W/\u00226b1cee62-167be7\u0022",
+      "lastModified": "2026-12-12T06:49:06+00:00"
     },
     {
       "id": "webidl",
       "title": "Web IDL",
       "url": "https://webidl.spec.whatwg.org/",
       "file": "webidl.html",
-      "fetchedAt": "2026-12-09T20:31:41.500061+00:00",
-      "checkedAt": "2026-12-09T20:31:41.500061+00:00",
-      "eTag": "\u00226b166e3b-26dbab\u0022",
+      "fetchedAt": "2026-12-13T21:47:04.3187725+00:00",
+      "checkedAt": "2026-12-13T21:47:04.3187725+00:00",
+      "eTag": "W/\u00226b166e3b-26dbab\u0022",
       "lastModified": "2026-12-07T08:28:43+00:00"
     },
     {
@@ -606,18 +606,18 @@
       "title": "ECMA-262 ECMAScript",
       "url": "https://tc39.es/ecma262/",
       "file": "ecmascript.html",
-      "fetchedAt": "2026-12-09T20:31:43.0215393+00:00",
-      "checkedAt": "2026-12-09T20:31:43.0215393+00:00",
-      "eTag": "\u00226b1715f5-776ddf\u0022",
-      "lastModified": "2026-12-07T20:24:21+00:00"
+      "fetchedAt": "2026-12-13T21:47:04.7291593+00:00",
+      "checkedAt": "2026-12-13T21:47:04.7291593+00:00",
+      "eTag": "W/\u00226b1dab99-776ddf\u0022",
+      "lastModified": "2026-12-12T20:16:25+00:00"
     },
     {
       "id": "sdl-video",
       "title": "SDL3 Video API",
       "url": "https://wiki.libsdl.org/SDL3/CategoryVideo",
       "file": "sdl-video.html",
-      "fetchedAt": "2026-12-09T20:31:43.3536694+00:00",
-      "checkedAt": "2026-12-09T20:31:43.3536694+00:00",
+      "fetchedAt": "2026-12-13T21:47:05.3216862+00:00",
+      "checkedAt": "2026-12-13T21:47:05.3216862+00:00",
       "eTag": null,
       "lastModified": null
     },
@@ -626,8 +626,8 @@
       "title": "SDL3 Video Initialization",
       "url": "https://wiki.libsdl.org/SDL3/SDL_InitSubSystem",
       "file": "sdl-init.html",
-      "fetchedAt": "2026-12-09T20:31:43.4017511+00:00",
-      "checkedAt": "2026-12-09T20:31:43.4017511+00:00",
+      "fetchedAt": "2026-12-13T21:47:05.4854705+00:00",
+      "checkedAt": "2026-12-13T21:47:05.4854705+00:00",
       "eTag": null,
       "lastModified": null
     },
@@ -636,8 +636,8 @@
       "title": "SDL3 Window Creation",
       "url": "https://wiki.libsdl.org/SDL3/SDL_CreateWindow",
       "file": "sdl-create-window.html",
-      "fetchedAt": "2026-12-09T20:31:43.4460864+00:00",
-      "checkedAt": "2026-12-09T20:31:43.4460864+00:00",
+      "fetchedAt": "2026-12-13T21:47:05.651075+00:00",
+      "checkedAt": "2026-12-13T21:47:05.651075+00:00",
       "eTag": null,
       "lastModified": null
     },
@@ -646,8 +646,8 @@
       "title": "SDL3 Window Surface",
       "url": "https://wiki.libsdl.org/SDL3/SDL_GetWindowSurface",
       "file": "sdl-window-surface.html",
-      "fetchedAt": "2026-12-09T20:31:43.4882278+00:00",
-      "checkedAt": "2026-12-09T20:31:43.4882278+00:00",
+      "fetchedAt": "2026-12-13T21:47:05.8150339+00:00",
+      "checkedAt": "2026-12-13T21:47:05.8150339+00:00",
       "eTag": null,
       "lastModified": null
     },
@@ -656,8 +656,8 @@
       "title": "SDL3 Event Polling",
       "url": "https://wiki.libsdl.org/SDL3/SDL_PollEvent",
       "file": "sdl-events.html",
-      "fetchedAt": "2026-12-09T20:31:43.5299192+00:00",
-      "checkedAt": "2026-12-09T20:31:43.5299192+00:00",
+      "fetchedAt": "2026-12-13T21:47:05.9793997+00:00",
+      "checkedAt": "2026-12-13T21:47:05.9793997+00:00",
       "eTag": null,
       "lastModified": null
     },
@@ -666,8 +666,8 @@
       "title": "SDL3 Text Input",
       "url": "https://wiki.libsdl.org/SDL3/SDL_StartTextInput",
       "file": "sdl-text-input.html",
-      "fetchedAt": "2026-12-09T20:31:43.5705841+00:00",
-      "checkedAt": "2026-12-09T20:31:43.5705841+00:00",
+      "fetchedAt": "2026-12-13T21:47:06.143102+00:00",
+      "checkedAt": "2026-12-13T21:47:06.143102+00:00",
       "eTag": null,
       "lastModified": null
     },
@@ -676,8 +676,8 @@
       "title": "SDL Linux X11 and Wayland",
       "url": "https://wiki.libsdl.org/SDL3/README-linux",
       "file": "sdl-linux.html",
-      "fetchedAt": "2026-12-09T20:31:43.6157535+00:00",
-      "checkedAt": "2026-12-09T20:31:43.6157535+00:00",
+      "fetchedAt": "2026-12-13T21:47:06.3085617+00:00",
+      "checkedAt": "2026-12-13T21:47:06.3085617+00:00",
       "eTag": null,
       "lastModified": null
     },
@@ -686,8 +686,8 @@
       "title": "XDG Base Directory Specification",
       "url": "https://specifications.freedesktop.org/basedir/0.8/",
       "file": "xdg-directories.html",
-      "fetchedAt": "2026-12-09T20:31:43.9727733+00:00",
-      "checkedAt": "2026-12-09T20:31:43.9727733+00:00",
+      "fetchedAt": "2026-12-13T21:47:07.492515+00:00",
+      "checkedAt": "2026-12-13T21:47:07.492515+00:00",
       "eTag": "\u0022a9916b61a4a74b17a74a3a19d2139a881c12c3b767aee4958257858f55c1854f\u0022",
       "lastModified": "2026-11-20T07:38:24+00:00"
     },
@@ -696,9 +696,9 @@
       "title": ".NET Process API",
       "url": "https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process?view=net-10.0",
       "file": "dotnet-process.html",
-      "fetchedAt": "2026-12-09T20:31:44.1943777+00:00",
-      "checkedAt": "2026-12-09T20:31:44.1943777+00:00",
-      "eTag": "\u0022u7/jAcQhWsp0JRL1drDLU8KrEUs=\u0022",
+      "fetchedAt": "2026-12-13T21:47:07.8942939+00:00",
+      "checkedAt": "2026-12-13T21:47:07.8942939+00:00",
+      "eTag": "\u0022hHUS\u002Blzar3uqntCMZlrm4udqXOY=\u0022",
       "lastModified": "2026-12-09T13:30:43+00:00"
     },
     {
@@ -706,9 +706,9 @@
       "title": ".NET ProcessStartInfo API",
       "url": "https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo?view=net-10.0",
       "file": "dotnet-process-start.html",
-      "fetchedAt": "2026-12-09T20:31:44.4946408+00:00",
-      "checkedAt": "2026-12-09T20:31:44.4946408+00:00",
-      "eTag": "\u0022gxx48WaYPSW8ZX\u002BBMMlt6Nk1vmo=\u0022",
+      "fetchedAt": "2026-12-13T21:47:08.114463+00:00",
+      "checkedAt": "2026-12-13T21:47:08.114463+00:00",
+      "eTag": "\u0022lXbde95aUEQlWxekNOCriVmBmB4=\u0022",
       "lastModified": "2026-11-11T18:15:22+00:00"
     },
     {
@@ -716,9 +716,9 @@
       "title": "Windows Font Management",
       "url": "https://learn.microsoft.com/en-us/windows/win32/gdi/about-fonts",
       "file": "windows-fonts.html",
-      "fetchedAt": "2026-12-09T20:31:44.9097395+00:00",
-      "checkedAt": "2026-12-09T20:31:44.9097395+00:00",
-      "eTag": "\u0022LkvTGxRCN14gkKJaK6enQkQQle0=\u0022",
+      "fetchedAt": "2026-12-13T21:47:08.3902391+00:00",
+      "checkedAt": "2026-12-13T21:47:08.3902391+00:00",
+      "eTag": "\u0022GSNrTuLWsuhZHDkSYZlOS3LYqc8=\u0022",
       "lastModified": "2026-08-26T21:43:37+00:00"
     },
     {
@@ -726,9 +726,9 @@
       "title": "Implementing an AppContainer",
       "url": "https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer",
       "file": "windows-appcontainer.html",
-      "fetchedAt": "2026-12-09T20:31:45.5128177+00:00",
-      "checkedAt": "2026-12-09T20:31:45.5128177+00:00",
-      "eTag": "\u0022nxQkJuujtkXKB19njs1odN81s\u002BA=\u0022",
+      "fetchedAt": "2026-12-13T21:47:08.8349523+00:00",
+      "checkedAt": "2026-12-13T21:47:08.8349523+00:00",
+      "eTag": "\u0022KpcOdlAYnxEcKDYszbnlxMaYPlM=\u0022",
       "lastModified": "2026-08-26T21:43:13+00:00"
     },
     {
@@ -736,9 +736,9 @@
       "title": "Job Objects",
       "url": "https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects",
       "file": "windows-job-objects.html",
-      "fetchedAt": "2026-12-09T20:31:45.6917127+00:00",
-      "checkedAt": "2026-12-09T20:31:45.6917127+00:00",
-      "eTag": "\u0022wtZvsn1FQRe8/7Lr\u002BLFRA\u002Bb20Nc=\u0022",
+      "fetchedAt": "2026-12-13T21:47:09.0219605+00:00",
+      "checkedAt": "2026-12-13T21:47:09.0219605+00:00",
+      "eTag": "\u0022CJIxp0fwfZYTWv8FQqDc3\u002Bvc4lw=\u0022",
       "lastModified": "2026-08-26T21:43:31+00:00"
     },
     {
@@ -746,9 +746,9 @@
       "title": "UpdateProcThreadAttribute",
       "url": "https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute",
       "file": "windows-process-attributes.html",
-      "fetchedAt": "2026-12-09T20:31:45.7350664+00:00",
-      "checkedAt": "2026-12-09T20:31:45.7350664+00:00",
-      "eTag": "\u0022TOqwP3nCbVffxe6rN3ZjzPWjRY8=\u0022",
+      "fetchedAt": "2026-12-13T21:47:09.2976299+00:00",
+      "checkedAt": "2026-12-13T21:47:09.2976299+00:00",
+      "eTag": "\u0022hvUXszvP81zQQz3war0YHaPtZ3g=\u0022",
       "lastModified": "2026-08-05T07:36:20+00:00"
     },
     {
@@ -756,8 +756,8 @@
       "title": "Fontconfig",
       "url": "https://www.freedesktop.org/wiki/Software/fontconfig/",
       "file": "fontconfig.html",
-      "fetchedAt": "2026-12-09T20:31:45.8955573+00:00",
-      "checkedAt": "2026-12-09T20:31:45.8955573+00:00",
+      "fetchedAt": "2026-12-13T21:47:10.4221559+00:00",
+      "checkedAt": "2026-12-13T21:47:10.4221559+00:00",
       "eTag": "\u0022909ce8038fc6076af298bef885877ab0c7c6978df9184333526a0f77311cca7e\u0022",
       "lastModified": "2026-12-01T04:12:05+00:00"
     }
