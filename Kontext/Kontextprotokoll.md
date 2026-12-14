@@ -22688,3 +22688,90 @@ FullyQualifiedName~ButtonClickEventTests` ergab 159 bestanden, 12 fehlgeschlagen
   ist nicht durch die Genehmigung der Phasenreihenfolge erfolgt. Vor Codearbeit
   ist zu entscheiden, ob zuerst nur der native DOM-Namespace-Unterbau oder ein
   gemeinsam spezifizierter SVG/MathML-Parserausschnitt umgesetzt wird.
+
+### KP-803 - Parser-Inkrement fuer HDF-005 vorgeschlagen
+
+- Dokumentiert am: 2026-12-14, Europe/Berlin. Quelle: Nutzerwahl
+  „2“ vom 2026-12-14 07:03 Europe/Berlin und aktuelle Quell-/Cachepruefung.
+- **Nutzerangabe:** Gewuenscht ist die parser-einschliessende Option; die
+  genaue Slice-Architektur und Fixtures sollen vor Implementierung zur
+  Zustimmung vorgelegt werden.
+- **Belegt:** Der Worktree ist sauber. `DomElement.NamespaceUri` ist derzeit
+  konstant HTML; `HtmlParser` behandelt `svg`/`math` als unsupported und
+  weist beide Fragmentkontexte zurueck. Layout prueft bisher keine fremden
+  Namespaces. HTML- und DOM-Cacheeintraege haben `checkedAt`
+  2026-12-13T21:47:00Z bzw. 2026-12-13T21:47:01Z und sind frisch.
+  Die HTML-Quelle enthaelt die Abschnitte „in foreign content“,
+  MathML-/HTML-Integration Points, SVG-Tag-/Attributanpassung und
+  Namespaced Foreign Attributes.
+- **Vorschlag, noch nicht beschlossen:** Ein einzelner erster HDF-005-Slice
+  fuehrt native Element-/Attribut-Namespaceidentitaet ein und unterstuetzt
+  inline SVG/MathML als statischen DOM-Parseoutput: Foreign-Content-
+  Einfuegung, SVG-Namens-/Attributanpassung, begrenzte MathML-`definitionURL`-
+  Anpassung, XLink/XML/XMLNS-Attributnamespaces, HTML- und MathML-
+  Integration Points, Foreign-Content-Breakout/Endtags, Self-Closing und
+  CDATA sowie `svg`-/`math`-Kontextfragmente. Template-/Table-Foster-
+  Integration bleibt ausserhalb dieses ersten Slice. CSS-Namespace-Selektoren,
+  SVG/MathML-Elementverhalten, Scripting/Web IDL und visuelles Rendering
+  bleiben deferred; Layout muss fremde Namespace-Elemente stattdessen
+  ausdruecklich ablehnen.
+- **Vorgeschlagene Regressionen:** `SvgStartTagCreatesSvgNamespaceAndAdjustsNames`;
+  `MathStartTagCreatesMathMlNamespaceAndAdjustsDefinitionUrl`;
+  `ForeignObjectChildrenReturnToHtmlNamespace`;
+  `MathTextIntegrationPointProcessesHtmlStartTagsInHtmlNamespace`;
+  `AnnotationXmlHtmlEncodingCreatesHtmlIntegrationPoint`;
+  `ForeignBreakoutStartTagPopsAndReprocessesInHtmlMode`;
+  `ForeignAttributesRetainXLinkXmlAndXmlnsNamespaces`;
+  SVG- und MathML-Kontextfragmenttests fuer Namen, Attribute, Text und
+  Ownership; Quoten-/Cancellationtests; sowie Layoutsperren fuer SVG- und
+  MathML-Wurzeln und Nachfahren.
+- **Offen:** Zustimmung zu diesem Slice, besonders Namespaced-Attribute,
+  CDATA und Fragmentkontexte; danach gesonderte Standard-/Fixture-Details,
+  Tests und Implementierung. Keine Codeaenderung ist erfolgt.
+
+### KP-804 - HDF-005 parser-slice freigegeben
+
+- Dokumentiert am: 2026-12-14, Europe/Berlin. Quelle: Nutzerfreigabe
+  „approved“ um 07:07 Europe/Berlin, KP-803.
+- **Nutzerangabe, beschlossen:** Der in KP-803 beschriebene
+  parser-einschliessende Slice ist genehmigt: namespace-korrekte native
+  SVG/MathML-Elemente und Attribute, statische Foreign-Content-Regeln samt
+  Integrationspunkten, Anpassungen, Breakout, Self-Closing und CDATA,
+  SVG-/MathML-Kontextfragmente sowie ausdrueckliche Layoutablehnung.
+  Table-/Template-Integration, CSS-Namespace-Selektoren, SVG-/MathML-Rendering,
+  Elementverhalten und Script/Web-IDL-Bindings bleiben ausgenommen.
+- **Belegt:** Vor Implementierung wurden HTML-/DOM-Spec-Caches als frisch
+  bestaetigt (Manifest-`checkedAt` 2026-12-13). Die DOM-Attributspur zeigt
+  zusaetzliche Anforderungen fuer geordnete Identitaet, Clone/Range-Kopie,
+  Equality, Observer, Parser-Merge und Ressourcenbudgets; diese sind Teil des
+  Implementierungsumfangs, nicht Gruende zur Erweiterung der Web-IDL-Oberflaeche.
+- **Naechster Schritt:** TDD-Umsetzung der genehmigten Grenzen, fokussierte
+  Engine.Dom/Html/Layout-Tests, Dokumentation und vollstaendige
+  Repositoryvalidierung. Freigabe ist kein Implementierungs- oder Testnachweis.
+
+### KP-805 - HDF-005 bounded foreign-content slice implementiert
+
+- Dokumentiert am: 2026-12-14, Europe/Berlin. Quelle: aktuelle
+  Implementierungs-/Validierungsarbeit und der genehmigte Umfang in KP-804.
+- **Belegt:** Native DOM-Elemente und parser-erzeugte XLink/XML/XMLNS-
+  Attribute bewahren Namespace-Identitaet durch Klonen, Equality und
+  Mutation-Records. HTML-Parsing unterstuetzt begrenzte inline SVG/MathML-
+  Baeume und passende Kontextfragmente mit Integration Points, Breakout,
+  Namensanpassungen, Foreign-Self-Closing und CDATA. Layout lehnt fremde
+  Namespaces explizit ab. Die Reviewkorrekturen decken getrennte MathML-
+  Textintegration-Endtagregeln, CDATA nach aktuellem Namespace und unbekannte
+  Praefixe ohne Namespace ab.
+- **Belegt, Validierung:** 8 neue fokussierte Foreign-Content-Tests,
+  Engine.Dom 337, Engine.Html 7.927 und Engine.Layout 1.006 Tests bestanden.
+  Solution-Build bestand mit null Warnungen/Fehlern; Formatverifikation und
+  `git diff --check` bestanden. Der Solution-Gesamttest wurde nach etwa
+  16 Minuten wegen wiederholter Browser-Prozessrenderer-V8-Deadlines/
+  Timeouts abgebrochen; kein Gesamtergebnis liegt vor. Ein Fehlernachweis auf
+  dem Basiscommit liegt nicht vor.
+- **Belegt, Dokumentation:** Deferred-Register, Abschlussplan,
+  `plans/Missing.md`, HTML-/DOM-/Layout-Guides und Standardsupporttext
+  beschreiben den implementierten Teil und belassen Template-/Tabellen-
+  Integration, DOM-Namespace-APIs, CSS-Namespace-Selektoren, Elementverhalten
+  und Rendering ausdruecklich ausserhalb des Umfangs.
+- **Offen:** Aenderungen sind noch nicht committed/gepusht; CI und native
+  Windows/ARM64-Validierung wurden fuer diesen Stand nicht geprueft.

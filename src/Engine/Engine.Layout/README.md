@@ -33,6 +33,9 @@ Inputs are renderer-local DOM, computed CSS snapshots and an injected
 text shaper. Outputs are
 box/line/glyph-run snapshots, not pixels.
 Depends on Engine.Dom/Css/Text, not native OS backends, loading or chrome.
+Any SVG/MathML or other foreign-namespace element encountered by layout,
+including hidden descendants, fails with `UnsupportedLayoutException`.
+Foreign-content parsing does not imply element behavior or rendering support.
 
 Normal HTML `hidden` uses the computed `display:none` path; author/user
 overrides and already-hidden ancestors behave as usual. Rendered

@@ -52,6 +52,13 @@ public sealed class DomDocument() : DomNode(null)
             : new DomElement(this, normalized);
     }
 
+    internal DomElement CreateParserElement(string localName, string namespaceUri)
+    {
+        ValidateName(localName);
+        if (namespaceUri == DomElement.HtmlNamespace) { return CreateElement(localName); }
+        return new DomElement(this, localName, namespaceUri);
+    }
+
     /// <summary>Creates a native TreeWalker rooted at the given node.</summary>
     /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#dom-document-createtreewalker">createTreeWalker()</see>.
     /// The walker retains root identity and begins with that node as its current node. The scripting facade supports

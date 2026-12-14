@@ -3796,10 +3796,6 @@ public sealed class TreeTests
     }
 
     [Theory]
-    [InlineData("<svg><path>")]
-    [InlineData("<math>x")]
-    [InlineData("<!doctype html><body></body><svg>")]
-    [InlineData("<!doctype html><body></body></html><math>")]
     [InlineData("<!doctype html><table><colgroup><svg>")]
     [InlineData("<!doctype html><table><colgroup><math>")]
     public void UnsupportedTreeAlgorithmsFailExplicitly(string input) =>

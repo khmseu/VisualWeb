@@ -71,11 +71,11 @@ public sealed class DomAttributeObserver
         return result;
     }
 
-    internal DomAttributeRecord Prepare(DomElement target, string name, string? oldValue)
+    internal DomAttributeRecord Prepare(DomElement target, DomAttributeIdentity identity, string? oldValue)
     {
-        var characters = (long)name.Length + (oldValue?.Length ?? 0);
+        var characters = (long)identity.LocalName.Length + (identity.NamespaceUri?.Length ?? 0) + (oldValue?.Length ?? 0);
         if (records.Count >= maxRecords || characters > maxRetainedCharacters - retainedCharacters) { throw Limit(); }
-        var record = new DomAttributeRecord(target, name, oldValue);
+        var record = new DomAttributeRecord(target, identity, oldValue);
         records.EnsureCapacity(records.Count + 1);
         return record;
     }
@@ -83,7 +83,8 @@ public sealed class DomAttributeObserver
     internal void Publish(DomAttributeRecord record)
     {
         records.Add(record);
-        retainedCharacters += record.AttributeName.Length + (record.OldValue?.Length ?? 0);
+        retainedCharacters += record.AttributeName.Length + (record.AttributeNamespace?.Length ?? 0)
+            + (record.OldValue?.Length ?? 0);
     }
 
     internal static DomAttributeObserverLimitException Limit()
@@ -96,10 +97,13 @@ public sealed class DomAttributeObserver
     }
 }
 
-/// <summary>One direct attribute change; namespace is always null in the supported HTML-only model.</summary>
+/// <summary>One direct attribute change.</summary>
 public sealed record DomAttributeRecord(DomElement Target, string AttributeName, string? OldValue)
 {
-    public string? AttributeNamespace => null;
+    internal DomAttributeRecord(DomElement target, DomAttributeIdentity identity, string? oldValue)
+        : this(target, identity.LocalName, oldValue) => AttributeNamespace = identity.NamespaceUri;
+
+    public string? AttributeNamespace { get; private init; }
 }
 
 /// <summary>A bounded attribute-observer registration or queue limit was exceeded.</summary>

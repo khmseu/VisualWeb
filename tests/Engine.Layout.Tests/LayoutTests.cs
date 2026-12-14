@@ -44,8 +44,32 @@ public sealed class LayoutTests
             {
                 foreach (var child in block.Box.Flow.Reverse()) { pending.Push(child); }
             }
+
         }
         throw new InvalidOperationException("Missing line baseline.");
+    }
+
+    [Fact]
+    public void ForeignNamespaceRootAndDescendantsFailExplicitly()
+    {
+        var foreignDocument = HtmlParser.Parse("<svg><g/></svg>", cancellationToken: Cancellation).Document;
+        var svg = Assert.IsType<DomElement>(foreignDocument.Body!.FirstChild);
+        foreignDocument.Body.RemoveChild(svg);
+        var htmlRoot = foreignDocument.DocumentElement!;
+        foreignDocument.RemoveChild(htmlRoot);
+        foreignDocument.AppendChild(svg);
+        var rootStyles = CssStyleEngine.Compute(foreignDocument, [new("*{display:block}")],
+            cancellationToken: Cancellation);
+        var rootFailure = Assert.Throws<UnsupportedLayoutException>(() =>
+            StaticLayout.Layout(foreignDocument, rootStyles, new MetricsShaper(), 100, 100,
+                cancellationToken: Cancellation));
+        Assert.Contains("namespace", rootFailure.Message, StringComparison.OrdinalIgnoreCase);
+
+        var descendantPage = Page("<div><math><mi>x</mi></math></div>", "math{display:none}");
+        var descendantFailure = Assert.Throws<UnsupportedLayoutException>(() =>
+            StaticLayout.Layout(descendantPage.Document, descendantPage.Styles, new MetricsShaper(), 100, 100,
+                cancellationToken: Cancellation));
+        Assert.Contains("namespace", descendantFailure.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     private static LayoutResult UnorderedList(string html, string css = "", double width = 100, LayoutOptions? options = null)

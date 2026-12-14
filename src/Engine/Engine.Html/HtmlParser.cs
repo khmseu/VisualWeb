@@ -198,6 +198,7 @@ public static class HtmlParser
         {
             while (true)
             {
+                tokenizer.SetForeignContent(IsForeignContent(AdjustedCurrentNode));
                 var token = continuationToken ?? tokenizer.Read();
                 continuationToken = null;
                 if (token is HtmlCharacters characters)
@@ -282,7 +283,7 @@ public static class HtmlParser
         private void CompleteScript()
         {
             if (!IsFragment && !open.Any(element => element.LocalName == "template")
-                && Current is DomElement { LocalName: "script" } script)
+                && Current is DomElement { NamespaceUri: DomElement.HtmlNamespace, LocalName: "script" } script)
             {
                 if (nativeTransaction is null) { scriptCompleted?.Invoke(script); }
                 else { completedScript = script; }
@@ -304,16 +305,166 @@ public static class HtmlParser
             || (fragmentContext?.LocalName == "select"
                 && !open.Any(element => element.LocalName == "template"));
 
+        private static bool IsForeignContent(DomNode node) =>
+            node is DomElement element && element.NamespaceUri is DomElement.SvgNamespace or DomElement.MathMlNamespace;
+
+        private static bool IsHtmlIntegrationPoint(DomNode node) => node is DomElement element
+            && (element.NamespaceUri == DomElement.SvgNamespace
+                && element.LocalName is "foreignObject" or "desc" or "title"
+                || element.NamespaceUri == DomElement.MathMlNamespace
+                && element.LocalName == "annotation-xml"
+                && element.GetAttribute("encoding") is { } encoding
+                && (encoding.Equals("text/html", StringComparison.OrdinalIgnoreCase)
+                    || encoding.Equals("application/xhtml+xml", StringComparison.OrdinalIgnoreCase)));
+
+        private static bool IsMathMlTextIntegrationPoint(DomNode node) => node is DomElement
+        {
+            NamespaceUri: DomElement.MathMlNamespace,
+            LocalName: "mi" or "mo" or "mn" or "ms" or "mtext"
+        };
+
+        private static bool IsForeignIntegrationPoint(DomNode node) =>
+            IsHtmlIntegrationPoint(node) || IsMathMlTextIntegrationPoint(node);
+
+        private static bool ShouldProcessIntegrationPointTokenAsHtml(DomNode node, HtmlToken token)
+        {
+            if (token is HtmlCharacters) { return IsForeignIntegrationPoint(node); }
+            if (token is not HtmlTag { IsEndTag: false } tag) { return false; }
+            if (IsMathMlTextIntegrationPoint(node))
+            {
+                return tag.Name is not ("mglyph" or "malignmark");
+            }
+            return IsHtmlIntegrationPoint(node)
+                && !(node is DomElement { NamespaceUri: DomElement.MathMlNamespace, LocalName: "annotation-xml" }
+                    && tag.Name == "svg");
+        }
+
+        private bool ProcessForeign(HtmlToken token)
+        {
+            var current = AdjustedCurrentNode;
+            if (token is HtmlCharacters characters)
+            {
+                if (characters.Data.Contains('\0')) { Error("null-in-foreign-content"); }
+                Text(characters.Data.Replace("\0", "\uFFFD", StringComparison.Ordinal));
+                return true;
+            }
+
+            if (Miscellaneous(token, InsertionParent)) { return true; }
+            if (token is not HtmlTag tag) { return false; }
+
+            if (tag.IsEndTag && tag.Name is "br" or "p"
+                || !tag.IsEndTag && (ForeignBreakoutTags.Contains(tag.Name)
+                    || tag.Name == "font" && tag.Attributes.Keys.Any(name => name is "color" or "face" or "size")))
+            {
+                Error("html-tag-in-foreign-content");
+                while (open.Count > 0 && IsForeignContent(open[^1])
+                    && !IsForeignIntegrationPoint(open[^1]))
+                {
+                    open.RemoveAt(open.Count - 1);
+                }
+
+                return false;
+            }
+
+            if (tag.IsEndTag)
+            {
+                for (var index = open.Count - 1; index >= 0; index--)
+                {
+                    var element = open[index];
+                    if (!IsForeignContent(element))
+                    {
+                        return false;
+                    }
+
+                    if (DomDocument.AsciiLower(element.LocalName) == tag.Name)
+                    {
+                        FlushText();
+                        open.RemoveRange(index, open.Count - index);
+                        return true;
+                    }
+                }
+
+                Error("unexpected-end-tag");
+                return true;
+            }
+
+            FlushText();
+            var depth = open.Count - (fragmentRoot is null ? 0 : 1);
+            if (depth >= options.MaxDepth) { throw new HtmlLimitException("HTML element depth limit exceeded."); }
+            var name = tag.Name;
+            var ns = current is DomElement { NamespaceUri: DomElement.MathMlNamespace }
+                && tag.Name == "svg" ? DomElement.SvgNamespace
+                : current is DomElement { NamespaceUri: DomElement.SvgNamespace } ? DomElement.SvgNamespace
+                : DomElement.MathMlNamespace;
+            var foreignElement = CreateForeignElement(tag, ns);
+            InsertionParent.AppendChild(foreignElement);
+            if (!tag.SelfClosing) { open.Add(foreignElement); }
+            return true;
+        }
+
+        private DomElement CreateForeignElement(HtmlTag token, string namespaceUri)
+        {
+            CountNode();
+            var localName = namespaceUri == DomElement.SvgNamespace
+                ? SvgTagNames.GetValueOrDefault(token.Name, token.Name)
+                : token.Name;
+            var element = ownerDocument.CreateParserElement(localName, namespaceUri);
+            foreach (var (tokenName, value) in token.Attributes)
+            {
+                var name = namespaceUri == DomElement.SvgNamespace
+                    ? SvgAttributeNames.GetValueOrDefault(tokenName, tokenName)
+                    : tokenName == "definitionurl" ? "definitionURL" : tokenName;
+                var colon = name.IndexOf(':');
+                if (colon >= 0)
+                {
+                    var prefix = name[..colon];
+                    var local = name[(colon + 1)..];
+                    var attrNamespace = prefix switch
+                    {
+                        "xlink" => "http://www.w3.org/1999/xlink",
+                        "xml" => "http://www.w3.org/XML/1998/namespace",
+                        "xmlns" => "http://www.w3.org/2000/xmlns/",
+                        _ => null
+                    };
+                    if (attrNamespace is null)
+                    {
+                        element.SetAttributeFromParser(name, name, null, null, value, cancellationToken);
+                    }
+                    else
+                    {
+                        element.SetAttributeFromParser(name, local, attrNamespace, prefix, value, cancellationToken);
+                    }
+                }
+                else if (name == "xmlns")
+                {
+                    element.SetAttributeFromParser(name, name, "http://www.w3.org/2000/xmlns/", null, value, cancellationToken);
+                }
+                else
+                {
+                    element.SetAttributeFromParser(name, name, null, null, value, cancellationToken);
+                }
+            }
+
+            return element;
+        }
+
         private void Process(HtmlToken token)
         {
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (token is HtmlTag { IsEndTag: false } tag && UnsupportedTags.Contains(tag.Name)
-                    && mode is not (Mode.InFrameset or Mode.AfterFrameset or Mode.AfterAfterFrameset)
-                    && !(mode == Mode.InColumnGroup && Current is not DomElement { LocalName: "colgroup" }))
+                if (token is HtmlTag { IsEndTag: false, Name: "svg" or "math" }
+                    && (IsTableMode(mode) && !(IsFragment && fragmentContext?.LocalName == "colgroup")
+                        || ParsingTemplateContents))
                 {
-                    throw Unsupported($"Tree construction for <{tag.Name}> is not implemented.");
+                    throw Unsupported("Foreign-content tree construction in table or template contexts is not implemented.");
+                }
+                if (IsForeignContent(AdjustedCurrentNode)
+                    && !ShouldProcessIntegrationPointTokenAsHtml(AdjustedCurrentNode, token)
+                    && token is not HtmlEndOfFile)
+                {
+                    if (ProcessForeign(token)) { return; }
+                    continue;
                 }
 
                 if (token is HtmlTag tableTag && TableTags.Contains(tableTag.Name)
@@ -921,6 +1072,16 @@ public static class HtmlParser
             {
                 switch (tag.Name)
                 {
+                    case "svg":
+                    case "math":
+                        FlushText();
+                        var foreignDepth = open.Count - (fragmentRoot is null ? 0 : 1);
+                        if (foreignDepth >= options.MaxDepth) { throw new HtmlLimitException("HTML element depth limit exceeded."); }
+                        var foreign = CreateForeignElement(tag,
+                            tag.Name == "svg" ? DomElement.SvgNamespace : DomElement.MathMlNamespace);
+                        InsertionParent.AppendChild(foreign);
+                        if (!tag.SelfClosing) { open.Add(foreign); }
+                        return;
                     case "html":
                         if (document.DocumentElement is { } root) { Merge(root, tag); }
                         Error("html-start-in-body");
@@ -1202,7 +1363,7 @@ public static class HtmlParser
         {
             for (var index = open.Count - 1; index >= 0; index--)
             {
-                if (open[index].LocalName == name)
+                if (DomDocument.AsciiLower(open[index].LocalName) == name)
                 {
                     GenerateImpliedEndTags(except: name);
                     CloseAt(index);
@@ -2527,13 +2688,105 @@ public static class HtmlParser
     }
 
     private static HtmlTag Synthetic(string name) => new(name, new Dictionary<string, string>(), false, false);
-    private static readonly HashSet<string> UnsupportedTags = new(StringComparer.Ordinal)
-    {
-        "svg", "math"
-    };
     private static readonly HashSet<string> UnsupportedFragmentContexts = new(StringComparer.Ordinal)
     {
-        "svg", "math", "frameset"
+        "frameset"
+    };
+    private static readonly HashSet<string> ForeignBreakoutTags = new(StringComparer.Ordinal)
+    {
+        "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em",
+        "embed", "h1", "h2", "h3", "h4", "h5", "h6", "head", "hr", "i", "img", "li", "listing",
+        "menu", "meta", "nobr", "ol", "p", "pre", "ruby", "s", "small", "span", "strong", "strike",
+        "sub", "sup", "table", "tt", "u", "ul", "var"
+    };
+    private static readonly IReadOnlyDictionary<string, string> SvgTagNames = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["altglyph"] = "altGlyph",
+        ["altglyphdef"] = "altGlyphDef",
+        ["altglyphitem"] = "altGlyphItem",
+        ["animatecolor"] = "animateColor",
+        ["animatemotion"] = "animateMotion",
+        ["animatetransform"] = "animateTransform",
+        ["clippath"] = "clipPath",
+        ["feblend"] = "feBlend",
+        ["fecolormatrix"] = "feColorMatrix",
+        ["fecomponenttransfer"] = "feComponentTransfer",
+        ["fecomposite"] = "feComposite",
+        ["feconvolvematrix"] = "feConvolveMatrix",
+        ["fediffuselighting"] = "feDiffuseLighting",
+        ["fedisplacementmap"] = "feDisplacementMap",
+        ["fedistantlight"] = "feDistantLight",
+        ["fedropshadow"] = "feDropShadow",
+        ["feflood"] = "feFlood",
+        ["fefunca"] = "feFuncA",
+        ["fefuncb"] = "feFuncB",
+        ["fefuncg"] = "feFuncG",
+        ["fefuncr"] = "feFuncR",
+        ["fegaussianblur"] = "feGaussianBlur",
+        ["feimage"] = "feImage",
+        ["femerge"] = "feMerge",
+        ["femergenode"] = "feMergeNode",
+        ["femorphology"] = "feMorphology",
+        ["feoffset"] = "feOffset",
+        ["fepointlight"] = "fePointLight",
+        ["fespecularlighting"] = "feSpecularLighting",
+        ["fespotlight"] = "feSpotLight",
+        ["fetile"] = "feTile",
+        ["feturbulence"] = "feTurbulence",
+        ["foreignobject"] = "foreignObject",
+        ["glyphref"] = "glyphRef",
+        ["lineargradient"] = "linearGradient",
+        ["radialgradient"] = "radialGradient",
+        ["textpath"] = "textPath"
+    };
+    private static readonly IReadOnlyDictionary<string, string> SvgAttributeNames = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["attributename"] = "attributeName",
+        ["attributetype"] = "attributeType",
+        ["basefrequency"] = "baseFrequency",
+        ["baseprofile"] = "baseProfile",
+        ["calcmode"] = "calcMode",
+        ["clippathunits"] = "clipPathUnits",
+        ["diffuseconstant"] = "diffuseConstant",
+        ["edgemode"] = "edgeMode",
+        ["filterunits"] = "filterUnits",
+        ["glyphref"] = "glyphRef",
+        ["gradienttransform"] = "gradientTransform",
+        ["gradientunits"] = "gradientUnits",
+        ["kernelmatrix"] = "kernelMatrix",
+        ["kernelunitlength"] = "kernelUnitLength",
+        ["keypoints"] = "keyPoints",
+        ["keysplines"] = "keySplines",
+        ["keytimes"] = "keyTimes",
+        ["lengthadjust"] = "lengthAdjust",
+        ["limitingconeangle"] = "limitingConeAngle",
+        ["markerheight"] = "markerHeight",
+        ["markerunits"] = "markerUnits",
+        ["markerwidth"] = "markerWidth",
+        ["maskcontentunits"] = "maskContentUnits",
+        ["maskunits"] = "maskUnits",
+        ["numoctaves"] = "numOctaves",
+        ["preservealpha"] = "preserveAlpha",
+        ["preserveaspectratio"] = "preserveAspectRatio",
+        ["primitiveunits"] = "primitiveUnits",
+        ["refx"] = "refX",
+        ["refy"] = "refY",
+        ["repeatcount"] = "repeatCount",
+        ["repeatdur"] = "repeatDur",
+        ["spreadmethod"] = "spreadMethod",
+        ["startoffset"] = "startOffset",
+        ["stddeviation"] = "stdDeviation",
+        ["stitchtiles"] = "stitchTiles",
+        ["surfacescale"] = "surfaceScale",
+        ["tablevalues"] = "tableValues",
+        ["targetx"] = "targetX",
+        ["targety"] = "targetY",
+        ["textlength"] = "textLength",
+        ["viewbox"] = "viewBox",
+        ["viewtarget"] = "viewTarget",
+        ["xchannelselector"] = "xChannelSelector",
+        ["ychannelselector"] = "yChannelSelector",
+        ["zoomandpan"] = "zoomAndPan"
     };
     private static readonly HashSet<string> TableTags = new(StringComparer.Ordinal)
     {
@@ -2576,7 +2829,7 @@ public static class HtmlParser
         "fieldset", "figcaption", "figure", "footer", "header", "hgroup", "main", "menu", "nav", "ol",
         "search", "section", "summary", "ul", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "listing"
     };
-    private static readonly HashSet<string> SpecialTags = new(BlockTags.Where(name => name != "dialog").Concat(VoidTags).Concat(UnsupportedTags).Concat(["frame", "frameset", "applet", "marquee", "object"]).Concat(TableTags)
+    private static readonly HashSet<string> SpecialTags = new(BlockTags.Where(name => name != "dialog").Concat(VoidTags).Concat(["frame", "frameset", "applet", "marquee", "object"]).Concat(TableTags)
         .Concat(["html", "head", "body", "p", "li", "dd", "dt", "button", "form", "textarea", "title", "script", "noscript",
             "style", "xmp", "plaintext", "iframe", "noembed", "noframes", "select", "template"]), StringComparer.Ordinal);
     private static readonly HashSet<string> ImplicitlyClosable = new(StringComparer.Ordinal)

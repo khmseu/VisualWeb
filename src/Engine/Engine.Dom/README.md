@@ -14,11 +14,16 @@ fragments. Template content is inert. Template content using table or select
 insertion contexts uses Engine.Html's bounded table and select subsets; templates
 opened inside table, table-body or row content use the supported template rules.
 Templates opened inside select content, foreign content and broader template
-algorithms remain unsupported. Engine.Html fragment parsing supports a bounded
-set of contexts; it is not full HTML fragment parsing.
+algorithms remain unsupported. Engine.Html supports bounded inline SVG/MathML
+tree construction and context fragments outside table/template integration;
+it is not full HTML fragment parsing. Parser-created foreign elements and
+XLink/XML/XMLNS parser attributes retain native namespace identity through
+cloning, equality and mutation records. General DOM namespace APIs and
+foreign-element behavior remain deferred.
 
-Child/attribute collections have read-only public views. Attribute names and
-HTML node names fold ASCII only. Text content, sibling links, connection status,
+Child/attribute collections have read-only public views. HTML attribute names
+and HTML node names fold ASCII only; foreign parser names retain the required
+case and namespace metadata. Text content, sibling links, connection status,
 ID lookup, HTML document title and explicit adoption are available.
 `DomFormControls` normalizes the `input` and `button` type keywords and computes
 the current owner of built-in listed form-associated elements from the tree.
@@ -36,8 +41,9 @@ old-value snapshots; re-observing updates that option. `TakeRecords` drains
 an ordered read-only snapshot and `Disconnect` unregisters and discards queued
 records. Insertions, same-value replacements and removals each produce a
 record; absent removals and no-op forced toggles do not. Names use the stored
-HTML/parser name (ASCII-lowercased by checked setters), including colons;
-the attribute namespace is always null. Parser recovery names are retained.
+HTML/parser name (ASCII-lowercased by checked HTML setters), including colons;
+foreign parser-attribute records retain their local name and namespace. Parser
+recovery names are retained.
 All setter, removal, toggle, parser and script-reflection paths use the same
 preflight. A failure or cancellation publishes neither the attribute change
 nor records; there are no callbacks or microtasks. Each observer has at most

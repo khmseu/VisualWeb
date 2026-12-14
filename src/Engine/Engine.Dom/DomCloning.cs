@@ -73,7 +73,8 @@ public abstract partial class DomNode
                     foreach (var attribute in element.Attributes)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        stored += attribute.Key.Length + (long)attribute.Value.Length;
+                        stored += attribute.Key.Length + (long)attribute.Value.Length
+                            + element.AdditionalAttributeIdentityCharacters(attribute.Key);
                         if (stored > maxTextCharacters)
                         { throw new InvalidOperationException("DOM clone attribute storage limit exceeded."); }
                         checkText(attribute.Key); checkText(attribute.Value);
@@ -113,8 +114,9 @@ public abstract partial class DomNode
 
     private static DomElement CloneElement(DomElement source, DomDocument owner)
     {
-        var clone = new DomElement(owner, source.LocalName);
+        var clone = new DomElement(owner, source.LocalName, source.NamespaceUri);
         foreach (var attribute in source.Attributes) { clone.SetAttributeFromParser(attribute.Key, attribute.Value); }
+        source.CopyAttributeIdentitiesTo(clone);
         return clone;
     }
 

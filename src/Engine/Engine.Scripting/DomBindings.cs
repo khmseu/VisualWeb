@@ -939,7 +939,8 @@ internal sealed class DomBindings : IDisposable
                 foreach (var attribute in element.Attributes)
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    stored += attribute.Key.Length + (long)attribute.Value.Length;
+                    stored += attribute.Key.Length + (long)attribute.Value.Length
+                        + element.AdditionalAttributeIdentityCharacters(attribute.Key);
                     if (stored > MaxTextCharacters) { throw new ScriptLimitException("DOM equality attribute storage limit exceeded."); }
                     Budget(attribute.Key); Budget(attribute.Value);
                 }
@@ -1160,7 +1161,8 @@ internal sealed class DomBindings : IDisposable
         foreach (var attribute in element.Attributes)
         {
             if (AsciiEquals(attribute.Key, name)) { replaced = true; continue; }
-            characters += attribute.Key.Length + (long)attribute.Value.Length;
+            characters += attribute.Key.Length + (long)attribute.Value.Length
+                + element.AdditionalAttributeIdentityCharacters(attribute.Key);
             if (characters > MaxTextCharacters) { throw new ScriptLimitException("DOM attribute storage limit exceeded."); }
         }
         if (count + (replaced ? 0 : 1) > MaxAttributes || characters + name.Length + value.Length > MaxTextCharacters)
@@ -1458,6 +1460,7 @@ internal sealed class DomBindings : IDisposable
                 + ",\"previous\":" + JsonText(Id(record.ChildListRecord?.PreviousSibling))
                 + ",\"next\":" + JsonText(Id(record.ChildListRecord?.NextSibling))
                 + ",\"name\":" + JsonText(record.AttributeRecord?.AttributeName)
+                + ",\"namespace\":" + JsonText(record.AttributeRecord?.AttributeNamespace)
                 + ",\"old\":" + JsonText(record.AttributeRecord?.OldValue ?? record.CharacterDataRecord?.OldValue)
                 + "}";
         });
@@ -2371,7 +2374,7 @@ internal sealed class DomBindings : IDisposable
                         values.type = item.type; values.target = wrap(item.target);
                         values.addedNodes = nodeList(item.added); values.removedNodes = nodeList(item.removed);
                         values.previousSibling = wrap(item.previous); values.nextSibling = wrap(item.next);
-                        values.attributeName = item.name; values.attributeNamespace = null; values.oldValue = item.old;
+                        values.attributeName = item.name; values.attributeNamespace = item.namespace; values.oldValue = item.old;
                         apply(brandSet, recordBrands, record, values);
                         defineSnapshotValue(output, i, record, true);
                     }

@@ -49,9 +49,9 @@ executes code. Appropriate end tags return the tokenizer to Data.
 
 The tree builder, not the tokenizer, selects title/textarea RCDATA,
 style/xmp/iframe/noembed/noframes RAWTEXT and script ScriptData modes.
-The public CDATA initial mode supports standalone token tests; the document
-builder still rejects SVG/MathML rather than pretending to support foreign
-content. CDATA-like declarations in ordinary HTML are bogus comments.
+The public CDATA initial mode supports standalone token tests. In foreign
+content the tree builder enables CDATA sections; CDATA-like declarations in
+ordinary HTML remain bogus comments.
 
 The cached current HTML Standard includes processing-instruction tokenization.
 Valid instructions produce ProcessingInstruction nodes; XML/xml-stylesheet
@@ -109,6 +109,18 @@ after-after-frameset modes. Supported behavior includes:
   Scope checks include the `caption` boundary; this parser currently reaches
   captions only through table insertion, where table scope and the caption
   formatting marker constrain outer formatting entries.
+- Bounded inline SVG and MathML in ordinary in-body content: parser-created
+  elements retain their HTML/SVG/MathML namespace and local name; SVG tag and
+  attribute adjustments and MathML `definitionURL` adjustment are applied.
+  XLink, XML and XMLNS parser attributes retain namespace/local-name/prefix
+  metadata. SVG `foreignObject`/`desc`/`title`, MathML text integration points
+  and `annotation-xml` with the HTML encodings switch children to HTML; the
+  standard breakout tags recover to HTML parsing. Foreign self-closing tags
+  and CDATA are handled. SVG/MathML context fragments retain context-document
+  ownership. This does not implement foreign element behavior, general DOM
+  namespace APIs, CSS namespace selectors, rendering, or foreign content in
+  table/foster-parent or template integration contexts; those excluded parser
+  contexts fail closed.
 - Bounded document `<template>` construction in head and body. Template
   contents use the native `Content` fragment and inert template-contents owner
   document; nested templates stay separate from ordinary children and the
@@ -142,8 +154,8 @@ after-after-frameset modes. Supported behavior includes:
   remains text through EOF. Synthetic parser-root
   nodes are not returned; the bounded form pointer comes from the context's
   ancestor chain, and fragment nodes are covered by parser limits and
-  cancellation. SVG, MathML, frameset and other unsupported contexts
-  fail explicitly.
+  cancellation. SVG and MathML context fragments use the bounded foreign
+  content rules; frameset and other unsupported contexts fail explicitly.
 - List-item and definition-list implied closures, pre/listing/textarea first-LF
   handling, void elements (including `<wbr>`) and ignored self-closing flags on
   non-void HTML. Layout interprets `<wbr>` as an optional line-break opportunity
@@ -261,10 +273,10 @@ after-after-frameset modes. Supported behavior includes:
   In frameset, after-frameset and after-after-frameset modes, these tokens
   instead report a parse error and are ignored.
   `svg` and `math` start tags in those three frameset modes are also diagnosed
-  and ignored; this does not enable foreign-content tree construction.
+  and ignored.
   The column-group fragment mode similarly ignores those starts with a
   diagnostic when the current node is not a `colgroup`; a real open `colgroup`
-  still retains the explicit foreign-content failure.
+  still retains the explicit foreign-content table-subset failure.
   `textarea` starts and unmatched end tags use the same fostered in-body path;
   starts enter RCDATA with initial-line-feed suppression, and the matching end
   tag restores the originating table insertion mode.
@@ -380,7 +392,9 @@ as do unsupported table tags outside the contexts covered above. Other end tags
 follow the table-mode fostered in-body fallback. Template content
 supports the bounded table and in-body/select paths described above; additional
 table/select algorithms remain explicitly unsupported. The following remain
-unsupported: SVG/MathML and other foreign content; frame browsing contexts,
+unsupported: table/foster-parent and template integration for foreign content;
+SVG/MathML element behavior, CSS namespace selectors, rendering and scripting;
+frame browsing contexts,
 frame resource loading and rendering; plugin and embedded-resource behavior;
 select contents that require unimplemented algorithms; and textarea-specific
 form semantics beyond first-LF handling. Fragment contexts outside the
@@ -595,15 +609,17 @@ Native `DomAttributeObserver` supports direct-element attribute changes only:
 explicit registration with optional old values, ordered draining and
 disconnect. Checked setters, removals, toggles, parser merges and script
 attribute reflection share transactional record preflight. Records carry the
-stored attribute name and null namespace; same-value setting queues a record,
-while absent removal and no-op toggling do not. Adoption does not discard a
+stored local name; HTML attributes have a null namespace, while parser-created
+XLink/XML/XMLNS attributes retain their namespace in observer records.
+Same-value setting queues a record, while absent removal and no-op toggling do
+not. Adoption does not discard a
 registration. Limits are 64 targets per observer, 64 observers per target,
-256 queued records and 65,536 UTF-16 name/old-value units per observer, with
-lower caller-selected limits. Targets weakly reference observers; the
+256 queued records and 65,536 UTF-16 name/namespace/old-value units per
+observer, with lower caller-selected limits. Targets weakly reference observers; the
 observer retains registered targets and queued records. Cancellation and
 quota failures leave the individual attribute and all queues unchanged;
 script observer-limit failures latch the task. This native facility has no
-script exposure, callback, microtask, filters, namespaces or subtree observation.
+script exposure, callback, microtask, namespace APIs/filters or subtree observation.
 Use `DomMutationObserver` below when a single cross-type record order is required;
 separate observer queues cannot be merged to recover ordering across types.
 Focused coverage is in `AttributeObserverTests` (Engine.Dom) and
@@ -701,7 +717,8 @@ old values are independently selectable. A null attribute filter matches every
 name, an empty array matches none, and otherwise exact ordinal matching uses the
 mutation's stored local name. HTML attribute setters ASCII-lowercase their names;
 filter strings are not lowercased (so `ID` does not match `id`), as in DOM's
-filter list membership. Namespace-aware attributes are not supported. The
+filter list membership. Namespace-aware filtering is not supported, although
+parser-created foreign attribute namespace metadata is retained in records. The
 legacy `Observe(target, includeOldValue)` still selects all kinds and sets both
 old-value options. Unlike DOM's Web IDL dictionary defaulting, the native options
 default all kinds to false and reject no selected kind, old-value options for a
@@ -803,10 +820,11 @@ parent through the current generic script-error bridge; the required
 `innerHTML` template
 replacements go into the stable `Content` fragment and are adopted into its
 inert owner document. These paths do not invoke parser script callbacks,
-execute inserted scripts, fetch resources or schedule dynamic scripts. Only the
-supported HTML-only contexts work; SVG, MathML, frame/frameset, unsupported
-select/table algorithms, namespaces and shadow roots remain explicit failures
-or unsupported features.
+execute inserted scripts, fetch resources or schedule dynamic scripts. SVG
+and MathML contexts are supported by the native fragment parser, but the
+HTML-only fragment serializer still rejects foreign elements. Frame/frameset,
+unsupported select/table algorithms, namespace APIs and shadow roots remain
+explicit failures or unsupported features.
 
 The bounded `insertAdjacentHTML` method uses checked fragment insertion at the
 four ASCII-case-insensitive positions. It parses with the parent for sibling

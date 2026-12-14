@@ -32,6 +32,16 @@ table, table-body and row modes; this does not create browsing contexts or load
 or render frames. Column-group mode closes `colgroup` and reprocesses them in
 table mode.
 
+Ordinary in-body parsing also supports bounded inline SVG and MathML. Parser
+elements retain namespace/local-name identity; SVG element/attribute names,
+MathML `definitionURL`, and XLink/XML/XMLNS parser-attribute identities are
+adjusted. SVG and MathML integration points create HTML children, breakout
+tags recover to HTML parsing, foreign self-closing tags are honored, and
+CDATA is recognized in foreign content. SVG/MathML context fragments use the
+same bounded rules and retain context-document ownership. Foreign content in
+table/foster-parent and template integration contexts remains unsupported, as
+do foreign element behaviors and rendering.
+
 The bounded `HtmlFragmentSerializer` APIs implement native HTML fragment
 serialization for supported HTML Element/Text/Comment/ProcessingInstruction
 trees, including ordered attributes, escaping, raw-text parents, void elements
@@ -39,8 +49,8 @@ and template contents. They support script-facing `Element.innerHTML` and
 `Element.outerHTML`; outer replacement parses against the parent context (using
 a body context for fragment parents) and checks the complete replacement before
 mutation. This output is **not sanitized**. Frame, frameset, SVG, MathML and
-other unsupported parser contexts or algorithms fail explicitly; fragment
-insertion does not execute scripts or load resources. Script-facing
+other unsupported serialization contexts or algorithms fail explicitly;
+fragment insertion does not execute scripts or load resources. Script-facing
 `insertAdjacentHTML` reuses this parser for bounded checked insertion at all
 four positions; see the scripting guide for context and error limitations.
 Text-only table
@@ -217,8 +227,9 @@ tokenizer state consumes matching-looking markup as text through the end of
 input. Fragment content uses
 the configured input, node, depth, error and cancellation limits.
 `frame` contexts use the existing Data-tokenizer/in-body fragment behavior;
-this adds no frame loading, rendering or browsing contexts. Unsupported
-fragment contexts (including SVG, MathML and `frameset`) fail explicitly;
+this adds no frame loading, rendering or browsing contexts. SVG and MathML
+contexts use the bounded foreign-content fragment rules; `frameset` and other
+unsupported fragment contexts fail explicitly;
 unsupported tree-construction algorithms remain
 unsupported.
 Advanced features throw `UnsupportedHtmlException`; safety limits throw

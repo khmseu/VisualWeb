@@ -311,9 +311,15 @@ record of its completed, bounded scope.
      default actions incrementally. Never use stale control snapshots.
 
 5. **Phase 5: Namespaces and foreign content** — HDF-005; high.
-   - **Objective:** Support namespace-preserving DOM nodes and attributes,
-     HTML foreign-content parsing, and separately scoped SVG/MathML styling,
+   - **Objective:** Deliver namespace-preserving DOM nodes/attributes and
+     bounded HTML foreign-content parsing; separately scope SVG/MathML styling,
      layout and rendering.
+   - **Status:** The bounded inline SVG/MathML parser and native namespace
+     identity slice is implemented for ordinary in-body content and SVG/MathML
+     context fragments. Table/foster-parent and template integration, general
+     DOM namespace APIs, CSS namespace selectors, foreign-element layout and
+     rendering remain unsupported; layout fails explicitly for foreign
+     namespaces.
    - **Files:** Engine.Dom, Engine.Html,
      [Engine.Css](../src/Engine/Engine.Css/), Engine.Layout,
      [Engine.Paint](../src/Engine/Engine.Paint/) and their tests/guides.

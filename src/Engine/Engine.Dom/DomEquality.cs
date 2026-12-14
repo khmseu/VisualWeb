@@ -58,7 +58,8 @@ public abstract partial class DomNode
             foreach (var attribute in left.Attributes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!right.Attributes.TryGetValue(attribute.Key, out var value) || attribute.Value != value) { return false; }
+                if (!right.Attributes.TryGetValue(attribute.Key, out var value) || attribute.Value != value
+                    || left.AttributeIdentity(attribute.Key) != right.AttributeIdentity(attribute.Key)) { return false; }
             }
             return true;
         }

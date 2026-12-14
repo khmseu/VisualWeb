@@ -190,7 +190,9 @@ storage and boundary identity. Contextual fragments use
 the bounded HTML fragment parser with start-node context selection, including
 HTML `frame` elements via the existing Data/in-body parser path. The detached
 result retains bound-document ownership without mutating its context;
-`frameset`, SVG and MathML contexts remain unsupported. Parsed scripts stay
+`frameset` contexts remain unsupported. SVG and MathML context fragments use
+the bounded foreign-content rules; foreign serialization and DOM namespace APIs
+remain unsupported. Parsed scripts stay
 inert after DOM-bridge insertion, with no dynamic scheduling or resource
 loading. Trusted Types and custom-element reactions are deferred.
 Other Range content operations and unlisted Range members remain unsupported.
@@ -298,7 +300,7 @@ rules, with context-document ownership and no frame loading or rendering.
 In-body fragment recovery ignores `frame` starts with a parse error; a
 `frame` context also ignores `frameset` starts because no body is on its
 fragment stack. Exact node/error limits and cancellation are covered by tests.
-SVG, MathML, frameset,
+frameset,
 unsupported table/select algorithms, namespaces and shadow roots remain out of
 scope. The HTML (~20%) and DOM (~20%) estimates are unchanged.
 
@@ -320,8 +322,8 @@ report a parse error and are reprocessed in-body; after-body also applies to
 HTML fragments.
 In frameset, after-frameset and after-after-frameset modes, those tokens
 report a parse error and are ignored.
-The same frameset-mode recovery ignores `svg` and `math` starts; actual
-foreign-content tree construction remains unsupported.
+The same frameset-mode recovery ignores `svg` and `math` starts; foreign
+content is not constructed in those frameset modes.
 Column-group fragments also diagnose and ignore those starts when the current
 node is not a `colgroup`; foreign starts in an open document `colgroup` remain
 unsupported.
@@ -543,7 +545,8 @@ implemented surface has grown: HTML gained bounded parser recovery and
 context-sensitive markup operations; DOM gained bounded TreeWalker,
 NodeIterator, Range and StaticRange bindings, plus native direct-target
 mutation-observer queues and a bounded script MutationObserver facade. Large areas remain absent:
-for HTML, full tree construction, foreign content, frames, broad element
+for HTML, full tree construction and foreign-content integration beyond bounded
+inline SVG/MathML, frames, broad element
 behavior, media and general script scheduling; for DOM, shadow trees,
 namespace-aware APIs, full mutation-observer conformance, full DOMException and Web IDL
 behavior. See the [deferred register](../plans/html-dom-deferred.md) and

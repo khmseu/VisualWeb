@@ -2,17 +2,31 @@ using System.Collections.ObjectModel;
 
 namespace VisualWeb.Engine.Dom;
 
-/// <summary>An HTML-namespace element with ordered, case-insensitive attribute names.</summary>
+/// <summary>An element with ordered parser attributes.</summary>
 /// <remarks>Spec: dom; <see href="https://dom.spec.whatwg.org/#interface-element">Element</see>.
-/// Namespace-aware attributes and element-specific behavior are deferred.</remarks>
+/// Parser-created foreign elements retain their native namespace identity. Foreign element behavior is deferred.</remarks>
 public class DomElement : DomNode
 {
     public const string HtmlNamespace = "http://www.w3.org/1999/xhtml";
+    public const string SvgNamespace = "http://www.w3.org/2000/svg";
+    public const string MathMlNamespace = "http://www.w3.org/1998/Math/MathML";
     private readonly OrderedDictionary<string, string> attributes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DomAttributeIdentity> attributeIdentities = new(StringComparer.Ordinal);
+    private readonly string namespaceUri;
     internal List<DomAttributeObserver.Registration> AttributeObservers { get; } = [];
     public string LocalName { get; }
-    public string NamespaceUri => HtmlNamespace;
+    public string NamespaceUri => namespaceUri;
     public IReadOnlyDictionary<string, string> Attributes { get; }
+    internal IReadOnlyList<DomAttributeIdentity> AttributeIdentities => attributes.Keys
+        .Select(name => attributeIdentities.GetValueOrDefault(name, new(name, null, name, null)))
+        .ToArray();
+    internal DomAttributeIdentity AttributeIdentity(string qualifiedName)
+        => attributeIdentities.GetValueOrDefault(qualifiedName, new(qualifiedName, null, qualifiedName, null));
+    internal int AdditionalAttributeIdentityCharacters(string qualifiedName)
+    {
+        if (!attributeIdentities.TryGetValue(qualifiedName, out var identity)) { return 0; }
+        return (identity.NamespaceUri?.Length ?? 0) + identity.LocalName.Length + (identity.Prefix?.Length ?? 0);
+    }
     public override DomNodeType NodeType => DomNodeType.Element;
     public override string NodeName => string.Create(LocalName.Length, LocalName, (span, name) =>
     {
@@ -22,16 +36,17 @@ public class DomElement : DomNode
         }
     });
 
-    internal DomElement(DomDocument document, string name) : base(document)
+    internal DomElement(DomDocument document, string name, string namespaceUri = HtmlNamespace) : base(document)
     {
         LocalName = name;
+        this.namespaceUri = namespaceUri;
         Attributes = new ReadOnlyDictionary<string, string>(attributes);
     }
 
     public string? GetAttribute(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return attributes.GetValueOrDefault(DomDocument.AsciiLower(name));
+        return attributes.GetValueOrDefault(name) ?? attributes.GetValueOrDefault(DomDocument.AsciiLower(name));
     }
 
     public void SetAttribute(string name, string value) => SetAttributeCancellable(name, value, default);
@@ -45,6 +60,18 @@ public class DomElement : DomNode
 
     internal void SetAttributeFromParser(string name, string value, CancellationToken cancellationToken = default)
         => ChangeAttribute(name, value, cancellationToken);
+
+    internal void SetAttributeFromParser(string qualifiedName, string localName, string? namespaceUri, string? prefix,
+        string value, CancellationToken cancellationToken = default)
+    {
+        SetAttributeFromParser(qualifiedName, value, cancellationToken);
+        attributeIdentities[qualifiedName] = new(qualifiedName, namespaceUri, localName, prefix);
+    }
+
+    internal void CopyAttributeIdentitiesTo(DomElement clone)
+    {
+        foreach (var (name, identity) in attributeIdentities) { clone.attributeIdentities.Add(name, identity); }
+    }
 
     public void RemoveAttribute(string name) => RemoveAttributeCancellable(name, default);
 
@@ -86,24 +113,28 @@ public class DomElement : DomNode
             cancellationToken.ThrowIfCancellationRequested();
             if (registration.Observer.TryGetTarget(out var observer))
             {
-                var record = observer.Prepare(this, name, registration.IncludeOldValue ? oldValue : null);
+                var identity = attributeIdentities.GetValueOrDefault(name, new(name, null, name, null));
+                var record = observer.Prepare(this, identity, registration.IncludeOldValue ? oldValue : null);
                 (pending ??= []).Add((observer, record));
             }
         }
         var budget = new DomNodeIterator.MutationBudget(cancellationToken);
         budget.ChargeText(name.Length);
         budget.ChargeText(value?.Length ?? 0);
+        budget.ChargeText(AdditionalAttributeIdentityCharacters(name));
         var matches = new Dictionary<DomMutationObserver, bool>();
         DomMutationObserver.MatchRegistrations(Ancestors(), null, DomMutationRecordType.Attributes,
             name, budget, matches);
         foreach (var (observer, includeOldValue) in matches)
         {
             budget.Consume();
-            var attributeRecord = new DomAttributeRecord(this, name, includeOldValue ? oldValue : null);
+            var identity = attributeIdentities.GetValueOrDefault(name, new(name, null, name, null));
+            var attributeRecord = new DomAttributeRecord(this, identity, includeOldValue ? oldValue : null);
             var record = DomMutationRecord.From(attributeRecord);
             observer.Prepare(record);
             (pendingUnified ??= []).Add((observer, record));
         }
+
         if (pendingUnified is not null)
         {
             DomMutationObserverGroup.CheckShared(pendingUnified.Select(entry => (entry.Observer, entry.Record.RetainedUnits)));
@@ -112,7 +143,7 @@ public class DomElement : DomNode
         var publication = pendingUnified is null ? [] : DomMutationObserverGroup.PreparePublication(pendingUnified);
         budget.CheckCancellation();
         foreach (var commit in publication) { commit(); }
-        if (value is null) { attributes.Remove(name); }
+        if (value is null) { attributes.Remove(name); attributeIdentities.Remove(name); }
         else { attributes[name] = value; }
         if (pending is not null)
         {
@@ -132,3 +163,5 @@ public class DomElement : DomNode
         }
     }
 }
+
+internal sealed record DomAttributeIdentity(string QualifiedName, string? NamespaceUri, string LocalName, string? Prefix);

@@ -19,6 +19,7 @@ public sealed class HtmlTokenizer
     private HtmlTextMode mode;
     private string? lastStartTag;
     private ScriptState scriptState = ScriptState.Data;
+    private bool foreignContent;
     public IReadOnlyList<HtmlParseError> Errors { get; }
     public int Offset => position;
 
@@ -50,6 +51,8 @@ public sealed class HtmlTokenizer
         lastStartTag = appropriateEndTag;
         scriptState = ScriptState.Data;
     }
+
+    internal void SetForeignContent(bool enabled) => foreignContent = enabled;
 
     public HtmlToken Read()
     {
@@ -156,6 +159,13 @@ public sealed class HtmlTokenizer
                 {
                     position += 4;
                     return Comment();
+                }
+
+                if (foreignContent && Starts("<![CDATA["))
+                {
+                    position += 9;
+                    mode = HtmlTextMode.Cdata;
+                    continue;
                 }
 
                 if (Starts("<!DOCTYPE", ignoreCase: true))

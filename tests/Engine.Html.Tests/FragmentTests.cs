@@ -934,8 +934,6 @@ public sealed class FragmentTests
     }
 
     [Theory]
-    [InlineData("svg")]
-    [InlineData("math")]
     [InlineData("frameset")]
     public void ParseFragmentUnsupportedContextFailsExplicitly(string contextName)
     {

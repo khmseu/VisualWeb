@@ -516,9 +516,10 @@ parser work includes:
   in-head/template processing and restore the table insertion mode. Template
   contents use the bounded table algorithms for supported table,
   caption/column/section, row and cell starts. Select modes, other unsupported
-  table algorithms, SVG/MathML, and most script-facing template bindings remain
-  unsupported. Bounded script-facing `Element.innerHTML` now uses the supported
-  context-sensitive fragment parser and serializer subset described in
+  table algorithms, foreign content in template integration, and most
+  script-facing template bindings remain unsupported. Bounded script-facing
+  `Element.innerHTML` now uses the supported context-sensitive fragment parser
+  and serializer subset described in
   `docs/html-dom.md`; it is not sanitized and unsupported contexts still fail.
   General forms (only the
   simple form-pointer subset exists), select handling requiring tree-building
@@ -531,9 +532,10 @@ parser work includes:
   an appropriate end tag. `noscript` contexts use the scripting-disabled Data
   state; the API does not expose a scripting-enabled fragment mode. It also
   seeds the bounded form pointer from the context ancestry. The synthetic parser
-  root is omitted from the result; fragment nodes honor parser limits and cancellation.
-  SVG/MathML, frameset/frame fragment contexts and other unsupported contexts
-  fail explicitly.
+  root is omitted from the result; fragment nodes honor parser limits and
+  cancellation.
+  SVG/MathML contexts use the bounded foreign-content rules; frameset/frame
+  and other unsupported contexts fail explicitly.
   The bounded script-facing `Element.innerHTML` uses this parser and native
   fragment serialization without claiming full fragment conformance. It does
   not add general table/select algorithms; unsupported tree-construction
@@ -601,11 +603,14 @@ hidden-until-found states and repainting; scriptless pages remove those states
 without event dispatch. Find-in-page, scroll-to-text and general
 content-visibility behavior remain unsupported.
 Parser template construction remains a narrow static subset: table/select
-algorithms beyond the documented bounded combinations, foreign content,
-plugin/resource behavior and broad script bindings are deferred. Only the
-bounded HTML-only `Element.innerHTML` subset is implemented; it does not add
-sanitization or unsupported parser algorithms.
-The bounded static fragment API does not change the overall HTML/DOM support
+algorithms beyond the documented bounded combinations, foreign-content
+integration in templates, plugin/resource behavior and broad script bindings
+are deferred. Bounded inline SVG/MathML parsing is supported in ordinary
+in-body content and SVG/MathML fragment contexts; namespace DOM APIs, CSS
+namespace selectors and foreign rendering remain unsupported. The bounded
+HTML fragment serializer still rejects foreign elements, adds no
+sanitization and does not implement unsupported parser algorithms. The
+bounded static fragment API does not change the overall HTML/DOM support
 assessment or rough percentages.
 
 These are compatibility blockers: unsupported constructs can reject a page.

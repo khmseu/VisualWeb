@@ -895,10 +895,28 @@ Warnungen/Fehlern; der zuvor dokumentierte Volltest bleibt wegen neun
 Browser-Testfehlern nicht gruen. Die Statuskorrektur in
 [`plans/Missing.md`](../plans/Missing.md) behebt ueberholte Aussagen zu
 HDF-013/014. Der genehmigte Abschlussplan sieht danach Phase 5/HDF-005 vor:
-`DomElement.NamespaceUri` ist noch stets HTML, und SVG/MathML-Parserkontexte
-werden explizit abgelehnt. Die Phasenfreigabe beschliesst weder die konkrete
-namespace-aware DOM/Parser-Architektur noch den exakten Fixture-Umfang; vor
-Implementierung ist diese Detailentscheidung offen (KP-802).
+Vor der anschliessenden Scope-Entscheidung (KP-802) war `DomElement.NamespaceUri`
+noch stets HTML, und SVG/MathML-Parserkontexte wurden explizit abgelehnt; die
+konkrete namespace-aware DOM/Parser-Architektur und der Fixture-Umfang waren
+offen.
+Der Nutzer waehlte Option 2 und genehmigte den parser-einschliessenden
+HDF-005-Slice (KP-803/KP-804): inline SVG/MathML als namespace-korrekte
+statische DOM-Baeume mit Foreign-Content-Regeln, Integrationspunkten,
+Namens-/Attributanpassung, Namespaced XLink/XML/XMLNS-Attributen, CDATA und
+SVG-/MathML-Kontextfragmenten. Table-/Template-Integration, Scriptbindings,
+SVG-Rendering und CSS-Namespace-Selektoren bleiben ausgenommen; Layout muss
+fremde Elemente sichtbar ablehnen. HTML-/DOM-Spec-Caches waren anhand
+`checkedAt` vom 2026-12-13 frisch. Die freigegebene Abgrenzung steht in
+[KP-803](./Kontextprotokoll.md#kp-803---parser-inkrement-fuer-hdf-005-vorgeschlagen)
+und [KP-804](./Kontextprotokoll.md#kp-804---hdf-005-parser-slice-freigegeben).
+Die Implementierung, gezielte Tests und zugehoerige Guides/Tracker sind
+aktualisiert (KP-805). Belegt: Engine.Dom 337, Engine.Html 7.927 und
+Engine.Layout 1.006 Tests bestanden; der frische Solution-Build bestand ohne
+Warnungen/Fehler, und Formatverifikation war sauber. Der vollstaendige
+Solution-Testlauf wurde nach etwa 16 Minuten wegen wiederholter Browser-
+Prozessrenderer-V8-Deadlines/Timeouts abgebrochen; er hat kein Gesamtergebnis,
+und diese Fehler wurden nicht gegen den Basiscommit verifiziert. Die Aenderungen
+sind noch nicht committed oder gepusht.
 Ein begrenzter Folgeansatz und dessen offene Fragen stehen in
 [KP-771](./Kontextprotokoll.md#kp-771---hdf-013-identitaeten-gepusht-und-abgleich-vorgeschlagen).
 Die inkrementelle Reihenfolge fuer Phase 2 ist genehmigt; Detailregeln fuer

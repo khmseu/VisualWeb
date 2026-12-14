@@ -43,7 +43,7 @@ public sealed record DomMutationRecord
     internal long RetainedUnits => Type switch
     {
         DomMutationRecordType.Attributes => 1L + AttributeRecord!.AttributeName.Length
-            + (AttributeRecord.OldValue?.Length ?? 0),
+            + (AttributeRecord.AttributeNamespace?.Length ?? 0) + (AttributeRecord.OldValue?.Length ?? 0),
         DomMutationRecordType.CharacterData => 1L + (CharacterDataRecord!.OldValue?.Length ?? 0),
         DomMutationRecordType.ChildList => ChildListRecord!.RetainedNodeCount,
         _ => throw new InvalidOperationException("Unknown native mutation record type.")

@@ -498,6 +498,7 @@ public abstract partial class DomNode
                             Budget.Consume();
                             Budget.ChargeText(name.Length);
                             Budget.ChargeText(value.Length);
+                            Budget.ChargeText(element.AdditionalAttributeIdentityCharacters(name));
                         }
                         break;
                 }

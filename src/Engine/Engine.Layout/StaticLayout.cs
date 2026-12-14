@@ -200,6 +200,10 @@ public static partial class StaticLayout
 
         internal LayoutBox? Root(DomElement root, double width, double height)
         {
+            if (root.NamespaceUri != DomElement.HtmlNamespace)
+            {
+                throw new UnsupportedLayoutException($"Layout does not support the {root.NamespaceUri} element namespace.");
+            }
             if (Display(root) == "none") { return null; }
             if (Display(root) != "block") { throw new UnsupportedLayoutException("The initial root element must use display:block."); }
             return Block(root, 0, 0, width, height, 1, isRoot: true);
@@ -207,12 +211,23 @@ public static partial class StaticLayout
 
         private CssComputedStyle Style(DomElement element) => styles.Styles.TryGetValue(element, out var style) ? style
             : throw new InvalidOperationException("Styles are incomplete or stale; recompute for the current DOM.");
-        private string Display(DomElement element) => ((CssKeyword)Style(element)["display"]).Value;
+        private string Display(DomElement element)
+        {
+            if (element.NamespaceUri != DomElement.HtmlNamespace)
+            {
+                throw new UnsupportedLayoutException($"Layout does not support the {element.NamespaceUri} element namespace.");
+            }
+            return ((CssKeyword)Style(element)["display"]).Value;
+        }
         private bool IsBlock(DomElement element) => Display(element) is "block" or "list-item" or "table";
         [SuppressMessage("Sonar", "S1192:String literals should not be duplicated", Justification = "The repeated explicit element and input-kind literals define the finite supported layout grammar at its rejection boundary.")]
         private void Check(DomElement element, int depth, bool block = false, bool tableContext = false)
         {
             cancellation.ThrowIfCancellationRequested();
+            if (element.NamespaceUri != DomElement.HtmlNamespace)
+            {
+                throw new UnsupportedLayoutException($"Layout does not support the {element.NamespaceUri} element namespace.");
+            }
             if (depth > options.MaxDepth) { throw new LayoutLimitException("Layout nesting limit exceeded."); }
             CheckContentVisibility(element);
             if (Display(element).StartsWith("table-", StringComparison.Ordinal) && !tableContext)
