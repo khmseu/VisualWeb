@@ -216,7 +216,7 @@ public sealed class InnerHtmlTests
     }
 
     [Fact]
-    public void OuterHtmlRejectsDocumentParentAndKeepsOriginalTreeOnParseFailure()
+    public void OuterHtmlRejectsDocumentParentAndReplacesWithForeignElements()
     {
         var document = Document();
         using var host = new V8ScriptHost(document: document);
@@ -227,13 +227,13 @@ public sealed class InnerHtmlTests
                 catch (error) { documentParentRejected = error instanceof TypeError; }
                 document.body.innerHTML = '<p id="target">old</p>';
                 const target = document.getElementById('target');
-                let parseRejected = false;
-                try { target.outerHTML = '<svg></svg>'; }
-                catch (error) { parseRejected = error instanceof TypeError; }
-                return documentParentRejected && parseRejected
+                target.outerHTML = '<svg><circle></circle></svg>';
+                const replacement = document.body.firstChild;
+                return documentParentRejected
                     && document.documentElement.localName === 'html'
-                    && target.parentNode === document.body
-                    && target.textContent === 'old';
+                    && target.parentNode === null
+                    && replacement.localName === 'svg'
+                    && replacement.firstChild.localName === 'circle';
             })()
             """, Cancellation).Boolean);
     }
@@ -290,7 +290,7 @@ public sealed class InnerHtmlTests
                 const target = document.createElement('p');
                 document.body.appendChild(target);
                 const method = target.insertAdjacentHTML;
-                let order = '', invalid = false, detached = false, badReceiver = false, missing = false, unsupported = false;
+                let order = '', invalid = false, detached = false, badReceiver = false, missing = false;
                 try { method.call({}, {toString() {order += 'bad'; return 'beforeend';}}, 'x'); }
                 catch (e) { badReceiver = e instanceof TypeError; }
                 try { method.call(target, 'beforeend'); } catch (e) { missing = e instanceof TypeError; }
@@ -301,10 +301,11 @@ public sealed class InnerHtmlTests
                 let documentParent = false;
                 try { document.documentElement.insertAdjacentHTML('afterend', 'x'); }
                 catch (e) { documentParent = e instanceof TypeError; }
-                try { target.insertAdjacentHTML('beforeend', '<svg></svg>'); }
-                catch (e) { unsupported = e instanceof TypeError; }
-                return badReceiver && missing && invalid && detached && documentParent && unsupported && order === 'ps'
-                    && target.parentNode === document.body && target.firstChild === null;
+                target.insertAdjacentHTML('beforeend', '<svg><circle></circle></svg>');
+                return badReceiver && missing && invalid && detached && documentParent && order === 'ps'
+                    && target.parentNode === document.body
+                    && target.firstChild.localName === 'svg'
+                    && target.firstChild.firstChild.localName === 'circle';
             })()
             """, Cancellation).Boolean);
     }

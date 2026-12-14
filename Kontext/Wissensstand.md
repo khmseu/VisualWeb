@@ -916,7 +916,13 @@ Warnungen/Fehler, und Formatverifikation war sauber. Der vollstaendige
 Solution-Testlauf wurde nach etwa 16 Minuten wegen wiederholter Browser-
 Prozessrenderer-V8-Deadlines/Timeouts abgebrochen; er hat kein Gesamtergebnis,
 und diese Fehler wurden nicht gegen den Basiscommit verifiziert. Die Aenderungen
-sind noch nicht committed oder gepusht.
+sind mit `44e29f1e` nach `origin/main` gepusht. Die CI dieses Commits fand drei
+veraltete Engine.Scripting-Tests, die SVG/MathML-Kontextfragmente weiterhin als
+unsupported erwarteten; die angepassten Tests bestanden gezielt 3/3, und ein
+erneuter Solution-Build bestand ohne Warnungen/Fehler. Der Folgecommit fuer
+diese CI-Korrektur steht noch aus. Trunk meldete ausserdem vier Markdown-
+Lintbefunde in bestehenden HDF-013-Planen und ein Prettier-Problem in
+`specs/manifest.json`; diese Dateien waren nicht Teil des HDF-005-Commits.
 Ein begrenzter Folgeansatz und dessen offene Fragen stehen in
 [KP-771](./Kontextprotokoll.md#kp-771---hdf-013-identitaeten-gepusht-und-abgleich-vorgeschlagen).
 Die inkrementelle Reihenfolge fuer Phase 2 ist genehmigt; Detailregeln fuer

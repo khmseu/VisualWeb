@@ -22773,5 +22773,32 @@ FullyQualifiedName~ButtonClickEventTests` ergab 159 bestanden, 12 fehlgeschlagen
   beschreiben den implementierten Teil und belassen Template-/Tabellen-
   Integration, DOM-Namespace-APIs, CSS-Namespace-Selektoren, Elementverhalten
   und Rendering ausdruecklich ausserhalb des Umfangs.
-- **Offen:** Aenderungen sind noch nicht committed/gepusht; CI und native
-  Windows/ARM64-Validierung wurden fuer diesen Stand nicht geprueft.
+- **Status zum Eintrag:** Commit `44e29f1e` wurde nach `origin/main`
+  gepusht. Die nativen Windows-Smokes waren in CI erfolgreich, aber der
+  CI-Testjob schlug an drei alten Engine.Scripting-Assertions fehl; siehe
+  KP-806. Die Trunk-Befunde betrafen vier unberuehrte HDF-013-Planen und die
+  unberuehrte `specs/manifest.json`, nicht diesen Diff.
+
+### KP-806 - Foreign-content CI-Assertions aktualisiert
+
+- Dokumentiert am: 2026-12-14, Europe/Berlin. Quelle: CI-Runs
+  `49232896873` (Linux) und `49232896994` (Windows) fuer `44e29f1e`,
+  lokaler Test-/Build-/Formatlauf.
+- **Belegt:** Linux- und Windows-CI bestanden Solution-Build, schnelle Tests,
+  Browser-Tests und native Smoke-Schritte, scheiterten aber jeweils an den
+  drei gleichen Engine.Scripting-Assertions, die `<svg>`-Fragmentparsing als
+  unsupported erwarteten. Die Tests wurden auf die genehmigte bounded
+  Unterstuetzung umgestellt: `outerHTML`/`insertAdjacentHTML` erzeugen jetzt
+  SVG-Baeume, Range-Kontextfragmente pruefen SVG/MathML, Frameset bleibt
+  unsupported. Alle drei gezielt gefilterten Regressionstests bestanden.
+- **Belegt:** Der anschliessende Solution-Build bestand mit null
+  Warnungen/Fehlern; `dotnet format ... --verify-no-changes` bestand. Ein
+  vollstaendiger lokaler Engine.Scripting-Testlauf lieferte nach mehr als
+  sieben Minuten keine Resultate und wurde beendet; er ist nicht als bestanden
+  gewertet.
+- **Belegt, getrennt:** Trunk scheiterte auf unberuehrten
+  `plans/hdf-013-dirty-value-*.md`-Dateien (MD041) sowie
+  `specs/manifest.json` (Prettier). Keine dieser Dateien wurde im HDF-005-
+  Commit geaendert.
+- **Offen:** Die beiden Testdatei-Aenderungen sind noch nicht committed oder
+  gepusht; Folge-CI nach dieser Korrektur laeuft noch nicht.

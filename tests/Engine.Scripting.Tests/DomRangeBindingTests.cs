@@ -376,7 +376,7 @@ public sealed class DomRangeBindingTests
     }
 
     [Fact]
-    public void ContextualFragmentFrameScriptsStayInertAfterInsertionAndForeignContextsStayUnsupported()
+    public void ContextualFragmentFrameScriptsStayInertAndForeignContextsUseBoundedParsing()
     {
         using var host = new V8ScriptHost(document: new DomDocument());
         Assert.True(host.Evaluate("""
@@ -396,11 +396,18 @@ public sealed class DomRangeBindingTests
                 target.appendChild(fragment);
                 if(target.firstChild!==inline || target.lastChild!==external || fragment.firstChild!==null ||
                     typeof globalThis.frameFragmentScriptRan!=='undefined') return false;
-                for(const name of ['frameset','svg','math']) {
-                    range.selectNodeContents(document.createElement(name));
-                    try { range.createContextualFragment('<b>unsupported</b>'); return false; }
-                    catch(e) { if(!(e instanceof TypeError)) return false; }
-                }
+                const foreignContexts=document.createElement('div');
+                foreignContexts.innerHTML='<svg><g></g></svg><math><mrow></mrow></math>';
+                target.appendChild(foreignContexts);
+                range.selectNodeContents(foreignContexts.firstChild.firstChild);
+                const svgFragment=range.createContextualFragment('<circle></circle>');
+                range.selectNodeContents(foreignContexts.lastChild.firstChild);
+                const mathFragment=range.createContextualFragment('<mn>2</mn>');
+                if(svgFragment.firstChild.localName!=='circle' ||
+                    mathFragment.firstChild.localName!=='mn') return false;
+                range.selectNodeContents(document.createElement('frameset'));
+                try { range.createContextualFragment('<b>unsupported</b>'); return false; }
+                catch(e) { if(!(e instanceof TypeError)) return false; }
                 return typeof globalThis.frameFragmentScriptRan==='undefined' &&
                     frame.firstChild===null;
             })()
